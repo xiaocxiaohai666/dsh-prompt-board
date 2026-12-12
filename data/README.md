@@ -10,10 +10,10 @@
 | `workflows.json` | `node scripts/build-workflows.mjs` 生成 | **不提交** | 工作流索引：每个工作流在磁盘上的绝对路径、格式（api / ui）、正向与负向提示词写到哪个节点的哪个键、种子/步数/CFG/尺寸/LoRA 的节点映射、默认参数，以及画缩略图用的 `graph.nodes` / `graph.edges`。「工作流」分页读它 |
 | `poses.json` | `node scripts/build-poses.mjs` 生成 | **不提交** | 姿势库索引：分类骨架 + 每条图的缩略图与原图文件名。「姿势」相关接口（`/prompt-board/poses`、`/prompt-board/pose-img`）读它 |
 | `workflow-meta.json` | `node scripts/build-workflow-meta.mjs` 生成 | **不提交** | 工作流体检 + 中文功能标注：`runnable` / `fixable` / `broken` 三档、缺哪个模型、负向槽是否接错。画板用它决定「这个工作流现在能不能跑」 |
-| `zh-map.json` | 人工维护（也可被 build 脚本读取） | 可选 | 英文词条的官方中文对照。只收人工确认过的译法，未收录的条目在词条上标 `zh_missing: true`，不机翻 |
-| `zh-map-extra.json` | 人工维护 | 可选 | `zh-map.json` 的补充表，按同样的键值结构追加 |
-| `nsfw-map.json` | 本地生成 / 人工整理 | **不提交** | 词库构建器的可选输入之一。没有它时 `build-library.mjs` 正常跳过，只缺那一部分分组 |
-| `vocab-local.json` | 本地生成 / 人工整理 | **不提交** | 另一个可选输入：从本机素材库提取、每条带 `src` 可溯源的词表 |
+| `zh-map.json` | 人工维护（也可被 build 脚本读取） | **提交** | 英文词条的官方中文对照。只收人工确认过的译法，未收录的条目在词条上标 `zh_missing: true`，不机翻 |
+| `zh-map-extra.json` | 人工维护 | **提交** | `zh-map.json` 的补充表（398 条专名，国籍/族裔为主），按同样的键值结构追加 |
+| `nsfw-map.json` | 人工整理 | **提交** | 词库构建器的输入之一：成人向补充组（私处 / 乳首 / 阴毛，39 条）与胸型对照。随包发布是为了让「这些词从哪来」可查；没有它时 `build-library.mjs` 正常跳过，只缺那一部分分组 |
+| `vocab-local.json` | 人工整理（已脱敏） | **提交** | 另一个输入：本地素材库提取的词表（9 组 / 838 条），每条 `src` 只保留「分组#编号」不含素材文件名 |
 | `library.example.json` | 手写示例 | **提交** | 小规模示例词库（14 组 / 74 条普通肖像与摄影词）。想从空白起盘、或只想验证界面时用它替换 `library.json` |
 | `workflows.example.json` | 手写示例 | **提交** | 两条结构完整的工作流索引示例，`path` 是相对占位路径、`exists: false` |
 | `README.md` | 本文件 | **提交** | 这张表 |
