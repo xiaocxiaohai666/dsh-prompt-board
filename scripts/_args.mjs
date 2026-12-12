@@ -1,7 +1,7 @@
 /**
  * scripts/_args.mjs —— 四个 build-*.mjs 共用的参数解析器。
  *
- * 解决的问题：脚本里写死 `D:\ComfyUI`、`D:\AI-Pose-Gallery-zh` 这类本机盘符路径，
+ * 解决的问题：脚本里写死 `D:\ComfyUI`、`<姿势库根>` 这类本机盘符路径，
  * 换台机器就得改源码。这里统一成三层：
  *
  *   1. 环境变量（PROMPT_BOARD_*）

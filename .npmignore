@@ -2,13 +2,11 @@
 node_modules/
 
 # 本地生成的运行时数据
-# 注意：data/library.json 与 data/*.example.json 是随包发布的，不在此列。
+# 注意：data/library.json、data/*.example.json、以及三个词表映射文件
+# （zh-map / zh-map-extra / nsfw-map / vocab-local）都是随包发布的，不在此列。
 data/workflows.json
 data/poses.json
 data/workflow-meta.json
-data/vocab-local.json
-data/zh-map*.json
-data/nsf*.json
 
 # 备份文件
 *.bak-*

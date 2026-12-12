@@ -1,0 +1,204 @@
+{
+  "_note": "en → zh 补充对照，供提示词画板显示 English(中文)。顶层键必须与 library.json 的 en 逐字节一致；以 _ 开头的键是说明与扩展定义，构建脚本会跳过。_groups 为新增分组（私处/乳首/阴毛），组内 terms 也按同一 en→zh 规则使用。",
+  "teardrop": "水滴形",
+  "small": "偏小",
+  "average": "中等",
+  "full": "饱满",
+  "very large": "非常丰满",
+  "a flat chest": "平坦的胸",
+  "an average chest": "中等胸型",
+  "a broad chest": "宽阔的胸",
+  "a muscular chest": "肌肉胸",
+  "a barrel chest": "桶状胸",
+  "_groups": [
+    {
+      "id": "genital",
+      "name": "私处",
+      "nameEn": "genital",
+      "order": 4,
+      "join": ", ",
+      "multi": false,
+      "sensitive": true,
+      "terms": [
+        {
+          "en": "a visible vulva",
+          "zh": "可见外阴"
+        },
+        {
+          "en": "a shaved pubic mound",
+          "zh": "剃净的阴阜"
+        },
+        {
+          "en": "visible pussy lips",
+          "zh": "可见阴唇"
+        },
+        {
+          "en": "spread pussy lips",
+          "zh": "分开的阴唇"
+        },
+        {
+          "en": "a glistening wet vulva",
+          "zh": "湿润泛光的外阴"
+        },
+        {
+          "en": "a visible clitoris",
+          "zh": "可见阴蒂"
+        },
+        {
+          "en": "an exposed clitoral hood",
+          "zh": "露出的阴蒂包皮"
+        },
+        {
+          "en": "a tight pink pussy",
+          "zh": "粉嫩紧致的私处"
+        },
+        {
+          "en": "a gaping vulva",
+          "zh": "张开的阴户"
+        },
+        {
+          "en": "prominent labia majora",
+          "zh": "突出的大阴唇"
+        },
+        {
+          "en": "an engorged vulva",
+          "zh": "充血肿胀的外阴"
+        },
+        {
+          "en": "pussy juice dripping",
+          "zh": "爱液滴落"
+        },
+        {
+          "en": "a soft dark vulva",
+          "zh": "深色柔软的外阴"
+        }
+      ]
+    },
+    {
+      "id": "nipple",
+      "name": "乳首",
+      "nameEn": "nipple",
+      "order": 4,
+      "join": ", ",
+      "multi": false,
+      "sensitive": true,
+      "terms": [
+        {
+          "en": "erect nipples",
+          "zh": "挺立的乳首"
+        },
+        {
+          "en": "hard nipples",
+          "zh": "硬挺的乳首"
+        },
+        {
+          "en": "puffy nipples",
+          "zh": "肿胀的乳首"
+        },
+        {
+          "en": "large areolae",
+          "zh": "大乳晕"
+        },
+        {
+          "en": "small areolae",
+          "zh": "小乳晕"
+        },
+        {
+          "en": "pink nipples",
+          "zh": "粉色的乳首"
+        },
+        {
+          "en": "dark brown areolae",
+          "zh": "深褐色乳晕"
+        },
+        {
+          "en": "nipples visible through fabric",
+          "zh": "衣物下透出的乳首"
+        },
+        {
+          "en": "perky nipples",
+          "zh": "翘立的乳首"
+        },
+        {
+          "en": "long nipples",
+          "zh": "偏长的乳首"
+        },
+        {
+          "en": "inverted nipples",
+          "zh": "凹陷的乳首"
+        },
+        {
+          "en": "nipple clamps",
+          "zh": "乳首夹"
+        },
+        {
+          "en": "milky nipples",
+          "zh": "溢乳的乳首"
+        }
+      ]
+    },
+    {
+      "id": "pubic_hair",
+      "name": "阴毛",
+      "nameEn": "pubic hair",
+      "order": 4,
+      "join": ", ",
+      "multi": false,
+      "sensitive": true,
+      "terms": [
+        {
+          "en": "a neatly trimmed landing strip",
+          "zh": "修剪整齐的竖条阴毛"
+        },
+        {
+          "en": "a full natural bush",
+          "zh": "自然浓密的阴毛"
+        },
+        {
+          "en": "a shaved pubic area",
+          "zh": "剃净的阴部"
+        },
+        {
+          "en": "a thin happy trail",
+          "zh": "细窄的腹线毛"
+        },
+        {
+          "en": "a trimmed triangle",
+          "zh": "修剪成三角形"
+        },
+        {
+          "en": "a heart-shaped patch",
+          "zh": "心形阴毛"
+        },
+        {
+          "en": "a small tuft of pubic hair",
+          "zh": "一小撮阴毛"
+        },
+        {
+          "en": "thick dark pubic hair",
+          "zh": "浓密深色的阴毛"
+        },
+        {
+          "en": "thin sparse pubic hair",
+          "zh": "稀疏的阴毛"
+        },
+        {
+          "en": "a completely smooth pubic area",
+          "zh": "完全光滑的阴部"
+        },
+        {
+          "en": "bushy pubic hair",
+          "zh": "蓬乱的阴毛"
+        },
+        {
+          "en": "pubic hair peeking above the waistband",
+          "zh": "腰线上方露出的阴毛"
+        },
+        {
+          "en": "a V-shaped trim",
+          "zh": "V 形修剪"
+        }
+      ]
+    }
+  ]
+}

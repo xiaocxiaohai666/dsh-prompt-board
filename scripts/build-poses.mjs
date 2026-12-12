@@ -2,7 +2,7 @@
 /**
  * build-poses.mjs — dsh-prompt-board 姿势库索引构建器
  *
- * 输入：D:\AI-Pose-Gallery-zh
+ * 输入：<姿势库根>（默认按环境变量 / 常见位置推导）
  *   data/pose-zh.json   顶层数组，每条 = 一张图（1439 条），字段：
  *                       id / 体系 / 姿势编号 / 分类 / 姿势名称 / 角度 / 缩略图 / 原图 / 检索
  *   img/<id>.png        主图（1439 个，平铺）

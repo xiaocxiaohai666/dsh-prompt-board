@@ -109,7 +109,7 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
 | `comfyUrl` | string | `http://127.0.0.1:8188`（环境变量 `PROMPT_BOARD_COMFY_URL` 优先） | ComfyUI 的 API 基地址。末尾斜杠会被去掉；非 http/https 或解析不了会在 boot 的 `warnings` 里报 error，所有请求都会失败 |
 | `workflowDirs` | string[] | 由 ComfyUI 根候选推导：`<root>` 与 `<root>/user/default/workflows` 成对展开。环境变量 `PROMPT_BOARD_WORKFLOW_DIRS`（`;` 或换行分隔）给了就完全替代推导结果；`PROMPT_BOARD_EXTRA_WORKFLOW_DIRS` 在其后追加 | 要扫描工作流 JSON 的目录。同步模块监听这些目录，新增/删除工作流后列表自动更新。**不存在的目录逐条进 `warnings`** |
 | `comfyInputDir` | string | 按根候选逐个试 `<root>/input`，取第一个存在的；都没有就留空（`PROMPT_BOARD_COMFY_INPUT`） | ComfyUI 的 `input` 目录。参考图列表从这里读，导入的参考图也写到这里；`/prompt-board/ref-img` 只能读这个目录里的纯文件名 |
-| `poseRoot` | string | 空；本机存在 `D:\AI-Pose-Gallery-zh` 时自动用它（`PROMPT_BOARD_POSE_ROOT`） | 姿势库根目录（含 `poses.json`、`img/`、`thumbs/`）。未配置或不存在时：`/prompt-board/boot` 里姿势分类为空，`/prompt-board/poses` 回 `500 dir_unset` / `dir_missing`，**其余功能不受影响** |
+| `poseRoot` | string | 空；本机存在作者约定目录时自动用它（`PROMPT_BOARD_POSE_ROOT`） | 姿势库根目录（含 `poses.json`、`img/`、`thumbs/`）。未配置或不存在时：`/prompt-board/boot` 里姿势分类为空，`/prompt-board/poses` 回 `500 dir_unset` / `dir_missing`，**其余功能不受影响** |
 | `attachmentsDir` | string | `$DSH_HOME/attachments`（没有 `DSH_HOME` 时退回 `~/.dsh/attachments`；`PROMPT_BOARD_ATTACHMENTS`） | 对话附件目录。参考图可以从这里挑，`/prompt-board/attachments` 列出其中的图片 |
 | `maxBodyBytes` | number | `2097152`（2 MiB） | 单个请求体上限。`Content-Length` 超限直接 413，读流过程中超限也 413 |
 | `jobTtlMs` | number | `21600000`（6 小时） | 内存里任务记录的保留时长，超时清理 |
@@ -147,11 +147,35 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
 | `workflows.json` | 工作流索引：路径、格式、节点映射、默认参数、缩略图用的 graph | `node scripts/build-workflows.mjs`（必须本地生成，含绝对路径） |
 | `poses.json` | 姿势库索引：分类 + 缩略图/原图文件名 | `node scripts/build-poses.mjs` |
 | `workflow-meta.json` | 工作流体检（runnable / fixable / broken）与中文功能标注 | `node scripts/build-workflow-meta.mjs` |
-| `zh-map.json`、`zh-map-extra.json` | 人工确认的英文→中文对照 | 人工维护 |
-| `nsfw-map.json`、`vocab-local.json` | 词库构建器的可选输入 | 本地整理，不发布 |
+| `zh-map.json`、`zh-map-extra.json` | 人工确认的英文→中文对照（398 条国籍/族裔等专名） | **随包发布**，人工维护 |
+| `nsfw-map.json` | 成人向补充组（私处 / 乳首 / 阴毛，39 条）与胸型对照 | **随包发布**，人工维护 |
+| `vocab-local.json` | 本地素材库提取的词表（9 组 / 838 条），每条带 `src` 可溯源 | **随包发布**；`build-library.mjs` 会读它 |
 | `library.example.json`、`workflows.example.json` | 小规模示例（14 组 / 74 条词 + 2 条工作流条目） | 手写，随仓库提交 |
 
-四个构建脚本只读源目录、只覆盖写自己的输出，不改任何既有词库或工作流。**唯一要注意的是 `build-library.mjs` 的输出名就是 `data/library.json`，会把随包默认词库换成本机素材生成的那份**——重生成前先 `cp data/library.json data/library.local-bak.json` 留一份。
+四个构建脚本只读源目录、只覆盖写自己的输出，不改任何既有词库或工作流。**唯一要注意的是 `build-library.mjs` 的输出名就是 `data/library.json`，会把随包默认词库换成本机素材生成的那份**——重生成前先 `cp data/library.json data/library.local-bak.json` 留一份（`.gitignore` 已覆盖这个名字）。
+
+`zh-map` / `nsfw-map` / `vocab-local` 三个映射文件是 `build-library.mjs` 的输入。随包发布它们的意义是：**不跑构建脚本也能读懂词库是怎么来的、中文译名依据什么**；跑了则能在自己机器上重新生成一份完整词库。缺任何一个时 `build-library.mjs` 都会跳过对应来源并打 `[WARN]`，不会崩。
+
+---
+
+## 解禁机制（敏感词为什么能出图）
+
+一句话：**安全对齐让底座「学会了不画」，解禁 LoRA 是把它往「敢画」的方向拉回来的一层低秩补丁，代价是画质。**
+
+完整说明见 [`docs/UNLOCK.md`](docs/UNLOCK.md)，含三条路线的权重、耗时、画质代价，`nsfw_qwen_21` 从 0 到 1.2 的实测曲线，以及负向词生效的三个条件。这里只给最常用的四条：
+
+| 场景 | 用什么 | 权重 |
+|---|---|---|
+| 要解禁 + 要画质 | Qwen-Image-2.1 + `nsfw_qwen_21` | **0.6**（0→0.4 是画质断崖，0.6 是甜点） |
+| 要解禁 + 要极限 | 同上 | 1.0，接受细节明显下降 |
+| 要快 + 要解禁 | Krea2 + `krea2_nsfw_v02` | 0.8–1.2 |
+| 要 MOSS 的排版能力 | `dirtyMoss`（自带解禁微调） | 不额外挂 LoRA |
+
+**负向词要生效必须三个条件同时成立**：`TextEncodeQwenImage21` 的 negative 输出接 `['4', 1]`、`negative_prompt` 非空、`cfg` 提到 3.0。缺一个就静默失效——实测「接错端口 + 空负向词」与「接对 + 填词」两组图**逐像素相同**。
+
+面板会直接标出每条工作流靠什么解禁：工作流下拉里显示 `［高·nsfw_qwen_21@1］`，选中后敏感适用性区块展开显示文件名与权重。
+
+> **In English**: Safety alignment teaches the base model not to draw nudity; an unlock LoRA is a low-rank patch that pulls the same concepts back, at the cost of high-frequency detail. `nsfw_qwen_21` at 0.6 is the quality/uncensoring sweet spot; above 1.0 the image gets visibly soft. Negative prompts only take effect when the negative output slot is wired to `['4', 1]`, `negative_prompt` is non-empty, and `cfg` is raised to 3.0 — miss one and it silently does nothing. Full detail in `docs/UNLOCK.md`.
 
 ---
 
@@ -320,7 +344,9 @@ dsh-prompt-board/
 │  └─ verify.mjs         一条命令跑完全部检查
 ├─ data/                 数据与示例（见 data/README.md）
 ├─ skills/               6 份实战手册（不参与打包，见 skills/README.md）
-└─ docs/DETAIL.md        功能细节说明
+└─ docs/
+   ├─ DETAIL.md          功能细节说明
+   └─ UNLOCK.md          解禁机制说明书：三条路线的权重、代价、负向词生效条件
 ```
 
 `icon.svg` 是 64×64 `viewBox` 的内联 SVG，带 `xmlns`、`viewBox`、`role="img"` 与 `aria-label`，体积远低于 dsh 的 256 KiB 上限，`exports["./icon"]` 指向它——Plugin Manager 与 Settings 会直接读这个导出，不需要激活插件。

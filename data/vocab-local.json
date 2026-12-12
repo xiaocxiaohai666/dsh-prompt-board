@@ -1,0 +1,5131 @@
+{
+ "_note": "纯本地来源词表，与 nsfw-map.json（云端生成）并存；每条 term 的 src 指向本机真实文件/章节，可溯源。_kind: doc=文档直接抄录，dir=目录名+文件名归纳，pose=poses.json 中文 tags 转换",
+ "_sources": [
+  "文档/速查/PROMPT速查.md",
+  "文档/速查/PROMPT卡-1119.md",
+  "文档/速查/PROMPT速查-迷你.md",
+  "文档/笔记/分类框架-1119.md",
+  "文档/笔记/负面素材-崩点分类.md",
+  "文档/索引/1_INDEX.md",
+  "正向素材库/",
+  "反向素材库/",
+  "data/poses.json"
+ ],
+ "_groups": [
+  {
+   "id": "local_body",
+   "name": "身材（本地）",
+   "order": 3,
+   "multi": false,
+   "sensitive": true,
+   "terms": [
+    {
+     "en": "petite frame, waist-to-hip 0.7, slim with soft curves, narrow shoulders",
+     "zh": "娇小骨架，腰臀比 0.7，纤细带柔曲线，窄肩",
+     "src": "PROMPT速查.md#L19（2. 身材四层（缺一层就假））",
+     "kind": "doc"
+    },
+    {
+     "en": "natural sag, small areola, soft lower belly, peach-shaped glutes, thigh gap, bony knees",
+     "zh": "自然下垂、小乳晕、柔软下腹、桃形臀、腿缝、骨感膝",
+     "src": "PROMPT速查.md#L20（2. 身材四层（缺一层就假））",
+     "kind": "doc"
+    },
+    {
+     "en": "realistic skin texture, pores at close range, subtle redness at pressure points, fine vellus hair, faint stubble shadow",
+     "zh": "真实皮肤质感、近距毛孔、受压点淡红、细绒毛、淡毛茬影",
+     "src": "PROMPT速查.md#L21（2. 身材四层（缺一层就假））",
+     "kind": "doc"
+    },
+    {
+     "en": "petite frame, 36F pendulous breasts, slim waist with visible rib edge, small pale areolae, short torso",
+     "zh": "娇小骨架、36F 下垂胸、细腰可见肋缘、小而浅的乳晕、短躯干",
+     "src": "PROMPT卡-1119.md#L53（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "168cm 52kg, visible scapulae, small round buttocks, flat abdomen, cool-toned pale skin",
+     "zh": "168cm/52kg、肩胛明显、小而圆的臀、平腹、冷调白皙皮肤",
+     "src": "PROMPT卡-1119.md#L54（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "soft belly, wider hips, fuller labia majora, warm-toned skin, thigh gap narrow",
+     "zh": "软腹、宽髋、更饱满的大阴唇、暖调皮肤、腿缝窄",
+     "src": "PROMPT卡-1119.md#L55（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "168cm 52kg, visible scapulae, small round buttocks, flat abdomen, cool-toned pale skin, faint linea alba",
+     "zh": "瘦高型加腹白线",
+     "src": "分类框架-1119.md#L192（3.1 身材分型（判别特征 → 参数短语））",
+     "kind": "doc"
+    },
+    {
+     "en": "petite frame, 36F pendulous, slim waist with visible rib edge, short torso, nipples pointing down when standing",
+     "zh": "站姿乳头朝下的 A 型",
+     "src": "分类框架-1119.md#L191（3.1 身材分型（判别特征 → 参数短语））",
+     "kind": "doc"
+    },
+    {
+     "en": "soft belly, wider hips, fuller labia majora, warm-toned skin, slight breast sag with nipples angled down, fine neck lines",
+     "zh": "熟女向 C 型，颈纹",
+     "src": "分类框架-1119.md#L193（3.1 身材分型（判别特征 → 参数短语））",
+     "kind": "doc"
+    },
+    {
+     "en": "plus-size bbw 230 lbs, side waist folds, thick arms, belly fold above mons pubis",
+     "zh": "C3a 英美 full BBW",
+     "src": "分类框架-1119.md#L737（13.7 补正 13.2：BBW 不是一个体型，是三个亚型）",
+     "kind": "doc"
+    },
+    {
+     "en": "very large glutes, thick thighs, comparatively narrow waist, no belly fold",
+     "zh": "C3b 拉美巨臀",
+     "src": "分类框架-1119.md#L738（13.7 补正 13.2：BBW 不是一个体型，是三个亚型）",
+     "kind": "doc"
+    },
+    {
+     "en": "soft arms and shoulders, small face, short waist, slim limbs",
+     "zh": "C3c 中式微胖",
+     "src": "分类框架-1119.md#L739（13.7 补正 13.2：BBW 不是一个体型，是三个亚型）",
+     "kind": "doc"
+    },
+    {
+     "en": "short compact frame at 150cm, large bust (F) contained in a camisole, proportionally short even legs, compact torso",
+     "zh": "A3 矮小紧凑型",
+     "src": "分类框架-1119.md#L705（13.3 A3 矮小紧凑型 + 4K 皮肤校准层）",
+     "kind": "doc"
+    },
+    {
+     "en": "extremely narrow waist, large round glutes, small bust, visible hip dip, waist narrower than hips by a third",
+     "zh": "D slim-thick 细腰巨臀",
+     "src": "分类框架-1119.md#L798（13.13 新身材型 D：slim-thick（细腰巨臀））",
+     "kind": "doc"
+    },
+    {
+     "en": "plus-size bbw 230 lbs, thick upper arms merging into the back, two side waist folds, very large heavy breasts resting above the belly, thighs pressed into one mass",
+     "zh": "BBW 手臂与躯干连成片版本",
+     "src": "分类框架-1119.md#L694（13.2 C3 BBW 亚型（C 型的第三支））",
+     "kind": "doc"
+    },
+    {
+     "en": "visible skin pores, fine vellus hair along the jaw and thigh, faint pressure mark on the knee",
+     "zh": "4K 校准层：毛孔与绒毛分开写",
+     "src": "分类框架-1119.md#L707（13.3 A3 矮小紧凑型 + 4K 皮肤校准层）",
+     "kind": "doc"
+    },
+    {
+     "en": "visible skin pores, fine vellus hair along the jaw, faint pressure mark on the knee, individual freckles",
+     "zh": "2160P 档可写的皮肤上限",
+     "src": "分类框架-1119.md#L707（13.3 A3 矮小紧凑型 + 4K 皮肤校准层）",
+     "kind": "doc"
+    },
+    {
+     "en": "a few small moles, faint stubble shadow, slight redness at pressure points",
+     "zh": "1080P 档皮肤写法",
+     "src": "分类框架-1119.md#L764（13.9 分辨率—皮肤层分级（写皮肤前先确定素材档））",
+     "kind": "doc"
+    },
+    {
+     "en": "a few small moles, visible freckles across the buttocks",
+     "zh": "痣与雀斑",
+     "src": "分类框架-1119.md#L773（13.10 皮肤痕迹四类（此前只写了前两类））",
+     "kind": "doc"
+    },
+    {
+     "en": "patchy redness from spanking, blanched where compressed",
+     "zh": "拍打/受压潮红（非淤青）",
+     "src": "分类框架-1119.md#L775（13.10 皮肤痕迹四类（此前只写了前两类））",
+     "kind": "doc"
+    },
+    {
+     "en": "nipple rings with a hard specular hotspot, silver septum ring",
+     "zh": "乳环与鼻环的硬高光点",
+     "src": "分类框架-1119.md#L776（13.10 皮肤痕迹四类（此前只写了前两类））",
+     "kind": "doc"
+    },
+    {
+     "en": "bold black linework tattoo with soft edges",
+     "zh": "粗线纹身、边缘晕开",
+     "src": "分类框架-1119.md#L778（13.10 皮肤痕迹四类（此前只写了前两类））",
+     "kind": "doc"
+    },
+    {
+     "en": "saturated fill, readable shapes",
+     "zh": "彩色纹身写法",
+     "src": "分类框架-1119.md#L778（13.10 皮肤痕迹四类（此前只写了前两类））",
+     "kind": "doc"
+    },
+    {
+     "en": "natural neck length, chin up, sternocleidomastoid shadow",
+     "zh": "颈部拉长崩点的正向修法",
+     "src": "分类框架-1119.md#L299（4. 四级：崩点（按发生频率排序））",
+     "kind": "doc"
+    },
+    {
+     "en": "blush fading toward temples",
+     "zh": "红晕成圆斑的修法",
+     "src": "分类框架-1119.md#L300（4. 四级：崩点（按发生频率排序））",
+     "kind": "doc"
+    },
+    {
+     "en": "7.5 heads tall, waist-to-hip 0.70, hand length 0.75 of face length",
+     "zh": "写死数值比例",
+     "src": "负面素材-崩点分类.md#L424（9.5 工程修法）",
+     "kind": "doc"
+    },
+    {
+     "en": "visible pores, fine vellus hair on forearms, slight redness at pressure points, faint stubble shadow",
+     "zh": "纹理三件套",
+     "src": "负面素材-崩点分类.md#L337（7.5 工程修法）",
+     "kind": "doc"
+    },
+    {
+     "en": "faint rim shadow separating the body from the backdrop, skin keeps a faint warm undertone",
+     "zh": "白棚人体边缘分离",
+     "src": "PROMPT卡-1119.md#L211（7.5 白棚 × 液体（高调无影 + 湿痕））",
+     "kind": "doc"
+    },
+    {
+     "en": "extreme skin tone contrast, porcelain against deep tan, both under one key light",
+     "zh": "极端肤色对比双人",
+     "src": "分类框架-1119.md#L721（13.5 新判据：双人肤色对比）",
+     "kind": "doc"
+    },
+    {
+     "en": "crisp transition without grey fringe",
+     "zh": "肤色交界不出灰边",
+     "src": "分类框架-1119.md#L783（13.11 两条体型对比规则）",
+     "kind": "doc"
+    },
+    {
+     "en": "frontal 35mm at eye level, subjects at equal distance",
+     "zh": "极端身高差的唯一可读机位",
+     "src": "分类框架-1119.md#L782（13.11 两条体型对比规则）",
+     "kind": "doc"
+    },
+    {
+     "en": "sheer fabric, skin tone visible through it, compressed silhouette",
+     "zh": "透视面料·透出肤色",
+     "src": "分类框架-1119.md#L853（13.18 \"透出\"与\"裸露\"是两套写法（透视面料专用））",
+     "kind": "doc"
+    },
+    {
+     "en": "fabric tension, nipple silhouette, no areola color",
+     "zh": "透视面料·只透轮廓",
+     "src": "分类框架-1119.md#L852（13.18 \"透出\"与\"裸露\"是两套写法（透视面料专用））",
+     "kind": "doc"
+    },
+    {
+     "en": "fabric turned translucent where soaked, dry area still opaque",
+     "zh": "局部湿润透",
+     "src": "分类框架-1119.md#L283（3.4 液体与材质）",
+     "kind": "doc"
+    },
+    {
+     "en": "15-denier sheer, fine knit visible on the thigh",
+     "zh": "15D 丝袜写织法",
+     "src": "分类框架-1119.md#L857（13.18 \"透出\"与\"裸露\"是两套写法（透视面料专用））",
+     "kind": "doc"
+    },
+    {
+     "en": "pink hijab and white face mask, only the eyes visible, body bare below the neck",
+     "zh": "遮挡反差·只露眼",
+     "src": "分类框架-1119.md#L809（13.14 「遮挡反差」手法（跨路线通用，不是路线））",
+     "kind": "doc"
+    },
+    {
+     "en": "lace eyemask over the eyes, visible eyelash shadow through the lace",
+     "zh": "蕾丝眼罩遮眼不遮身",
+     "src": "分类框架-1119.md#L809（13.14 「遮挡反差」手法（跨路线通用，不是路线））",
+     "kind": "doc"
+    },
+    {
+     "en": "natural facial proportions, slight wide-angle distortion only",
+     "zh": "前置广角畸变的抑制写法",
+     "src": "分类框架-1119.md#L791（13.12 新路线 R15：前置自拍贴脸型（egirl））",
+     "kind": "doc"
+    },
+    {
+     "en": "pink fill but skin retains neutral base",
+     "zh": "粉光染色时保中性底色",
+     "src": "分类框架-1119.md#L791（13.12 新路线 R15：前置自拍贴脸型（egirl））",
+     "kind": "doc"
+    },
+    {
+     "en": "soft film grain, matte skin without sharpened texture",
+     "zh": "720p 源片补偿：避开 visible pores",
+     "src": "PROMPT速查.md#L354（14.5 720p 源片补偿写法（硬清单））",
+     "kind": "doc"
+    },
+    {
+     "en": "inner wall readable as color gradient, not texture",
+     "zh": "720p 源片补偿：避开 visible mucosal texture",
+     "src": "PROMPT速查.md#L356（14.5 720p 源片补偿写法（硬清单））",
+     "kind": "doc"
+    },
+    {
+     "en": "blocky compression in the flat areas",
+     "zh": "大面积平滑区的块噪写法",
+     "src": "PROMPT速查.md#L358（14.5 720p 源片补偿写法（硬清单））",
+     "kind": "doc"
+    },
+    {
+     "en": "radial folds in pinkish brown",
+     "zh": "皱褶只写方向与色阶",
+     "src": "PROMPT速查.md#L359（14.5 720p 源片补偿写法（硬清单））",
+     "kind": "doc"
+    },
+    {
+     "en": "small broken speculars",
+     "zh": "皮肤亮度靠哑光加碎片高光",
+     "src": "PROMPT速查.md#L355（14.5 720p 源片补偿写法（硬清单））",
+     "kind": "doc"
+    },
+    {
+     "en": "soft body, thick thighs, thigh roots touching, wide hips",
+     "zh": "C 型圆润：大腿根相贴",
+     "src": "分类框架-1119.md#L525（9.2 缺口命中表（对 §7.2 的五项结账））",
+     "kind": "doc"
+    },
+    {
+     "en": "clear fold line above mons pubis",
+     "zh": "BBW 腹褶与阴阜交界",
+     "src": "PROMPT卡-1119.md#L169（7.1 C 圆润型全身（软腹 + 宽髋，站/跪全身））",
+     "kind": "doc"
+    },
+    {
+     "en": "full body frontal, 35mm at 2.5m, soft belly with two fold lines",
+     "zh": "圆润型全身定机位",
+     "src": "PROMPT卡-1119.md#L161（7.1 C 圆润型全身（软腹 + 宽髋，站/跪全身））",
+     "kind": "doc"
+    },
+    {
+     "en": "tripod leg visible in the corner, slightly tilted framing",
+     "zh": "三脚架入画的现场感",
+     "src": "PROMPT卡-1119.md#L238（10. 现场感注入（按性价比从高到低））",
+     "kind": "doc"
+    },
+    {
+     "en": "a tripod leg entering the bottom edge of frame",
+     "zh": "三脚架一条腿（性价比第一）",
+     "src": "分类框架-1119.md#L655（12. 现场感清单（按性价比排序））",
+     "kind": "doc"
+    },
+    {
+     "en": "panties discarded on the desk corner, a bra hanging off the chair back",
+     "zh": "散落衣物",
+     "src": "分类框架-1119.md#L656（12. 现场感清单（按性价比排序））",
+     "kind": "doc"
+    },
+    {
+     "en": "a phone propped upright on the bed, screen glowing",
+     "zh": "床上一台立着的手机",
+     "src": "分类框架-1119.md#L657（12. 现场感清单（按性价比排序））",
+     "kind": "doc"
+    },
+    {
+     "en": "power outlet on the wall, coiled cable on the floor",
+     "zh": "地板电线与插座",
+     "src": "分类框架-1119.md#L661（12. 现场感清单（按性价比排序））",
+     "kind": "doc"
+    },
+    {
+     "en": "city night window cool blue against the warm interior",
+     "zh": "夜窗冷暖分区",
+     "src": "分类框架-1119.md#L658（12. 现场感清单（按性价比排序））",
+     "kind": "doc"
+    },
+    {
+     "en": "a man holding a small LED panel and a camera, only his arm and shoulder in frame",
+     "zh": "持机人 + 补光灯",
+     "src": "分类框架-1119.md#L659（12. 现场感清单（按性价比排序））",
+     "kind": "doc"
+    },
+    {
+     "en": "a hand holding the phone visible at the frame edge, thumb on the shutter",
+     "zh": "持机人入画",
+     "src": "PROMPT卡-1119.md#L237（10. 现场感注入（按性价比从高到低））",
+     "kind": "doc"
+    },
+    {
+     "en": "ring light reflection in the eye, small LED panel clipped to a shelf",
+     "zh": "补光灯入画",
+     "src": "PROMPT卡-1119.md#L239（10. 现场感注入（按性价比从高到低））",
+     "kind": "doc"
+    },
+    {
+     "en": "clothes on the floor, one sock on the bed edge, bra hanging off the headboard",
+     "zh": "散落衣物（卡片版）",
+     "src": "PROMPT卡-1119.md#L240（10. 现场感注入（按性价比从高到低））",
+     "kind": "doc"
+    },
+    {
+     "en": "city lights bokeh through the window, cool 6500K spill on one side",
+     "zh": "夜窗城市光",
+     "src": "PROMPT卡-1119.md#L241（10. 现场感注入（按性价比从高到低））",
+     "kind": "doc"
+    },
+    {
+     "en": "coiled cable on the floor, power outlet low on the wall",
+     "zh": "地板电线（卡片版）",
+     "src": "PROMPT卡-1119.md#L242（10. 现场感注入（按性价比从高到低））",
+     "kind": "doc"
+    },
+    {
+     "en": "bare concrete floor, white wall, power outlet and coiled cable, wicker basket in corner",
+     "zh": "水泥地小房布景",
+     "src": "PROMPT卡-1119.md#L61（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "grey bean bag chair, plain white wall, grey shag rug, light wood floor edge",
+     "zh": "灰豆袋白墙布景",
+     "src": "PROMPT卡-1119.md#L60（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "white hotel bed, glass bathroom partition, cylindrical white lamp, toys on a white towel",
+     "zh": "酒店大床布景",
+     "src": "PROMPT卡-1119.md#L62（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "black rose bedding, dark red poster, warm bedside lamp",
+     "zh": "哥特人设房间",
+     "src": "PROMPT卡-1119.md#L64（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "peach orchard light through big window",
+     "zh": "田园人设房间",
+     "src": "PROMPT卡-1119.md#L64（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "recognizable DSLR body with lens barrel",
+     "zh": "现场物件：相机几何",
+     "src": "分类框架-1119.md#L506（R14 现场记录型（伪纪录片））",
+     "kind": "doc"
+    },
+    {
+     "en": "chain-link fence with regular diamond pattern",
+     "zh": "现场物件：围栏网格",
+     "src": "分类框架-1119.md#L506（R14 现场记录型（伪纪录片））",
+     "kind": "doc"
+    },
+    {
+     "en": "warm amber color grade, shallow depth of field, fixed tripod, black mesh bra with lace trim, sheer stockinged thighs filling lower frame, soft interior key light + warm fill, cinematic vignette",
+     "zh": "R10 厂牌三件套",
+     "src": "分类框架-1119.md#L94（R10 影棚流水线 / 厂牌长片（补全））",
+     "kind": "doc"
+    },
+    {
+     "en": "over-knee socks with shorts, playground slide / wooden boardwalk backlight, eye-level boyfriend follow shot, phone covering face, 4:5 vertical, no nudity",
+     "zh": "R7 擦边图帖",
+     "src": "分类框架-1119.md#L72（R7 擦边期 / 纯图帖型）",
+     "kind": "doc"
+    },
+    {
+     "en": "mirror selfie during sex, phone visible in reflection, door frame as foreground occlusion, very low light with noise, black satin bandeau dress hiked up, beige wall and white sheet",
+     "zh": "R5 暗光镜面自拍",
+     "src": "分类框架-1119.md#L58（R5 暗光镜面自拍型）",
+     "kind": "doc"
+    },
+    {
+     "en": "white cyclorama, nude standing, purple satin thigh bands, high-key with soft bloom, blown-out skin tone, faint rim shadow to separate from backdrop",
+     "zh": "R11b 白棚过曝变体",
+     "src": "分类框架-1119.md#L714（13.4 R11b 白棚过曝变体）",
+     "kind": "doc"
+    },
+    {
+     "en": "white seamless backdrop, white faux fur rug, high-key 5600K softbox, flat shadowless light, 50mm no distortion, full body front",
+     "zh": "R11 白棚高调",
+     "src": "分类框架-1119.md#L407（R11 白棚高调型 —— 用\"零信息背景\"换角色切换成本）",
+     "kind": "doc"
+    },
+    {
+     "en": "POV selfie at 35cm, 24mm front camera, pink fill light plus white key, black camisole strap thumbed down, heavy raccoon eyeliner, high blush on cheekbones, small chest, thin strap tattoos",
+     "zh": "R15 前置自拍贴脸",
+     "src": "分类框架-1119.md#L790（13.12 新路线 R15：前置自拍贴脸型（egirl））",
+     "kind": "doc"
+    },
+    {
+     "en": "low camera at knee height looking up",
+     "zh": "膝高仰拍＝服从语义",
+     "src": "分类框架-1119.md#L749（13.8 机位高度 = 权力关系（比换动作更省成本））",
+     "kind": "doc"
+    },
+    {
+     "en": "teal-and-orange grade, film grain, halation",
+     "zh": "电影青橙调",
+     "src": "分类框架-1119.md#L157（2.2 光位色温表）",
+     "kind": "doc"
+    },
+    {
+     "en": "8–12 evenly spaced horizontal shadow bars on skin",
+     "zh": "百叶窗条纹数量",
+     "src": "分类框架-1119.md#L159（2.2 光位色温表）",
+     "kind": "doc"
+    },
+    {
+     "en": "cyan blotches of reflected LED light on wet skin, nipples still pink through the cool cast",
+     "zh": "蓝光湿身口诀",
+     "src": "PROMPT速查.md#L251（14. 三条\"最容易被忽略但最加分\"的写法）",
+     "kind": "doc"
+    },
+    {
+     "en": "hard overhead room light, flat ring light on face, small broken speculars, slight noise",
+     "zh": "自拍光：硬顶灯 + 环形灯",
+     "src": "PROMPT卡-1119.md#L81（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "single warm 2700K lamp, deep falloff, underexposed, warm shadow",
+     "zh": "暖台灯单光源",
+     "src": "PROMPT卡-1119.md#L82（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "soft window light 5600K from left, wall bounce fill, soft shadow edges",
+     "zh": "窗光",
+     "src": "PROMPT卡-1119.md#L83（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "cyan-blue LED key, skin keeps warm undertone in shadow, white ring light halo",
+     "zh": "靛蓝 LED",
+     "src": "PROMPT卡-1119.md#L84（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "soft diffused window light 5600K",
+     "zh": "柔散窗光 5600K",
+     "src": "PROMPT速查.md#L22（2. 身材四层（缺一层就假））",
+     "kind": "doc"
+    },
+    {
+     "en": "single warm practical 3000K + rim light",
+     "zh": "单支 3000K 实用光源 + 轮廓光",
+     "src": "PROMPT速查.md#L22（2. 身材四层（缺一层就假））",
+     "kind": "doc"
+    },
+    {
+     "en": "dappled sunlight through leaves",
+     "zh": "树叶斑驳光",
+     "src": "PROMPT速查.md#L22（2. 身材四层（缺一层就假））",
+     "kind": "doc"
+    },
+    {
+     "en": "hard specular hotspot on the chrome ring",
+     "zh": "金属环硬高光点",
+     "src": "PROMPT卡-1119.md#L180（7.2 大胸 × PVC 或绳缚（压迫形变 + 硬高光））",
+     "kind": "doc"
+    },
+    {
+     "en": "rigid glossy PVC with sharp small speculars reflecting the O-ring",
+     "zh": "PVC 硬小块高光",
+     "src": "分类框架-1119.md#L276（3.4 液体与材质）",
+     "kind": "doc"
+    },
+    {
+     "en": "latex with wide soft speculars, following the skin contour",
+     "zh": "乳胶宽软高光",
+     "src": "分类框架-1119.md#L277（3.4 液体与材质）",
+     "kind": "doc"
+    },
+    {
+     "en": "long specular streaks, oil pooling at nipple and lower curve",
+     "zh": "油光皮肤",
+     "src": "分类框架-1119.md#L278（3.4 液体与材质）",
+     "kind": "doc"
+    },
+    {
+     "en": "narrow specular band, thin sheen not oil",
+     "zh": "薄汗",
+     "src": "分类框架-1119.md#L154（2.2 光位色温表）",
+     "kind": "doc"
+    },
+    {
+     "en": "eyelet lace casting fine shadow on skin",
+     "zh": "蕾丝在皮肤上投细影",
+     "src": "分类框架-1119.md#L280（3.4 液体与材质）",
+     "kind": "doc"
+    },
+    {
+     "en": "diamond mesh stretched over curves, band indenting the thigh 2–3mm",
+     "zh": "丝袜菱格与袜口压痕",
+     "src": "分类框架-1119.md#L281（3.4 液体与材质）",
+     "kind": "doc"
+    },
+    {
+     "en": "iridescent chrome with a hard specular hotspot",
+     "zh": "金属件硬高光",
+     "src": "分类框架-1119.md#L51（R4 人设换装型）",
+     "kind": "doc"
+    },
+    {
+     "en": "fabric turned translucent where soaked, clinging to skin",
+     "zh": "湿布料变半透明",
+     "src": "分类框架-1119.md#L283（3.4 液体与材质）",
+     "kind": "doc"
+    },
+    {
+     "en": "twisted jute rope with visible fiber texture",
+     "zh": "麻绳写纤维",
+     "src": "分类框架-1119.md#L875（13.20 材质按纤维分五类（不写纤维 = 出塑料））",
+     "kind": "doc"
+    },
+    {
+     "en": "flat nylon webbing, hard sheen",
+     "zh": "尼龙带",
+     "src": "分类框架-1119.md#L876（13.20 材质按纤维分五类（不写纤维 = 出塑料））",
+     "kind": "doc"
+    },
+    {
+     "en": "leather with chrome O-rings, creases at the joints",
+     "zh": "皮革 harness",
+     "src": "分类框架-1119.md#L877（13.20 材质按纤维分五类（不写纤维 = 出塑料））",
+     "kind": "doc"
+    },
+    {
+     "en": "wide-gauge fishnet, diamond count visible",
+     "zh": "网袜写菱形数",
+     "src": "分类框架-1119.md#L878（13.20 材质按纤维分五类（不写纤维 = 出塑料））",
+     "kind": "doc"
+    },
+    {
+     "en": "sheer fabric revealing skin tone beneath",
+     "zh": "透视黑丝",
+     "src": "分类框架-1119.md#L879（13.20 材质按纤维分五类（不写纤维 = 出塑料））",
+     "kind": "doc"
+    },
+    {
+     "en": "glossy black latex one-piece, broad soft highlights bending with the body, rows of thin speculars in the folds",
+     "zh": "乳胶连体衣",
+     "src": "PROMPT速查.md#L342（14.4 材质速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "patent leather with small hard speculars, crisp edges",
+     "zh": "漆皮",
+     "src": "PROMPT速查.md#L343（14.4 材质速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "soft leather with a long thin highlight along the strap, small hard points on the buckle",
+     "zh": "皮革",
+     "src": "PROMPT速查.md#L344（14.4 材质速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "hemp rope with visible fibre fuzz, twisted strands, one matte knot",
+     "zh": "麻绳",
+     "src": "PROMPT速查.md#L345（14.4 材质速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "black leather cuff, metal buckle, D-ring with a stretch shadow where the rope loads",
+     "zh": "黑皮束带 D 环",
+     "src": "PROMPT速查.md#L346（14.4 材质速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "fishnet with open diamonds, skin visible through the mesh, diamonds stretched wide over the hip",
+     "zh": "网袜",
+     "src": "PROMPT速查.md#L347（14.4 材质速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "lace with legible thread loops, scalloped edge pressing a shallow line into the skin",
+     "zh": "蕾丝",
+     "src": "PROMPT速查.md#L348（14.4 材质速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "oil and sweat, continuous sheen broken by small speculars",
+     "zh": "涂油",
+     "src": "PROMPT速查.md#L349（14.4 材质速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "long coffin nails, nude gradient, rhinestones catching point highlights",
+     "zh": "水钻长甲",
+     "src": "PROMPT速查.md#L350（14.4 材质速查）",
+     "kind": "doc"
+    }
+   ]
+  },
+  {
+   "id": "local_chest",
+   "name": "胸部（本地）",
+   "order": 5,
+   "multi": false,
+   "sensitive": true,
+   "terms": [
+    {
+     "en": "natural sag",
+     "zh": "自然下垂",
+     "src": "PROMPT速查.md#L20（2. 身材四层（缺一层就假））",
+     "kind": "doc"
+    },
+    {
+     "en": "small areola",
+     "zh": "小乳晕",
+     "src": "PROMPT速查.md#L20（2. 身材四层（缺一层就假））",
+     "kind": "doc"
+    },
+    {
+     "en": "36F pendulous breasts",
+     "zh": "36F 下垂胸",
+     "src": "PROMPT卡-1119.md#L53（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "small pale areolae",
+     "zh": "小而浅的乳晕",
+     "src": "PROMPT卡-1119.md#L53（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "36F pendulous breasts, small pale areolae with uneven edge",
+     "zh": "36F 下垂胸 + 乳晕边缘不齐",
+     "src": "分类框架-1119.md#L29（R1 固定片场量产型）",
+     "kind": "doc"
+    },
+    {
+     "en": "areola about 35mm, soft edge, Montgomery glands visible",
+     "zh": "乳晕约 35mm、边缘柔和、蒙哥马利腺可见",
+     "src": "分类框架-1119.md#L204（3.1 身材分型（判别特征 → 参数短语））",
+     "kind": "doc"
+    },
+    {
+     "en": "large darker areola with visible Montgomery glands, slightly oval not perfectly round, uneven edge",
+     "zh": "深色大乳晕（真人判别点）",
+     "src": "分类框架-1119.md#L823（13.16 深色乳晕样本（补 §3.1 的多样性证据））",
+     "kind": "doc"
+    },
+    {
+     "en": "breast flattened against glass with areola edge deformed",
+     "zh": "胸被玻璃压平、乳晕边缘形变",
+     "src": "PROMPT速查.md#L247（14. 三条\"最容易被忽略但最加分\"的写法）",
+     "kind": "doc"
+    },
+    {
+     "en": "fingers pressing into buttock through nylon, five dimples",
+     "zh": "指压透丝袜的五个凹坑",
+     "src": "PROMPT速查.md#L247（14. 三条\"最容易被忽略但最加分\"的写法）",
+     "kind": "doc"
+    },
+    {
+     "en": "straps pressing into skin with slight bulge above",
+     "zh": "带子压进皮肤、上方微鼓",
+     "src": "PROMPT速查.md#L247（14. 三条\"最容易被忽略但最加分\"的写法）",
+     "kind": "doc"
+    },
+    {
+     "en": "breasts flattened against the bed, areola stretched into an oval, tissue spilling at the lower edge",
+     "zh": "形变一型·压床",
+     "src": "PROMPT卡-1119.md#L224（9. 形变六型速查（只有受压才像真的））",
+     "kind": "doc"
+    },
+    {
+     "en": "breasts squeezed together, deeper cleavage, tissue bulging above the squeeze",
+     "zh": "形变二型·被夹",
+     "src": "PROMPT卡-1119.md#L225（9. 形变六型速查（只有受压才像真的））",
+     "kind": "doc"
+    },
+    {
+     "en": "fingers sinking into the breast, flesh bulging between fingers, skin reddening under the grip",
+     "zh": "形变三型·被抓",
+     "src": "PROMPT卡-1119.md#L226（9. 形变六型速查（只有受压才像真的））",
+     "kind": "doc"
+    },
+    {
+     "en": "horizontal compression line above the bra cup, tissue spilling over the edge",
+     "zh": "形变四型·压 bra 上缘",
+     "src": "PROMPT卡-1119.md#L227（9. 形变六型速查（只有受压才像真的））",
+     "kind": "doc"
+    },
+    {
+     "en": "upward lift with lateral spill over the neckline, compression line at the waistband",
+     "zh": "形变五型·压紧身裙",
+     "src": "PROMPT卡-1119.md#L228（9. 形变六型速查（只有受压才像真的））",
+     "kind": "doc"
+    },
+    {
+     "en": "segmented bulge between the ropes, skin indented beneath the wrap with faint red marks",
+     "zh": "形变六型·压绳",
+     "src": "PROMPT卡-1119.md#L229（9. 形变六型速查（只有受压才像真的））",
+     "kind": "doc"
+    },
+    {
+     "en": "contact deformation, faint redness at pressure points",
+     "zh": "形变通配追加句",
+     "src": "PROMPT卡-1119.md#L205（7.5 白棚 × 液体（高调无影 + 湿痕））",
+     "kind": "doc"
+    },
+    {
+     "en": "breast flattened laterally, areola stretched into an oval",
+     "zh": "形变一型（笔记版）",
+     "src": "分类框架-1119.md#L635（11. 形变六型表）",
+     "kind": "doc"
+    },
+    {
+     "en": "breasts pressed together, deep cleavage, redness along the inner edge",
+     "zh": "形变二型（笔记版）",
+     "src": "分类框架-1119.md#L636（11. 形变六型表）",
+     "kind": "doc"
+    },
+    {
+     "en": "lower curve stretched down, flesh bulging between fingers, 2–3mm indentation",
+     "zh": "形变三型（笔记版）",
+     "src": "分类框架-1119.md#L637（11. 形变六型表）",
+     "kind": "doc"
+    },
+    {
+     "en": "compression line above the cup, tissue bulging over the edge",
+     "zh": "形变四型（笔记版）",
+     "src": "分类框架-1119.md#L638（11. 形变六型表）",
+     "kind": "doc"
+    },
+    {
+     "en": "upward lift with lateral spill, lower edge resting on the waistband",
+     "zh": "形变五型（笔记版）",
+     "src": "分类框架-1119.md#L601（10.2 四层写法（顺序不能动））",
+     "kind": "doc"
+    },
+    {
+     "en": "segmented bulge between ropes, soft flesh bulging under the rope, visible indent",
+     "zh": "形变六型（笔记版）",
+     "src": "分类框架-1119.md#L526（9.2 缺口命中表（对 §7.2 的五项结账））",
+     "kind": "doc"
+    },
+    {
+     "en": "rope lifting and squeezing the breasts, soft flesh spilling below the wrap",
+     "zh": "绳缚抬挤胸、绳下溢肉",
+     "src": "PROMPT卡-1119.md#L179（7.2 大胸 × PVC 或绳缚（压迫形变 + 硬高光））",
+     "kind": "doc"
+    },
+    {
+     "en": "breasts hanging in a bell shape and swaying, nipples pointing down",
+     "zh": "垂乳钟形摆动、乳头朝下",
+     "src": "PROMPT卡-1119.md#L103（3. 三个完整成品 prompt）",
+     "kind": "doc"
+    },
+    {
+     "en": "tissue spilling over the edge",
+     "zh": "组织从边缘溢出",
+     "src": "PROMPT卡-1119.md#L227（9. 形变六型速查（只有受压才像真的））",
+     "kind": "doc"
+    },
+    {
+     "en": "areola with visible Montgomery glands and a soft gradient edge",
+     "zh": "乳晕颗粒与边缘渐变",
+     "src": "正向\\胸部#73",
+     "kind": "dir"
+    },
+    {
+     "en": "breasts spread to the sides under gravity while lying on the back, areola flattened wider",
+     "zh": "仰卧时胸向两侧摊开、乳晕压宽",
+     "src": "正向\\胸部#16",
+     "kind": "dir"
+    },
+    {
+     "en": "fingers pressing into the breast leaving dents, lower curve pulled long",
+     "zh": "手指压胸出凹、下缘被拉长",
+     "src": "正向\\胸部#330",
+     "kind": "dir"
+    },
+    {
+     "en": "breast pressed flat against glass, areola edge deformed by the pressure",
+     "zh": "隔玻璃压胸形变",
+     "src": "正向\\胸部#100",
+     "kind": "dir"
+    },
+    {
+     "en": "chest filling the frame from a face-to-chest camera distance",
+     "zh": "镜头贴胸的洗面奶视角",
+     "src": "正向\\胸部#337",
+     "kind": "dir"
+    },
+    {
+     "en": "full-body oil sheen with a hand gripping the breast, backlit window",
+     "zh": "全身油光、手抓胸、窗逆光",
+     "src": "正向\\胸部#343",
+     "kind": "dir"
+    },
+    {
+     "en": "pendulous breasts hanging forward while she leans over",
+     "zh": "前伏时的垂乳",
+     "src": "正向\\胸部#74",
+     "kind": "dir"
+    },
+    {
+     "en": "lips and tongue contacting the areola at extreme close range, areola texture readable",
+     "zh": "吮吸接触点极近、乳晕颗粒可读",
+     "src": "正向\\胸部#63",
+     "kind": "dir"
+    },
+    {
+     "en": "large breasts squeezed together inside a grey zip jacket",
+     "zh": "灰拉链外套里的巨乳挤压",
+     "src": "正向\\胸部#2",
+     "kind": "dir"
+    },
+    {
+     "en": "breasts flattened and spread under body weight in a side-lying rear entry",
+     "zh": "侧卧后入时乳房受压摊平",
+     "src": "正向\\胸部#327",
+     "kind": "dir"
+    },
+    {
+     "en": "pale areola with a nipple ring, breast pressed against a surface",
+     "zh": "浅色乳晕加乳环、俯身压胸",
+     "src": "正向\\胸部#3",
+     "kind": "dir"
+    },
+    {
+     "en": "semen pooling on the chest with the lower breast curve showing pressure marks",
+     "zh": "胸上精液与下缘压痕",
+     "src": "正向\\胸部#3",
+     "kind": "dir"
+    },
+    {
+     "en": "oiled breasts catching a hard key light, waist and belly reflecting",
+     "zh": "涂油双乳硬光、腰腹反光",
+     "src": "正向\\胸部#1",
+     "kind": "dir"
+    },
+    {
+     "en": "nipples erect with a wet trail, tongue approaching from below",
+     "zh": "乳首挺立带水痕、舌自下舔上",
+     "src": "正向\\胸部#1",
+     "kind": "dir"
+    },
+    {
+     "en": "white foam line running from the cleavage down to the junction",
+     "zh": "乳沟到穴口的乳白沫线",
+     "src": "正向\\胸部#1",
+     "kind": "dir"
+    },
+    {
+     "en": "tongue contact on the nipple with a flush spreading around it",
+     "zh": "舔胸接触与周围泛红",
+     "src": "正向\\胸部#103",
+     "kind": "dir"
+    },
+    {
+     "en": "milk dripping from the nipple, backdrop with bound wrists",
+     "zh": "哺乳滴奶、背景被绑",
+     "src": "正向\\胸部#185",
+     "kind": "dir"
+    },
+    {
+     "en": "hands pressing both breasts from the sides, clear deformation",
+     "zh": "双手压胸形变正样本",
+     "src": "正向\\胸部#48",
+     "kind": "dir"
+    },
+    {
+     "en": "breasts lifted and squeezed around the shaft, glans pushing through the cleavage",
+     "zh": "乳交夹住龟头顶出乳沟",
+     "src": "正向\\胸部#1",
+     "kind": "dir"
+    }
+   ]
+  },
+  {
+   "id": "local_genital",
+   "name": "私处（本地）",
+   "order": 4,
+   "multi": false,
+   "sensitive": true,
+   "terms": [
+    {
+     "en": "anatomically correct female genitalia",
+     "zh": "解剖正确的女性生殖器",
+     "src": "PROMPT速查.md#L64（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "single vaginal opening",
+     "zh": "单一阴道口",
+     "src": "PROMPT速查.md#L64（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "urethral opening above it",
+     "zh": "尿道口位于其上方",
+     "src": "PROMPT速查.md#L65（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "clitoral hood present",
+     "zh": "阴蒂包皮可见",
+     "src": "PROMPT速查.md#L65（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "clear separation from anus",
+     "zh": "与肛门明确分离",
+     "src": "PROMPT速查.md#L66（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "defined groin crease",
+     "zh": "明确的腹股沟褶线",
+     "src": "PROMPT速查.md#L66（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "prominent inner lips extending beyond outer lips",
+     "zh": "小阴唇明显超出大阴唇（外露型）",
+     "src": "PROMPT速查.md#L69（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "inner lips fully enclosed, smooth slit",
+     "zh": "内包型、闭合平滑细缝",
+     "src": "PROMPT速查.md#L69（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "slightly asymmetric labia",
+     "zh": "轻微不对称的阴唇",
+     "src": "PROMPT速查.md#L69（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "full, fleshy outer lips",
+     "zh": "肥厚饱满的大阴唇",
+     "src": "PROMPT速查.md#L69（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "fully shaved",
+     "zh": "全剃",
+     "src": "PROMPT速查.md#L71（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "landing strip",
+     "zh": "一条竖条",
+     "src": "PROMPT速查.md#L71（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "natural patch",
+     "zh": "自然小块",
+     "src": "PROMPT速查.md#L71（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "stubble",
+     "zh": "毛茬",
+     "src": "PROMPT速查.md#L21（2. 身材四层（缺一层就假））",
+     "kind": "doc"
+    },
+    {
+     "en": "faint stubble shadow, few stray hairs",
+     "zh": "淡毛茬影与几根散毛（全剃也加）",
+     "src": "PROMPT速查.md#L21（2. 身材四层（缺一层就假））",
+     "kind": "doc"
+    },
+    {
+     "en": "wet sheen on inner folds",
+     "zh": "内褶湿亮",
+     "src": "PROMPT速查.md#L73（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "stringy discharge",
+     "zh": "拉丝分泌物",
+     "src": "PROMPT速查.md#L73（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "droplets on skin",
+     "zh": "皮肤上液滴",
+     "src": "PROMPT速查.md#L73（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "swollen and flushed",
+     "zh": "肿胀泛红",
+     "src": "PROMPT速查.md#L73（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "mons pubis / labia majora / labia minora (asymmetry) / clitoral hood / clitoris / urethral meatus (above vaginal opening) / vaginal opening / perineum / anus (clear separation)",
+     "zh": "九件套逐件点名",
+     "src": "分类框架-1119.md#L208（3.2 私处结构型（先结构 → 后形态 → 最后颜色））",
+     "kind": "doc"
+    },
+    {
+     "en": "inner lips fully enclosed, only a thin line visible when closed",
+     "zh": "内包型（笔记版）",
+     "src": "分类框架-1119.md#L214（3.2 私处结构型（先结构 → 后形态 → 最后颜色））",
+     "kind": "doc"
+    },
+    {
+     "en": "inner lips peeking 2–3mm below outer lips",
+     "zh": "微露型",
+     "src": "分类框架-1119.md#L215（3.2 私处结构型（先结构 → 后形态 → 最后颜色））",
+     "kind": "doc"
+    },
+    {
+     "en": "labia minora protruding and asymmetric, left longer and thicker",
+     "zh": "外露型",
+     "src": "分类框架-1119.md#L216（3.2 私处结构型（先结构 → 后形态 → 最后颜色））",
+     "kind": "doc"
+    },
+    {
+     "en": "thick full labia majora, closed into a plump lip line, half a shade darker",
+     "zh": "肥厚型",
+     "src": "分类框架-1119.md#L217（3.2 私处结构型（先结构 → 后形态 → 最后颜色））",
+     "kind": "doc"
+    },
+    {
+     "en": "closed vulva, single thin line, one small wet highlight",
+     "zh": "状态·闭合",
+     "src": "分类框架-1119.md#L223（3.2 私处结构型（先结构 → 后形态 → 最后颜色））",
+     "kind": "doc"
+    },
+    {
+     "en": "slightly parted, inner lip edge showing, 4mm gap",
+     "zh": "状态·微张",
+     "src": "分类框架-1119.md#L224（3.2 私处结构型（先结构 → 后形态 → 最后颜色））",
+     "kind": "doc"
+    },
+    {
+     "en": "concentric mucosal folds, deep rose interior, not a black void",
+     "zh": "状态·全张",
+     "src": "分类框架-1119.md#L225（3.2 私处结构型（先结构 → 后形态 → 最后颜色））",
+     "kind": "doc"
+    },
+    {
+     "en": "perineum about 2cm",
+     "zh": "会阴约 2cm（硬约束）",
+     "src": "分类框架-1119.md#L87（R9 个人号私处特写 / 道具流（补全））",
+     "kind": "doc"
+    },
+    {
+     "en": "anatomically correct vulva, perineum about 2cm, faint stubble shadow + few stray hairs",
+     "zh": "R9 私处特写主参数",
+     "src": "分类框架-1119.md#L87（R9 个人号私处特写 / 道具流（补全））",
+     "kind": "doc"
+    },
+    {
+     "en": "3–8cm phone macro 26mm, hips raised, finger indentation and redness on skin",
+     "zh": "3–8cm 手机微距机位",
+     "src": "分类框架-1119.md#L87（R9 个人号私处特写 / 道具流（补全））",
+     "kind": "doc"
+    },
+    {
+     "en": "extreme close-up, rear-lateral 20°, 10° down, 50–85mm macro, 20cm from the junction",
+     "zh": "单人私处特写机位（现成全套）",
+     "src": "PROMPT速查.md#L390（14.7 现成全套 prompt ×4）",
+     "kind": "doc"
+    },
+    {
+     "en": "frame filled by hip and groin, kneeling on all fours with hips lifted, both thumbs spreading the cheeks",
+     "zh": "掰臀撑开、臀与腹股沟填满画面",
+     "src": "PROMPT速查.md#L391（14.7 现成全套 prompt ×4）",
+     "kind": "doc"
+    },
+    {
+     "en": "anus with radial folds in pinkish brown one finger-width below the perineum",
+     "zh": "肛门放射褶、距会阴一指宽",
+     "src": "PROMPT速查.md#L392（14.7 现成全套 prompt ×4）",
+     "kind": "doc"
+    },
+    {
+     "en": "single vaginal opening stretched into an irregular oval, thin translucent wet film at the rim, one sagging milky strand",
+     "zh": "穴口撑成不规则椭圆、边缘湿膜、一条下垂白丝",
+     "src": "PROMPT速查.md#L393（14.7 现成全套 prompt ×4）",
+     "kind": "doc"
+    },
+    {
+     "en": "sparse trimmed hair above the mons, pale matte skin with a thin sweat sheen",
+     "zh": "阴阜上方稀疏修剪毛发、哑光皮肤薄汗",
+     "src": "PROMPT速查.md#L394（14.7 现成全套 prompt ×4）",
+     "kind": "doc"
+    },
+    {
+     "en": "vertical split screen, left top-down 50cm macro, right eye-level 1.2m medium",
+     "zh": "分屏双幅：左物右人",
+     "src": "PROMPT速查.md#L323（14.2 机位速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "rear high angle 35° down, 50mm, 20cm, vertical 3:4 framing",
+     "zh": "竖构图双孔机位",
+     "src": "PROMPT速查.md#L320（14.2 机位速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "rear elevated view, 45–60° down, 28–35mm, 70cm behind and above",
+     "zh": "后入俯拍机位",
+     "src": "PROMPT速查.md#L316（14.2 机位速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "top-down 80° overhead, 28mm, 1m, straddling his face",
+     "zh": "骑脸正上方机位",
+     "src": "PROMPT速查.md#L318（14.2 机位速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "low angle 20° up, 28mm, 50cm, buttocks overhead",
+     "zh": "低位仰拍拉长会阴",
+     "src": "PROMPT速查.md#L322（14.2 机位速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "perineum elongated by the low angle",
+     "zh": "低位仰拍把会阴拉成纵线",
+     "src": "PROMPT速查.md#L322（14.2 机位速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "pressed flat against his face",
+     "zh": "外阴被体重压平在脸上",
+     "src": "PROMPT速查.md#L318（14.2 机位速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "slightly asymmetric",
+     "zh": "轻微不对称（对称过强就假）",
+     "src": "PROMPT速查.md#L69（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "anatomically correct vulva, single vaginal opening, urethral meatus above it and much smaller, clitoral hood present, distinct labia minora with slight asymmetry, anus clearly separate one finger-width below",
+     "zh": "极近景九件套只写六项（拐点）",
+     "src": "PROMPT卡-1119.md#L109（3. 三个完整成品 prompt）",
+     "kind": "doc"
+    },
+    {
+     "en": "single wet highlight line at the introitus",
+     "zh": "穴口内侧一条湿高光线",
+     "src": "PROMPT卡-1119.md#L97（3. 三个完整成品 prompt）",
+     "kind": "doc"
+    },
+    {
+     "en": "fingers spreading the buttocks to expose the closed slit",
+     "zh": "手指分开臀缝露出闭合缝",
+     "src": "正向\\阴部#02",
+     "kind": "dir"
+    },
+    {
+     "en": "inner-enclosed labia with a readable gap before the anus",
+     "zh": "内包型阴唇与明确的会阴间距",
+     "src": "正向\\阴部#08",
+     "kind": "dir"
+    },
+    {
+     "en": "anus, perineum and vaginal opening reading as three separate landmarks",
+     "zh": "肛门/会阴/阴道口三个独立标尺点",
+     "src": "正向\\阴部#21",
+     "kind": "dir"
+    },
+    {
+     "en": "anus and vaginal opening spacing as a structural reference",
+     "zh": "肛门与阴道口间距的结构参照",
+     "src": "正向\\阴部#11",
+     "kind": "dir"
+    },
+    {
+     "en": "concentric mucosal folds visible when fully open",
+     "zh": "全张时的同心黏膜褶",
+     "src": "正向\\阴部#22",
+     "kind": "dir"
+    },
+    {
+     "en": "wet labia with a relaxed, slightly open anus",
+     "zh": "湿润阴唇与放松微张的肛门",
+     "src": "正向\\阴部#07",
+     "kind": "dir"
+    },
+    {
+     "en": "vulva flattened by body weight in a side-lying pose",
+     "zh": "侧卧压扁的私处",
+     "src": "正向\\阴部#20",
+     "kind": "dir"
+    },
+    {
+     "en": "a natural pubic hair patch at extreme close range, friction visible on the skin",
+     "zh": "极近景的自然阴毛 patch 与摩擦痕",
+     "src": "正向\\阴部#165",
+     "kind": "dir"
+    },
+    {
+     "en": "closed slit seen from directly above with a plug seated in it",
+     "zh": "垂直俯拍闭合缝与塞子",
+     "src": "正向\\阴部#03",
+     "kind": "dir"
+    },
+    {
+     "en": "frontal view of the vulva with every landmark readable",
+     "zh": "私处正面结构全可读",
+     "src": "正向\\阴部#323",
+     "kind": "dir"
+    },
+    {
+     "en": "fingers inserted from a between-the-legs camera angle, wetness catching the light",
+     "zh": "腿间视角、手指插入与湿润反光",
+     "src": "正向\\阴部#324",
+     "kind": "dir"
+    },
+    {
+     "en": "vulva at extreme close range with a long translucent strand and readable structure",
+     "zh": "极近景长丝与结构并存",
+     "src": "正向\\阴部#354",
+     "kind": "dir"
+    },
+    {
+     "en": "white lace panties pulled aside, structure readable underneath",
+     "zh": "白蕾丝内裤拨开、结构可读",
+     "src": "正向\\阴部#359",
+     "kind": "dir"
+    },
+    {
+     "en": "the clearest genital structure sample in the library, all landmarks separated",
+     "zh": "结构最清晰样本",
+     "src": "正向\\阴部#36",
+     "kind": "dir"
+    },
+    {
+     "en": "M-shaped legs with fishnet stockings and panties pulled to one side",
+     "zh": "M 字腿、渔网袜、内裤侧拉",
+     "src": "正向\\阴部#15",
+     "kind": "dir"
+    },
+    {
+     "en": "panties pulled to one side acting as a frame around the vulva",
+     "zh": "内裤拉到一侧当画框",
+     "src": "正向\\阴部#18",
+     "kind": "dir"
+    },
+    {
+     "en": "plug with a bone-shaped tag pressed into the anus",
+     "zh": "骨形吊牌肛塞压入",
+     "src": "正向\\阴部#06",
+     "kind": "dir"
+    },
+    {
+     "en": "metal-based plug with a chain, seen from directly behind",
+     "zh": "金属底座链条肛塞、正后视角",
+     "src": "正向\\阴部#13",
+     "kind": "dir"
+    }
+   ]
+  },
+  {
+   "id": "local_fluid",
+   "name": "液体/爱液（本地）",
+   "order": 6,
+   "multi": false,
+   "sensitive": true,
+   "terms": [
+    {
+     "en": "wet sheen on the inner folds, broken speculars, skin tone readable beneath",
+     "zh": "液体·sheen 打底",
+     "src": "PROMPT速查.md#L329（14.3 液体速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "thin translucent wet film stretched at the rim, strongest reflection at the edge",
+     "zh": "液体·film 环状膜",
+     "src": "PROMPT速查.md#L330（14.3 液体速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "flattened irregular droplets with a hard specular point",
+     "zh": "液体·droplet 扁而不圆",
+     "src": "PROMPT速查.md#L331（14.3 液体速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "milky clumps with drier matte edges",
+     "zh": "液体·clumps 乳白絮状",
+     "src": "PROMPT速查.md#L332（14.3 液体速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "fibrous clumps, soft edges",
+     "zh": "液体·纤维状絮团",
+     "src": "PROMPT速查.md#L332（14.3 液体速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "fine air bubbles 1–2mm across, matte aerated surface",
+     "zh": "液体·气泡（搅过的唯一证据）",
+     "src": "PROMPT速查.md#L333（14.3 液体速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "clear watery fluid, translucent, skin tone visible beneath, running down the perineum",
+     "zh": "液体·清透拉丝沿会阴下流",
+     "src": "PROMPT速查.md#L334（14.3 液体速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "clear saliva strand from the lip to the chin, 3cm, beaded tip",
+     "zh": "液体·口水拉丝 3cm",
+     "src": "PROMPT速查.md#L335（14.3 液体速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "fluid squeezed out sideways as the shaft enters, thick soft white line with jagged edges",
+     "zh": "液体·挤出型液团",
+     "src": "PROMPT速查.md#L336（14.3 液体速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "sweat beads on collarbone",
+     "zh": "汗·锁骨小颗粒",
+     "src": "PROMPT速查.md#L174（10.4 液体六型参数）",
+     "kind": "doc"
+    },
+    {
+     "en": "single tear at outer corner with specular",
+     "zh": "泪·外眼角一粒",
+     "src": "PROMPT速查.md#L175（10.4 液体六型参数）",
+     "kind": "doc"
+    },
+    {
+     "en": "2mm translucent strand from lip to chin, sagging middle",
+     "zh": "唾液丝 2mm、中段略垂",
+     "src": "PROMPT速查.md#L176（10.4 液体六型参数）",
+     "kind": "doc"
+    },
+    {
+     "en": "wet sheen + 1–3cm stringy discharge",
+     "zh": "爱液·湿亮 + 1–3cm 拉丝",
+     "src": "PROMPT速查.md#L177（10.4 液体六型参数）",
+     "kind": "doc"
+    },
+    {
+     "en": "opaque milky, 8mm string at drip, pooling with darker halo",
+     "zh": "精液·不透明 + 浸染环",
+     "src": "PROMPT速查.md#L178（10.4 液体六型参数）",
+     "kind": "doc"
+    },
+    {
+     "en": "dark red, diluted pink near water",
+     "zh": "血·只在纹理里",
+     "src": "PROMPT速查.md#L179（10.4 液体六型参数）",
+     "kind": "doc"
+    },
+    {
+     "en": "stringy strand",
+     "zh": "液体形态·拉丝",
+     "src": "PROMPT速查.md#L248（14. 三条\"最容易被忽略但最加分\"的写法）",
+     "kind": "doc"
+    },
+    {
+     "en": "creamy patch with bubbles",
+     "zh": "液体形态·奶油块带泡",
+     "src": "PROMPT速查.md#L248（14. 三条\"最容易被忽略但最加分\"的写法）",
+     "kind": "doc"
+    },
+    {
+     "en": "semi-transparent film",
+     "zh": "液体形态·半透明膜",
+     "src": "PROMPT速查.md#L248（14. 三条\"最容易被忽略但最加分\"的写法）",
+     "kind": "doc"
+    },
+    {
+     "en": "coagulated patches with drier edges",
+     "zh": "液体形态·凝结块边缘发干",
+     "src": "PROMPT速查.md#L248（14. 三条\"最容易被忽略但最加分\"的写法）",
+     "kind": "doc"
+    },
+    {
+     "en": "trail running down the thigh",
+     "zh": "液体形态·沿腿下流的痕迹",
+     "src": "PROMPT速查.md#L248（14. 三条\"最容易被忽略但最加分\"的写法）",
+     "kind": "doc"
+    },
+    {
+     "en": "white cotton turned translucent where wet, darker wet rim",
+     "zh": "湿布料变色与深色湿边",
+     "src": "PROMPT速查.md#L249（14. 三条\"最容易被忽略但最加分\"的写法）",
+     "kind": "doc"
+    },
+    {
+     "en": "sheer nylon glossy along the thigh highlight",
+     "zh": "丝袜沿大腿高光发亮",
+     "src": "PROMPT速查.md#L249（14. 三条\"最容易被忽略但最加分\"的写法）",
+     "kind": "doc"
+    },
+    {
+     "en": "single wet highlight line inside the cleft",
+     "zh": "少量档·裂口内侧一条反光",
+     "src": "PROMPT卡-1119.md#L89（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "frothy white fluid, short thick strands at the introitus",
+     "zh": "中量档·穴口泡沫短粗丝",
+     "src": "PROMPT卡-1119.md#L90（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "several thick milky trails following gravity, dark soaked patches on fabric",
+     "zh": "大量档·多条粗白痕与暗湿斑",
+     "src": "PROMPT卡-1119.md#L91（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "translucent at the edges",
+     "zh": "液体边缘半透明",
+     "src": "PROMPT卡-1119.md#L97（3. 三个完整成品 prompt）",
+     "kind": "doc"
+    },
+    {
+     "en": "thin sheen on collarbone, sweat beads at the temple",
+     "zh": "汗（笔记版）",
+     "src": "分类框架-1119.md#L261（3.4 液体与材质）",
+     "kind": "doc"
+    },
+    {
+     "en": "single tear at outer corner, 3mm wet trail",
+     "zh": "泪（笔记版）",
+     "src": "分类框架-1119.md#L262（3.4 液体与材质）",
+     "kind": "doc"
+    },
+    {
+     "en": "translucent strand from lip to chin, 2mm, sagging in the middle",
+     "zh": "唾液丝（笔记版）",
+     "src": "分类框架-1119.md#L263（3.4 液体与材质）",
+     "kind": "doc"
+    },
+    {
+     "en": "several thick milky trails following gravity, translucent at edges, dark soaked patches on fabric",
+     "zh": "精液大量档（笔记版）",
+     "src": "分类框架-1119.md#L266（3.4 液体与材质）",
+     "kind": "doc"
+    },
+    {
+     "en": "single coherent jet, broken droplets at the end, puddle on wooden floor",
+     "zh": "潮吹",
+     "src": "分类框架-1119.md#L267（3.4 液体与材质）",
+     "kind": "doc"
+    },
+    {
+     "en": "dark red, semi-translucent, diluted pink at the edges",
+     "zh": "血（笔记版，无代表帧）",
+     "src": "分类框架-1119.md#L268（3.4 液体与材质）",
+     "kind": "doc"
+    },
+    {
+     "en": "heavy lubricant sheen with long specular streaks along the surface",
+     "zh": "液体第七型·润滑液",
+     "src": "分类框架-1119.md#L865（13.19 液体第七型：润滑液（与体液的写法完全不同））",
+     "kind": "doc"
+    },
+    {
+     "en": "fabric darkened and clinging where soaked",
+     "zh": "液体三律·浸染布料",
+     "src": "分类框架-1119.md#L270（3.4 液体与材质）",
+     "kind": "doc"
+    },
+    {
+     "en": "single continuous strand from fingertip to skin, thinning toward the end, small droplet at the tip, dark wet patch on the sheet below",
+     "zh": "两锚点写法（起点/终点/受体）",
+     "src": "负面素材-崩点分类.md#L294（6.5 工程修法）",
+     "kind": "doc"
+    },
+    {
+     "en": "single continuous strand thinning toward the fingers",
+     "zh": "单条连续丝、向指尖渐细",
+     "src": "分类框架-1119.md#L37（R2 独角戏 + 道具 + 极近景型）",
+     "kind": "doc"
+    },
+    {
+     "en": "rounded beads with a highlight",
+     "zh": "滴落（与拉丝区分）",
+     "src": "分类框架-1119.md#L426（7.1 这两条路线把哪些 ✗ 补上了）",
+     "kind": "doc"
+    },
+    {
+     "en": "fluid squeezed out sideways as the shaft enters",
+     "zh": "插入瞬间侧向挤出",
+     "src": "PROMPT速查.md#L336（14.3 液体速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "milky clumps with drier matte edges, fibrous clumps, soft edges",
+     "zh": "事后腹面浆痕成絮",
+     "src": "PROMPT速查.md#L332（14.3 液体速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "thick soft white line with jagged edges, two rounded droplets with highlights",
+     "zh": "低码率里的粗白线与断头圆点",
+     "src": "PROMPT速查.md#L336（14.3 液体速查）",
+     "kind": "doc"
+    },
+    {
+     "en": "small white specks within the fluid",
+     "zh": "气泡写白点（比 foam 真）",
+     "src": "PROMPT速查.md#L361（14.5 720p 源片补偿写法（硬清单））",
+     "kind": "doc"
+    },
+    {
+     "en": "hard wet speculars on its surface",
+     "zh": "白底上靠硬湿高光显形",
+     "src": "PROMPT卡-1119.md#L205（7.5 白棚 × 液体（高调无影 + 湿痕））",
+     "kind": "doc"
+    },
+    {
+     "en": "fluid pooled on the rug beneath her, dark soaked patches spreading into the fur with irregular edges",
+     "zh": "液体在地毯上积开、边缘不规则",
+     "src": "PROMPT卡-1119.md#L205（7.5 白棚 × 液体（高调无影 + 湿痕））",
+     "kind": "doc"
+    },
+    {
+     "en": "patchy redness rather than pooled blood",
+     "zh": "红色痕迹是片状潮红而非液态血",
+     "src": "PROMPT卡-1119.md#L201（7.4 血（经期/破处叙事，只在纹理里））",
+     "kind": "doc"
+    },
+    {
+     "en": "trace amounts of dark red fluid diluted to pink where it meets moisture, dried darker edges, thin streak following gravity along the inner thigh",
+     "zh": "血·极少量沿重力走",
+     "src": "PROMPT卡-1119.md#L195（7.4 血（经期/破处叙事，只在纹理里））",
+     "kind": "doc"
+    },
+    {
+     "en": "stain contained in the fabric weave, darker rim where it dried",
+     "zh": "血被布料吸收、边缘更深",
+     "src": "PROMPT卡-1119.md#L199（7.4 血（经期/破处叙事，只在纹理里））",
+     "kind": "doc"
+    },
+    {
+     "en": "white foam line at the junction, milky film over the labia",
+     "zh": "结合处乳白沫线与乳白膜",
+     "src": "正向\\胸部#1",
+     "kind": "dir"
+    },
+    {
+     "en": "thick white strands hanging from the opening",
+     "zh": "白浆拉丝垂挂",
+     "src": "正向\\爱液#353",
+     "kind": "dir"
+    },
+    {
+     "en": "a long milky strand sagging in the middle, mirror reflection beside it",
+     "zh": "长丝中段下垂 + 镜面倒影",
+     "src": "正向\\爱液#2",
+     "kind": "dir"
+    },
+    {
+     "en": "thick white coating over the opening with long strands",
+     "zh": "厚覆白浆与长丝",
+     "src": "正向\\爱液#2",
+     "kind": "dir"
+    },
+    {
+     "en": "drops falling onto the surface from the vulva",
+     "zh": "滴落白浆",
+     "src": "正向\\爱液#2",
+     "kind": "dir"
+    },
+    {
+     "en": "lubricant sheen with long specular streaks on the buttocks",
+     "zh": "润滑液长条高光与臀纹",
+     "src": "正向\\爱液#3",
+     "kind": "dir"
+    },
+    {
+     "en": "clear fluid running along the buttock and thigh",
+     "zh": "清液沿臀腿下流",
+     "src": "正向\\爱液#1",
+     "kind": "dir"
+    },
+    {
+     "en": "saliva strand between the lips and the shaft",
+     "zh": "口水拉丝连唇与茎",
+     "src": "正向\\爱液#1",
+     "kind": "dir"
+    },
+    {
+     "en": "white fluid clumping into fibrous flakes over the anus",
+     "zh": "白浆糊后庭成絮",
+     "src": "正向\\爱液#1",
+     "kind": "dir"
+    },
+    {
+     "en": "white fluid forming a film with strands and light points",
+     "zh": "白浆成膜、拉丝与光点",
+     "src": "正向\\爱液#1",
+     "kind": "dir"
+    },
+    {
+     "en": "foam covering the whole opening",
+     "zh": "泡沫挂满穴口",
+     "src": "正向\\爱液#1",
+     "kind": "dir"
+    },
+    {
+     "en": "fine bubbles inside the stretched opening",
+     "zh": "撑开穴口内壁的细泡",
+     "src": "正向\\爱液#1",
+     "kind": "dir"
+    },
+    {
+     "en": "milky white fluid with strands and skin highlights",
+     "zh": "白浊拉丝与皮肤高光",
+     "src": "正向\\爱液#346",
+     "kind": "dir"
+    },
+    {
+     "en": "fluid strand bridging the lips",
+     "zh": "液体拉丝连唇",
+     "src": "正向\\爱液#103",
+     "kind": "dir"
+    },
+    {
+     "en": "a large milky patch on the belly, hard light on leather",
+     "zh": "腹部大浆、皮沙发硬光",
+     "src": "正向\\爱液#1",
+     "kind": "dir"
+    },
+    {
+     "en": "fluid soaked into the tabletop with a wet edge",
+     "zh": "桌面浸染与湿边",
+     "src": "正向\\爱液#72",
+     "kind": "dir"
+    }
+   ]
+  },
+  {
+   "id": "local_contact",
+   "name": "接触点/插入（本地）",
+   "order": 7,
+   "multi": true,
+   "sensitive": true,
+   "terms": [
+    {
+     "en": "top-down selfie POV, butterfly legs, soles pressed together",
+     "zh": "自拍俯拍仰躺、蝴蝶腿脚心相对",
+     "src": "分类框架-1119.md#L80（R8 自拍腿部构图 + 玩具型（补全））",
+     "kind": "doc"
+    },
+    {
+     "en": "lying on back, knees up and splayed, feet flat, breasts flattened to the sides",
+     "zh": "仰躺大 V 张开",
+     "src": "分类框架-1119.md#L240（3.3 动作 × 机位矩阵（姿态 + 关节角度 + 接触点））",
+     "kind": "doc"
+    },
+    {
+     "en": "kneeling prone, anterior pelvic tilt, hips at shoulder height, forearms planted",
+     "zh": "跪趴塌腰（后入预备）",
+     "src": "分类框架-1119.md#L241（3.3 动作 × 机位矩阵（姿态 + 关节角度 + 接触点））",
+     "kind": "doc"
+    },
+    {
+     "en": "POV prone bone from above, hips raised, continuous lumbar curve",
+     "zh": "俯卧抬臀（prone bone）",
+     "src": "分类框架-1119.md#L242（3.3 动作 × 机位矩阵（姿态 + 关节角度 + 接触点））",
+     "kind": "doc"
+    },
+    {
+     "en": "standing rear entry, hands braced on dark wooden door, arched lower back",
+     "zh": "站立扶门后入",
+     "src": "分类框架-1119.md#L243（3.3 动作 × 机位矩阵（姿态 + 关节角度 + 接触点））",
+     "kind": "doc"
+    },
+    {
+     "en": "side-lying spoon, top leg lifted over partner, breast flattened against mattress",
+     "zh": "侧卧分腿/侧入",
+     "src": "分类框架-1119.md#L244（3.3 动作 × 机位矩阵（姿态 + 关节角度 + 接触点））",
+     "kind": "doc"
+    },
+    {
+     "en": "straddling, hands on chest, hips lowered",
+     "zh": "骑乘（正向）",
+     "src": "分类框架-1119.md#L245（3.3 动作 × 机位矩阵（姿态 + 关节角度 + 接触点））",
+     "kind": "doc"
+    },
+    {
+     "en": "reverse riding, glutes filling lower two-thirds",
+     "zh": "反向骑乘、臀占下三分之二",
+     "src": "分类框架-1119.md#L245（3.3 动作 × 机位矩阵（姿态 + 关节角度 + 接触点））",
+     "kind": "doc"
+    },
+    {
+     "en": "knees drawn to chest, hands gripping knees, breasts squeezed between thighs",
+     "zh": "折叠抱腿（膝压胸）",
+     "src": "分类框架-1119.md#L246（3.3 动作 × 机位矩阵（姿态 + 关节角度 + 接触点））",
+     "kind": "doc"
+    },
+    {
+     "en": "kneeling between knees, head lowered, one hand at base, tongue on clitoris",
+     "zh": "口交",
+     "src": "分类框架-1119.md#L247（3.3 动作 × 机位矩阵（姿态 + 关节角度 + 接触点））",
+     "kind": "doc"
+    },
+    {
+     "en": "mirror selfie, phone visible in reflection, door frame foreground",
+     "zh": "对镜自拍",
+     "src": "分类框架-1119.md#L58（R5 暗光镜面自拍型）",
+     "kind": "doc"
+    },
+    {
+     "en": "both soles toward camera, five distinct toes visible through sheer stocking",
+     "zh": "脚底朝镜头、透袜可数五趾",
+     "src": "分类框架-1119.md#L80（R8 自拍腿部构图 + 玩具型（补全））",
+     "kind": "doc"
+    },
+    {
+     "en": "hands spreading both buttocks apart, thumbs up, visible gluteal cleft shadow",
+     "zh": "掰臀展示",
+     "src": "分类框架-1119.md#L250（3.3 动作 × 机位矩阵（姿态 + 关节角度 + 接触点））",
+     "kind": "doc"
+    },
+    {
+     "en": "walking toward camera, legs crossing mid-step, weight on the rear leg",
+     "zh": "行走",
+     "src": "分类框架-1119.md#L251（3.3 动作 × 机位矩阵（姿态 + 关节角度 + 接触点））",
+     "kind": "doc"
+    },
+    {
+     "en": "lying on back, knees up and splayed, feet flat on bed",
+     "zh": "仰躺大 V（卡片版）",
+     "src": "PROMPT卡-1119.md#L69（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "legs raised and stacked, visible gap at knees",
+     "zh": "举腿并拢、膝间留缝",
+     "src": "PROMPT卡-1119.md#L70（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "side-lying, upper leg bent over pillow",
+     "zh": "侧卧分腿（卡片版）",
+     "src": "PROMPT卡-1119.md#L71（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "prone, hips raised, continuous lumbar curve",
+     "zh": "俯卧抬臀（卡片版）",
+     "src": "PROMPT卡-1119.md#L72（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "standing, hands braced on door, arched lower back",
+     "zh": "站立扶门后入（卡片版）",
+     "src": "PROMPT卡-1119.md#L73（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "kneeling prone, hips high, shoulders dropped",
+     "zh": "跪趴撑床",
+     "src": "PROMPT卡-1119.md#L74（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "straddling, one hand on breast, one braced on bed",
+     "zh": "骑乘自摸",
+     "src": "PROMPT卡-1119.md#L75（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "mirror selfie, phone in frame, one hand on hip",
+     "zh": "对镜自拍（卡片版）",
+     "src": "PROMPT卡-1119.md#L76（2. 组件替换表（每行一个短语，直接填进骨架））",
+     "kind": "doc"
+    },
+    {
+     "en": "lying on her back, knees drawn up and apart, one hand pressing the inside of her thigh",
+     "zh": "三段式动作写法",
+     "src": "PROMPT速查.md#L88（4. 动作 × 机位对照）",
+     "kind": "doc"
+    },
+    {
+     "en": "knees drawn up and apart, one knee at a time visible",
+     "zh": "分段描述代替 legs spread",
+     "src": "负面素材-崩点分类.md#L121（2.5 工程修法）",
+     "kind": "doc"
+    },
+    {
+     "en": "clear edge separating silicone from skin",
+     "zh": "道具与皮肤交界清楚",
+     "src": "PROMPT卡-1119.md#L122（4. 崩点 → 修法（先做左边第一件事））",
+     "kind": "doc"
+    },
+    {
+     "en": "toy in front of thigh, strap over skin not inside",
+     "zh": "前后层写清",
+     "src": "分类框架-1119.md#L302（4. 四级：崩点（按发生频率排序））",
+     "kind": "doc"
+    },
+    {
+     "en": "defined groin crease, thigh separation",
+     "zh": "两腿融合的修法",
+     "src": "PROMPT速查.md#L66（3. 私处结构九件套（缺一就糊））",
+     "kind": "doc"
+    },
+    {
+     "en": "clear fold line above mons pubis",
+     "zh": "腹褶与阴阜交界",
+     "src": "PROMPT卡-1119.md#L169（7.1 C 圆润型全身（软腹 + 宽髋，站/跪全身））",
+     "kind": "doc"
+    },
+    {
+     "en": "a hand entering from the upper edge, weight pressing down",
+     "zh": "画外接触只写方向与力道",
+     "src": "分类框架-1119.md#L729（13.6 修正：R3 的定义要放宽）",
+     "kind": "doc"
+    },
+    {
+     "en": "kneeling beside partner, hand wrapped around the shaft with thumb on top, left palm flat on partner's thigh, 35mm handheld, 9:16",
+     "zh": "R12 双人弱接触",
+     "src": "分类框架-1119.md#L416（R12 双人弱接触 POV —— 有对方身体入画但不做插入）",
+     "kind": "doc"
+    },
+    {
+     "en": "insertion with visible deformation and a strand of fluid pulled between the bodies",
+     "zh": "插入形变与液体拉丝",
+     "src": "正向\\刚到那里#35",
+     "kind": "dir"
+    },
+    {
+     "en": "a ring-shaped grip where the opening closes around the shaft",
+     "zh": "穴口环状包覆",
+     "src": "正向\\刚到那里#75",
+     "kind": "dir"
+    },
+    {
+     "en": "standing rear entry against a door, breasts swinging, lower back arched",
+     "zh": "站立扶门后入、垂胸甩动、拱腰",
+     "src": "正向\\刚到那里#334",
+     "kind": "dir"
+    },
+    {
+     "en": "one leg pressed down during insertion, black fishnet, phone in frame",
+     "zh": "压腿插入、黑网袜、手机入画",
+     "src": "正向\\刚到那里#336",
+     "kind": "dir"
+    },
+    {
+     "en": "folded legs held up from above, breasts squeezed between the thighs",
+     "zh": "折叠抱腿俯拍、胸被大腿夹",
+     "src": "正向\\刚到那里#351",
+     "kind": "dir"
+    },
+    {
+     "en": "standing against a wall with one knee lifted, contact point centered",
+     "zh": "站立靠墙抬膝、接触点居中",
+     "src": "正向\\刚到那里#325",
+     "kind": "dir"
+    },
+    {
+     "en": "a tear in the stocking framing the contact point",
+     "zh": "丝袜撕口框住接触点",
+     "src": "正向\\刚到那里#32",
+     "kind": "dir"
+    },
+    {
+     "en": "friction redness at the moment of contact",
+     "zh": "摩擦红斑与接触瞬间",
+     "src": "正向\\刚到那里#43",
+     "kind": "dir"
+    },
+    {
+     "en": "crotch-level POV with visible insertion deformation",
+     "zh": "胯下 POV 与插入形变",
+     "src": "正向\\刚到那里#37",
+     "kind": "dir"
+    },
+    {
+     "en": "side entry with the contact point readable",
+     "zh": "侧入接触点",
+     "src": "正向\\刚到那里#39",
+     "kind": "dir"
+    },
+    {
+     "en": "hand guiding the shaft into place",
+     "zh": "手引导插入",
+     "src": "正向\\刚到那里#159",
+     "kind": "dir"
+    },
+    {
+     "en": "insertion close-up with a deep rose interior",
+     "zh": "插入特写、深玫色内壁",
+     "src": "正向\\刚到那里#130",
+     "kind": "dir"
+    },
+    {
+     "en": "standing rear entry by a floor-to-ceiling window at night",
+     "zh": "落地窗夜景站立后入",
+     "src": "正向\\刚到那里#131",
+     "kind": "dir"
+    },
+    {
+     "en": "seated on a table edge, rear entry from the side",
+     "zh": "坐桌边后入侧面",
+     "src": "正向\\刚到那里#162",
+     "kind": "dir"
+    },
+    {
+     "en": "insertion close-up with clear readable structure",
+     "zh": "插入特写清晰样本",
+     "src": "正向\\刚到那里#187",
+     "kind": "dir"
+    },
+    {
+     "en": "insertion close-up at the point where the structure starts to break down",
+     "zh": "插入特写崩点极限（反例参照）",
+     "src": "正向\\刚到那里#70",
+     "kind": "dir"
+    },
+    {
+     "en": "a backlit paper screen behind a rear entry, silhouette edges lit",
+     "zh": "和室障子门逆光后入",
+     "src": "正向\\胸部#1",
+     "kind": "dir"
+    }
+   ]
+  },
+  {
+   "id": "local_neg_hand",
+   "name": "负向·手部（本地）",
+   "order": 20,
+   "multi": false,
+   "sensitive": false,
+   "terms": [
+    {
+     "en": "claw hand",
+     "zh": "爪形手",
+     "src": "负面素材-崩点分类.md#L65（1.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "toeless glove hands",
+     "zh": "无趾手套手",
+     "src": "负面素材-崩点分类.md#L65（1.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "hand merging into skin",
+     "zh": "手融进皮肤",
+     "src": "负面素材-崩点分类.md#L65（1.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "wrist bent backwards",
+     "zh": "腕部反折",
+     "src": "负面素材-崩点分类.md#L65（1.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "thumbs on both sides",
+     "zh": "拇指双侧化",
+     "src": "负面素材-崩点分类.md#L66（1.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "knuckle-less fingers",
+     "zh": "无指节手指",
+     "src": "负面素材-崩点分类.md#L66（1.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "finger count mismatch",
+     "zh": "双手指数不一致",
+     "src": "负面素材-崩点分类.md#L66（1.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "palm facing both ways",
+     "zh": "掌面同时朝两向",
+     "src": "负面素材-崩点分类.md#L66（1.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "extra fingers",
+     "zh": "多指",
+     "src": "负面素材-崩点分类.md#L67（1.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "fused fingers",
+     "zh": "指头融合",
+     "src": "负面素材-崩点分类.md#L67（1.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "six fingers",
+     "zh": "六指",
+     "src": "负面素材-崩点分类.md#L67（1.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "mutated hands",
+     "zh": "畸形手",
+     "src": "负面素材-崩点分类.md#L67（1.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "missing thumb",
+     "zh": "缺拇指",
+     "src": "负面素材-崩点分类.md#L67（1.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "five fingers, visible knuckles, natural nail highlights",
+     "zh": "手部重绘的正向句",
+     "src": "负面素材-崩点分类.md#L72（1.5 工程修法）",
+     "kind": "doc"
+    },
+    {
+     "en": "five fingers, three phalanges each",
+     "zh": "五指各三节",
+     "src": "分类框架-1119.md#L294（4. 四级：崩点（按发生频率排序））",
+     "kind": "doc"
+    },
+    {
+     "en": "toy merging with labia, glass-like dildo, second opening, six toes, sock-like foot blob",
+     "zh": "极近景追加负面（含手/脚）",
+     "src": "PROMPT卡-1119.md#L11（卡 1 · 自拍极近景（竖屏 9:16，独角戏 + 玩具））",
+     "kind": "doc"
+    },
+    {
+     "en": "sock-like blob, glass-like dildo, toy merging with labia",
+     "zh": "极近景追加负面",
+     "src": "PROMPT卡-1119.md#L11（卡 1 · 自拍极近景（竖屏 9:16，独角戏 + 玩具））",
+     "kind": "doc"
+    },
+    {
+     "en": "extra hands, hands not connected to a body, identical faces",
+     "zh": "群像追加负面",
+     "src": "PROMPT卡-1119.md#L147（5. 通用负面词块（整段复制））",
+     "kind": "doc"
+    },
+    {
+     "en": "fused hands with object",
+     "zh": "手与道具融合",
+     "src": "PROMPT速查.md#L198（10.8 新增负面词（短剧类））",
+     "kind": "doc"
+    },
+    {
+     "en": "palm smeared into a flesh strip when the arm is raised",
+     "zh": "举臂手掌糊成肉条",
+     "src": "反向\\手部#007",
+     "kind": "dir"
+    },
+    {
+     "en": "fingers merged into a single mass over the mouth",
+     "zh": "捂嘴手指并成一团",
+     "src": "反向\\手部#010",
+     "kind": "dir"
+    },
+    {
+     "en": "fingers dissolving into a dark band edge",
+     "zh": "手指融进黑条边缘",
+     "src": "反向\\手部#011",
+     "kind": "dir"
+    },
+    {
+     "en": "arms ending without hands from behind",
+     "zh": "背身双臂末端无掌",
+     "src": "反向\\手部#012",
+     "kind": "dir"
+    },
+    {
+     "en": "long thin fingers sticking together on the chest",
+     "zh": "胸口手指细长粘连",
+     "src": "反向\\手部#014",
+     "kind": "dir"
+    },
+    {
+     "en": "a raised hand smeared into a flesh ball",
+     "zh": "抬起的手糊成肉球",
+     "src": "反向\\手部#021",
+     "kind": "dir"
+    },
+    {
+     "en": "fingers sinking into a cheek",
+     "zh": "手指陷进对方脸颊",
+     "src": "反向\\手部#024",
+     "kind": "dir"
+    },
+    {
+     "en": "palm smeared into a block over the hip",
+     "zh": "按胯手掌糊成肉块",
+     "src": "反向\\手部#025",
+     "kind": "dir"
+    },
+    {
+     "en": "bound hands fused into a flesh ball",
+     "zh": "捆缚双手糊成肉团",
+     "src": "反向\\手部#034",
+     "kind": "dir"
+    },
+    {
+     "en": "fingers missing joints, smeared into a strip",
+     "zh": "手指缺节糊成肉条",
+     "src": "反向\\手部#058",
+     "kind": "dir"
+    },
+    {
+     "en": "fingers pushed into the flesh of the waist",
+     "zh": "手指插进腰侧肉里",
+     "src": "反向\\手部#064",
+     "kind": "dir"
+    },
+    {
+     "en": "only four fingers left, splayed outward",
+     "zh": "手只余四指外翻",
+     "src": "反向\\手部#069",
+     "kind": "dir"
+    },
+    {
+     "en": "only three fingers left on the leg",
+     "zh": "按腿手指只剩三条",
+     "src": "反向\\手部#075",
+     "kind": "dir"
+    },
+    {
+     "en": "interlocked wrists smeared into a flesh knot",
+     "zh": "交握手腕糊成肉结",
+     "src": "反向\\手部#083",
+     "kind": "dir"
+    },
+    {
+     "en": "overlapping palms with smeared edges",
+     "zh": "交叠手掌边缘糊化",
+     "src": "反向\\手部#089",
+     "kind": "dir"
+    },
+    {
+     "en": "five fingers in the wrong order on the palm",
+     "zh": "手掌五指错序排列",
+     "src": "反向\\手部#096",
+     "kind": "dir"
+    },
+    {
+     "en": "two hands fused at the edge",
+     "zh": "两只手边缘融合",
+     "src": "反向\\手部#045",
+     "kind": "dir"
+    },
+    {
+     "en": "fingers pressed on the chest stuck into one row",
+     "zh": "压胸手指粘成一排",
+     "src": "反向\\手部#046",
+     "kind": "dir"
+    }
+   ]
+  },
+  {
+   "id": "local_neg_anatomy",
+   "name": "负向·解剖崩坏（本地）",
+   "order": 21,
+   "multi": false,
+   "sensitive": true,
+   "terms": [
+    {
+     "en": "deformed genitalia",
+     "zh": "生殖器畸形",
+     "src": "PROMPT速查.md#L106（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "fused labia",
+     "zh": "阴唇融合",
+     "src": "PROMPT速查.md#L106（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "double vagina",
+     "zh": "双阴道",
+     "src": "PROMPT速查.md#L106（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "extra opening",
+     "zh": "多出的开口",
+     "src": "PROMPT速查.md#L106（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "melting anatomy",
+     "zh": "解剖融化",
+     "src": "PROMPT速查.md#L106（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "wrong anatomy",
+     "zh": "解剖错误",
+     "src": "PROMPT速查.md#L107（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "missing clitoral hood",
+     "zh": "缺阴蒂包皮",
+     "src": "PROMPT速查.md#L107（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "malformed anus",
+     "zh": "肛门畸形",
+     "src": "PROMPT速查.md#L107（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "bad proportions",
+     "zh": "比例失调",
+     "src": "PROMPT速查.md#L108（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "long neck",
+     "zh": "长颈",
+     "src": "PROMPT速查.md#L108（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "twisted torso",
+     "zh": "躯干扭曲",
+     "src": "PROMPT速查.md#L108（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "floating navel",
+     "zh": "肚脐漂移",
+     "src": "PROMPT速查.md#L108（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "asymmetric breasts",
+     "zh": "双乳不对称（作为崩点）",
+     "src": "PROMPT速查.md#L108（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "extra limbs",
+     "zh": "多余肢体",
+     "src": "PROMPT速查.md#L105（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "third leg",
+     "zh": "第三条腿",
+     "src": "PROMPT速查.md#L105（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "fused legs",
+     "zh": "腿融合",
+     "src": "PROMPT速查.md#L105（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "elongated limbs",
+     "zh": "肢体过长",
+     "src": "PROMPT速查.md#L105（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "deformed face",
+     "zh": "脸变形",
+     "src": "PROMPT速查.md#L109（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "asymmetric eyes",
+     "zh": "双眼不对称",
+     "src": "PROMPT速查.md#L109（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "cross-eye",
+     "zh": "斗鸡眼",
+     "src": "PROMPT速查.md#L109（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "bad teeth",
+     "zh": "牙齿崩坏",
+     "src": "PROMPT速查.md#L109（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "urethra drawn as a second hole",
+     "zh": "尿道口画成第二个洞",
+     "src": "负面素材-崩点分类.md#L158（3.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "clitoris missing",
+     "zh": "阴蒂缺失",
+     "src": "负面素材-崩点分类.md#L158（3.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "labia painted flat",
+     "zh": "阴唇画成一片平的",
+     "src": "负面素材-崩点分类.md#L158（3.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "anus merged with vagina",
+     "zh": "肛门与阴道合并（速查版）",
+     "src": "PROMPT速查.md#L198（10.8 新增负面词（短剧类））",
+     "kind": "doc"
+    },
+    {
+     "en": "perineum too short",
+     "zh": "会阴过短",
+     "src": "负面素材-崩点分类.md#L159（3.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "duplicated genitalia",
+     "zh": "重复生成外阴",
+     "src": "负面素材-崩点分类.md#L159（3.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "floating pubic hair",
+     "zh": "毛发漂浮",
+     "src": "负面素材-崩点分类.md#L159（3.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "groin crease missing",
+     "zh": "缺腹股沟褶线",
+     "src": "负面素材-崩点分类.md#L159（3.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "genitalia facing the wrong direction",
+     "zh": "私处方向错",
+     "src": "负面素材-崩点分类.md#L160（3.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "vulva stretched sideways",
+     "zh": "外阴横向拉长",
+     "src": "负面素材-崩点分类.md#L160（3.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "inverted knee",
+     "zh": "膝盖朝反",
+     "src": "负面素材-崩点分类.md#L111（2.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "both knees facing the same side",
+     "zh": "两膝同向",
+     "src": "负面素材-崩点分类.md#L111（2.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "calf merged into thigh",
+     "zh": "小腿融进大腿",
+     "src": "负面素材-崩点分类.md#L111（2.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "six toes",
+     "zh": "六趾",
+     "src": "负面素材-崩点分类.md#L111（2.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "ankle folded backwards",
+     "zh": "踝反折",
+     "src": "负面素材-崩点分类.md#L112（2.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "leg passing through leg",
+     "zh": "腿穿腿",
+     "src": "负面素材-崩点分类.md#L112（2.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "missing shin",
+     "zh": "缺小腿",
+     "src": "负面素材-崩点分类.md#L112（2.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "hip detached from torso",
+     "zh": "髋部脱节",
+     "src": "负面素材-崩点分类.md#L112（2.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "thigh gap collapsed",
+     "zh": "大腿内侧融合",
+     "src": "负面素材-崩点分类.md#L113（2.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "misaligned eyes",
+     "zh": "眼位错",
+     "src": "负面素材-崩点分类.md#L204（4.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "uneven pupils",
+     "zh": "瞳孔不均",
+     "src": "负面素材-崩点分类.md#L204（4.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "ear set too low",
+     "zh": "耳朵过低",
+     "src": "负面素材-崩点分类.md#L204（4.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "merged teeth",
+     "zh": "牙齿融合",
+     "src": "负面素材-崩点分类.md#L204（4.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "duplicated jawline",
+     "zh": "下颌线重复",
+     "src": "负面素材-崩点分类.md#L204（4.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "two nose bridges",
+     "zh": "双鼻梁",
+     "src": "负面素材-崩点分类.md#L205（4.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "iris bleeding into sclera",
+     "zh": "虹膜渗出",
+     "src": "负面素材-崩点分类.md#L205（4.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "face wider on one side",
+     "zh": "脸一侧更宽",
+     "src": "负面素材-崩点分类.md#L205（4.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "nose merging into cheek",
+     "zh": "鼻子融进颧骨",
+     "src": "负面素材-崩点分类.md#L205（4.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "torso too long",
+     "zh": "躯干过长",
+     "src": "负面素材-崩点分类.md#L417（9.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "oversized head",
+     "zh": "头过大",
+     "src": "负面素材-崩点分类.md#L417（9.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "shoulder width drift",
+     "zh": "肩宽漂移",
+     "src": "负面素材-崩点分类.md#L417（9.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "navel too high",
+     "zh": "肚脐过高",
+     "src": "负面素材-崩点分类.md#L417（9.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "waist-to-hip mismatch",
+     "zh": "腰臀比错",
+     "src": "负面素材-崩点分类.md#L418（9.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "breasts set too low",
+     "zh": "胸部位置过低",
+     "src": "负面素材-崩点分类.md#L418（9.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "inconsistent body scale",
+     "zh": "跨区域尺度不一致",
+     "src": "负面素材-崩点分类.md#L418（9.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "hand out of scale with face",
+     "zh": "手与脸不同尺度",
+     "src": "负面素材-崩点分类.md#L418（9.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "slim waist, thigh gap, model proportions, hard abdominal line, six-pack, unrealistically narrow hips",
+     "zh": "圆润型专属负面",
+     "src": "PROMPT卡-1119.md#L162（7.1 C 圆润型全身（软腹 + 宽髋，站/跪全身））",
+     "kind": "doc"
+    },
+    {
+     "en": "weight loss, flattened side folds",
+     "zh": "BBW 专属负面",
+     "src": "PROMPT卡-1119.md#L168（7.1 C 圆润型全身（软腹 + 宽髋，站/跪全身））",
+     "kind": "doc"
+    },
+    {
+     "en": "merged belly and mons",
+     "zh": "腹褶与阴阜融合",
+     "src": "PROMPT卡-1119.md#L169（7.1 C 圆润型全身（软腹 + 宽髋，站/跪全身））",
+     "kind": "doc"
+    },
+    {
+     "en": "second vaginal opening",
+     "zh": "第二个阴道口",
+     "src": "PROMPT速查.md#L197（10.8 新增负面词（短剧类））",
+     "kind": "doc"
+    },
+    {
+     "en": "duplicated legs",
+     "zh": "重复的腿",
+     "src": "PROMPT速查.md#L199（10.8 新增负面词（短剧类））",
+     "kind": "doc"
+    },
+    {
+     "en": "vulva smeared into a shapeless mass with no readable structure",
+     "zh": "私处糊成一团结构不清",
+     "src": "反向\\私处#004",
+     "kind": "dir"
+    },
+    {
+     "en": "genital structure smeared into a flesh ball",
+     "zh": "私处糊成肉团无结构",
+     "src": "反向\\私处#020",
+     "kind": "dir"
+    },
+    {
+     "en": "vulva merged into the body outline",
+     "zh": "私处与身体糊连",
+     "src": "反向\\私处#037",
+     "kind": "dir"
+    },
+    {
+     "en": "structure smeared into a flesh ring",
+     "zh": "结构糊成肉环",
+     "src": "反向\\私处#038",
+     "kind": "dir"
+    },
+    {
+     "en": "genital area smeared into a dark block",
+     "zh": "私处糊成黑块",
+     "src": "反向\\私处#056",
+     "kind": "dir"
+    },
+    {
+     "en": "vulva merged into a hand",
+     "zh": "私处与手糊成一团",
+     "src": "反向\\私处#085",
+     "kind": "dir"
+    },
+    {
+     "en": "vulva outline smeared into a flesh sphere",
+     "zh": "私处轮廓糊成肉球",
+     "src": "反向\\私处#090",
+     "kind": "dir"
+    },
+    {
+     "en": "the junction smeared into a flesh mass",
+     "zh": "交合处糊成肉团",
+     "src": "反向\\私处#095",
+     "kind": "dir"
+    },
+    {
+     "en": "both legs dissolving into a flesh block",
+     "zh": "女方双腿消失成肉块",
+     "src": "反向\\肢腿#063",
+     "kind": "dir"
+    },
+    {
+     "en": "legs opened at impossible angles",
+     "zh": "两腿掰开角度错乱",
+     "src": "反向\\肢腿#072",
+     "kind": "dir"
+    },
+    {
+     "en": "kneeling calf merging into the sheet",
+     "zh": "跪姿小腿与床单融合",
+     "src": "反向\\肢腿#079",
+     "kind": "dir"
+    },
+    {
+     "en": "both thighs collapsing into a single line",
+     "zh": "大腿叠成一条",
+     "src": "反向\\肢腿#088",
+     "kind": "dir"
+    },
+    {
+     "en": "calf folded into a right angle with no knee",
+     "zh": "小腿折成直角无膝",
+     "src": "反向\\肢腿#097",
+     "kind": "dir"
+    },
+    {
+     "en": "waist-to-hip ratio drifting on a female figure",
+     "zh": "女方腰臀比例漂移",
+     "src": "反向\\比例#035",
+     "kind": "dir"
+    },
+    {
+     "en": "hip proportions distorted",
+     "zh": "胯部比例失真",
+     "src": "反向\\比例#043",
+     "kind": "dir"
+    },
+    {
+     "en": "hip and leg length drifting out of proportion",
+     "zh": "胯部与腿长比例漂移",
+     "src": "反向\\比例#048",
+     "kind": "dir"
+    },
+    {
+     "en": "upper torso stretched too long",
+     "zh": "上身躯干拉得过长",
+     "src": "反向\\比例#065",
+     "kind": "dir"
+    },
+    {
+     "en": "crouching figure with distorted leg length",
+     "zh": "蹲姿腿长失真",
+     "src": "反向\\比例#076",
+     "kind": "dir"
+    },
+    {
+     "en": "waist so thin it cannot carry the upper body",
+     "zh": "腰部细到撑不住上身",
+     "src": "反向\\比例#081",
+     "kind": "dir"
+    },
+    {
+     "en": "breast size out of proportion to the torso",
+     "zh": "乳房与躯干比例失控",
+     "src": "反向\\比例#084",
+     "kind": "dir"
+    },
+    {
+     "en": "waist and belly length distorted",
+     "zh": "腰腹长度比例失真",
+     "src": "反向\\比例#092",
+     "kind": "dir"
+    },
+    {
+     "en": "chest-to-waist ratio out of balance",
+     "zh": "胸腰比例失衡",
+     "src": "反向\\比例#100",
+     "kind": "dir"
+    },
+    {
+     "en": "teeth smeared into a single white band when smiling",
+     "zh": "笑时牙齿糊成一条白",
+     "src": "反向\\脸部#002",
+     "kind": "dir"
+    },
+    {
+     "en": "eyes of different sizes with misaligned pupils",
+     "zh": "双眼大小不一瞳孔错位",
+     "src": "反向\\脸部#008",
+     "kind": "dir"
+    },
+    {
+     "en": "both pupils pushed to one side",
+     "zh": "两只瞳孔挤到一侧",
+     "src": "反向\\脸部#016",
+     "kind": "dir"
+    },
+    {
+     "en": "open mouth smeared into a black hole",
+     "zh": "张口糊成黑洞",
+     "src": "反向\\脸部#042",
+     "kind": "dir"
+    },
+    {
+     "en": "mouth corner melting into the chin",
+     "zh": "嘴角融进下巴",
+     "src": "反向\\脸部#041",
+     "kind": "dir"
+    },
+    {
+     "en": "profile features flattened",
+     "zh": "侧脸五官压扁",
+     "src": "反向\\脸部#087",
+     "kind": "dir"
+    }
+   ]
+  },
+  {
+   "id": "local_neg_other",
+   "name": "负向·其他崩点（本地）",
+   "order": 22,
+   "multi": true,
+   "sensitive": false,
+   "terms": [
+    {
+     "en": "plastic skin",
+     "zh": "塑料皮肤",
+     "src": "PROMPT速查.md#L110（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "airbrushed",
+     "zh": "过度磨皮",
+     "src": "PROMPT速查.md#L110（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "lowres",
+     "zh": "低分辨率",
+     "src": "PROMPT速查.md#L110（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "blurry",
+     "zh": "模糊",
+     "src": "PROMPT速查.md#L110（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "watermark",
+     "zh": "水印",
+     "src": "PROMPT速查.md#L110（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "text",
+     "zh": "文字",
+     "src": "PROMPT速查.md#L21（2. 身材四层（缺一层就假））",
+     "kind": "doc"
+    },
+    {
+     "en": "jpeg artifacts",
+     "zh": "JPEG 压缩块",
+     "src": "PROMPT速查.md#L110（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "studio lighting, harsh flash, HDR, over-saturation, perfect focus",
+     "zh": "去影棚味的风格类负面",
+     "src": "PROMPT速查.md#L113（6. 负面词（直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "mirrored watermark, text artifacts, gibberish text",
+     "zh": "短剧类文字负面",
+     "src": "PROMPT速查.md#L197（10.8 新增负面词（短剧类））",
+     "kind": "doc"
+    },
+    {
+     "en": "toy floating",
+     "zh": "道具悬空",
+     "src": "PROMPT速查.md#L198（10.8 新增负面词（短剧类））",
+     "kind": "doc"
+    },
+    {
+     "en": "mechanical frame merging with body",
+     "zh": "机械架与人体融合",
+     "src": "PROMPT速查.md#L199（10.8 新增负面词（短剧类））",
+     "kind": "doc"
+    },
+    {
+     "en": "extra person in background",
+     "zh": "背景多出的人",
+     "src": "PROMPT速查.md#L199（10.8 新增负面词（短剧类））",
+     "kind": "doc"
+    },
+    {
+     "en": "circular blush patch",
+     "zh": "圆斑红晕",
+     "src": "PROMPT速查.md#L200（10.8 新增负面词（短剧类））",
+     "kind": "doc"
+    },
+    {
+     "en": "plastic sheen",
+     "zh": "塑料高光",
+     "src": "PROMPT速查.md#L200（10.8 新增负面词（短剧类））",
+     "kind": "doc"
+    },
+    {
+     "en": "blown highlights",
+     "zh": "高光过曝",
+     "src": "PROMPT速查.md#L200（10.8 新增负面词（短剧类））",
+     "kind": "doc"
+    },
+    {
+     "en": "visible pores, sharpened texture, dewy, glossy plastic skin, airbrushed, HDR",
+     "zh": "四条共用的质感负面",
+     "src": "PROMPT速查.md#L431（14.7 现成全套 prompt ×4）",
+     "kind": "doc"
+    },
+    {
+     "en": "merged bodies",
+     "zh": "躯干融合",
+     "src": "PROMPT速查.md#L432（14.7 现成全套 prompt ×4）",
+     "kind": "doc"
+    },
+    {
+     "en": "perfectly round droplets",
+     "zh": "完美圆形液滴",
+     "src": "PROMPT速查.md#L433（14.7 现成全套 prompt ×4）",
+     "kind": "doc"
+    },
+    {
+     "en": "cobweb strands",
+     "zh": "蛛丝状丝",
+     "src": "PROMPT速查.md#L433（14.7 现成全套 prompt ×4）",
+     "kind": "doc"
+    },
+    {
+     "en": "thick white paste",
+     "zh": "厚白浆糊",
+     "src": "PROMPT速查.md#L433（14.7 现成全套 prompt ×4）",
+     "kind": "doc"
+    },
+    {
+     "en": "burned-in watermark, TG channel label in the top left, white rounded tag with bold text",
+     "zh": "烧录水印负面串",
+     "src": "PROMPT速查.md#L368（14.6 水印/UI 负面串）",
+     "kind": "doc"
+    },
+    {
+     "en": "IPPA badge with a serial number in the top right, white outlined slogan text mid right",
+     "zh": "角标与描边字负面",
+     "src": "PROMPT速查.md#L369（14.6 水印/UI 负面串）",
+     "kind": "doc"
+    },
+    {
+     "en": "bottom subtitle bar, chinese subtitle text, letterboxed info strip with a product code",
+     "zh": "字幕条负面",
+     "src": "PROMPT速查.md#L371（14.6 水印/UI 负面串）",
+     "kind": "doc"
+    },
+    {
+     "en": "picture-in-picture inset window, small inset in the corner, player controls, pause icon",
+     "zh": "画中画与播放器控件负面",
+     "src": "PROMPT速查.md#L372（14.6 水印/UI 负面串）",
+     "kind": "doc"
+    },
+    {
+     "en": "progress bar, timecode, like and repost counters, side handle icons, split-screen divider",
+     "zh": "UI 元素负面",
+     "src": "PROMPT速查.md#L373（14.6 水印/UI 负面串）",
+     "kind": "doc"
+    },
+    {
+     "en": "mosaic blocks, fine mosaic grid over the junction",
+     "zh": "马赛克负面",
+     "src": "PROMPT速查.md#L374（14.6 水印/UI 负面串）",
+     "kind": "doc"
+    },
+    {
+     "en": "clean frame, no burned-in text, no overlay UI, native 16:9 frame, no status bar",
+     "zh": "清洁版正向句",
+     "src": "PROMPT速查.md#L380（14.6 水印/UI 负面串）",
+     "kind": "doc"
+    },
+    {
+     "en": "waxy skin",
+     "zh": "蜡像皮肤",
+     "src": "负面素材-崩点分类.md#L331（7.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "silicone sheen",
+     "zh": "硅胶油光",
+     "src": "负面素材-崩点分类.md#L331（7.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "poreless uniform skin",
+     "zh": "零毛孔均质皮肤",
+     "src": "负面素材-崩点分类.md#L331（7.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "doll-like joints",
+     "zh": "娃娃关节",
+     "src": "负面素材-崩点分类.md#L331（7.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "specular blowout",
+     "zh": "高光爆点",
+     "src": "负面素材-崩点分类.md#L332（7.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "over-smoothed face",
+     "zh": "过度磨皮的脸",
+     "src": "负面素材-崩点分类.md#L332（7.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "soap-opera effect",
+     "zh": "肥皂剧磨皮感",
+     "src": "负面素材-崩点分类.md#L311（7.1 症状清单（7 条））",
+     "kind": "doc"
+    },
+    {
+     "en": "fabric texture bleeding onto skin",
+     "zh": "布料纹理渗到皮肤",
+     "src": "负面素材-崩点分类.md#L332（7.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "cloth clipping through skin",
+     "zh": "布料穿皮肤",
+     "src": "负面素材-崩点分类.md#L374（8.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "hair through shoulder",
+     "zh": "头发穿肩",
+     "src": "负面素材-崩点分类.md#L374（8.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "strap sinking into skin",
+     "zh": "带子入肉",
+     "src": "负面素材-崩点分类.md#L374（8.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "limb through fabric",
+     "zh": "肢体穿布",
+     "src": "负面素材-崩点分类.md#L374（8.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "jewelry sinking into flesh",
+     "zh": "首饰沉肉",
+     "src": "负面素材-崩点分类.md#L375（8.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "sheet cutting through leg",
+     "zh": "床单穿腿",
+     "src": "负面素材-崩点分类.md#L375（8.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "object floating above surface",
+     "zh": "物体悬空",
+     "src": "负面素材-崩点分类.md#L375（8.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "sharpened cutout edge",
+     "zh": "锐化的抠图边",
+     "src": "负面素材-崩点分类.md#L376（8.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "two people sharing one arm",
+     "zh": "两人共用一条手臂",
+     "src": "负面素材-崩点分类.md#L246（5.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "ambiguous limb ownership",
+     "zh": "肢体归属不清",
+     "src": "负面素材-崩点分类.md#L246（5.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "merged torsos",
+     "zh": "躯干融合（多人）",
+     "src": "负面素材-崩点分类.md#L246（5.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "cloned face on two bodies",
+     "zh": "两张脸克隆",
+     "src": "负面素材-崩点分类.md#L247（5.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "arm entering from nowhere",
+     "zh": "凭空出现的手臂",
+     "src": "负面素材-崩点分类.md#L247（5.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "three legs on two people",
+     "zh": "两人三条腿",
+     "src": "负面素材-崩点分类.md#L247（5.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "interlocked bodies",
+     "zh": "身体交错粘连",
+     "src": "负面素材-崩点分类.md#L247（5.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "floating fluid",
+     "zh": "悬空液体",
+     "src": "负面素材-崩点分类.md#L289（6.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "fluid ignoring gravity",
+     "zh": "液体无视重力",
+     "src": "负面素材-崩点分类.md#L289（6.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "fluid ignoring surface contact",
+     "zh": "液体无视表面接触",
+     "src": "负面素材-崩点分类.md#L289（6.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "detached stringy fluid",
+     "zh": "脱离接触面的白丝",
+     "src": "负面素材-崩点分类.md#L289（6.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "fluid clipping through skin",
+     "zh": "液体穿进皮肤",
+     "src": "负面素材-崩点分类.md#L290（6.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "gloss without volume",
+     "zh": "无体积的光泽",
+     "src": "负面素材-崩点分类.md#L290（6.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "fluid pooling upward",
+     "zh": "液体向上积聚",
+     "src": "负面素材-崩点分类.md#L290（6.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "mist instead of droplets",
+     "zh": "雾化替代液滴",
+     "src": "负面素材-崩点分类.md#L290（6.4 负面词（英文，逗号分隔，直接抄））",
+     "kind": "doc"
+    },
+    {
+     "en": "temporal flicker, limb jitter, identity swap, face morph, texture crawl",
+     "zh": "视频崩点负面（前半）",
+     "src": "负面素材-崩点分类.md#L510（11. 负面词总表（直接粘贴））",
+     "kind": "doc"
+    },
+    {
+     "en": "background warping, snap-zoom distortion, cloth ghost trail",
+     "zh": "视频崩点负面（后半）",
+     "src": "负面素材-崩点分类.md#L511（11. 负面词总表（直接粘贴））",
+     "kind": "doc"
+    },
+    {
+     "en": "PVC as matte fabric, rope floating above skin, rope inside the flesh, straps disappearing into the chest",
+     "zh": "硬材质专属负面",
+     "src": "PROMPT卡-1119.md#L174（7.2 大胸 × PVC 或绳缚（压迫形变 + 硬高光））",
+     "kind": "doc"
+    },
+    {
+     "en": "decorative rope pattern, rope passing through skin",
+     "zh": "绳缚专属负面",
+     "src": "PROMPT卡-1119.md#L179（7.2 大胸 × PVC 或绳缚（压迫形变 + 硬高光））",
+     "kind": "doc"
+    },
+    {
+     "en": "chrome rings as plastic, straps vanishing into the skin",
+     "zh": "金属环与带子负面",
+     "src": "PROMPT卡-1119.md#L180（7.2 大胸 × PVC 或绳缚（压迫形变 + 硬高光））",
+     "kind": "doc"
+    },
+    {
+     "en": "bra straps turning into loose lines",
+     "zh": "蕾丝系带变乱线",
+     "src": "PROMPT卡-1119.md#L178（7.2 大胸 × PVC 或绳缚（压迫形变 + 硬高光））",
+     "kind": "doc"
+    },
+    {
+     "en": "mirror showing a different pose, mismatched reflections, three figures, extra reflection, phone floating, wrong handedness in reflection",
+     "zh": "镜面专属负面",
+     "src": "PROMPT卡-1119.md#L185（7.3 双人镜面（镜中全身 + 前景实人））",
+     "kind": "doc"
+    },
+    {
+     "en": "bright red blood, arterial spray, blood pooling like paint, glossy candy red, wounds, gore, blood on face",
+     "zh": "血专属负面",
+     "src": "PROMPT卡-1119.md#L196（7.4 血（经期/破处叙事，只在纹理里））",
+     "kind": "doc"
+    },
+    {
+     "en": "bruise, purple contusion",
+     "zh": "防止红痕被画成淤青",
+     "src": "PROMPT卡-1119.md#L201（7.4 血（经期/破处叙事，只在纹理里））",
+     "kind": "doc"
+    },
+    {
+     "en": "white on white silhouette loss, fluid as plastic film, studio glamour retouch",
+     "zh": "白棚专属负面",
+     "src": "PROMPT卡-1119.md#L206（7.5 白棚 × 液体（高调无影 + 湿痕））",
+     "kind": "doc"
+    },
+    {
+     "en": "soft bloom halation, silhouette merging into backdrop",
+     "zh": "白棚边缘融进背景",
+     "src": "PROMPT卡-1119.md#L211（7.5 白棚 × 液体（高调无影 + 湿痕））",
+     "kind": "doc"
+    },
+    {
+     "en": "single merged organ, male head as skin blob, bodies fused at the hip",
+     "zh": "双人追加负面",
+     "src": "PROMPT卡-1119.md#L146（5. 通用负面词块（整段复制））",
+     "kind": "doc"
+    },
+    {
+     "en": "fused bodies, single merged organ, male head as skin blob, hands with six fingers, extra leg",
+     "zh": "双人 POV 追加负面",
+     "src": "PROMPT卡-1119.md#L21（卡 2 · 双人真实视角（手持竖屏 POV））",
+     "kind": "doc"
+    },
+    {
+     "en": "implants, balloon breasts, studio backdrop, perfect symmetry, floating navel",
+     "zh": "固定片场追加负面",
+     "src": "PROMPT卡-1119.md#L31（卡 3 · 固定片场量产（4:3 中景，剧情首帧））",
+     "kind": "doc"
+    },
+    {
+     "en": "plastic sheen on PVC, fabric turning into plastic sheet, chrome as matte grey, color spill on floor",
+     "zh": "人设布景追加负面",
+     "src": "PROMPT卡-1119.md#L41（卡 4 · 人设布景（房间即人设，竖屏半身到全身））",
+     "kind": "doc"
+    },
+    {
+     "en": "color spill on floor",
+     "zh": "颜色溢到地面",
+     "src": "PROMPT卡-1119.md#L41（卡 4 · 人设布景（房间即人设，竖屏半身到全身））",
+     "kind": "doc"
+    },
+    {
+     "en": "skin smeared into a wax surface",
+     "zh": "皮肤光泽糊成蜡面",
+     "src": "反向\\材质#070",
+     "kind": "dir"
+    },
+    {
+     "en": "skin waxed with over-bright reflections",
+     "zh": "皮肤蜡化反光过亮",
+     "src": "反向\\材质#074",
+     "kind": "dir"
+    },
+    {
+     "en": "skin glossy like plastic",
+     "zh": "皮肤油亮成塑料",
+     "src": "反向\\材质#082",
+     "kind": "dir"
+    },
+    {
+     "en": "skin highlight turning into a plastic film",
+     "zh": "皮肤高光成塑料膜",
+     "src": "反向\\材质#086",
+     "kind": "dir"
+    },
+    {
+     "en": "thigh skin with plastic-like reflection",
+     "zh": "大腿皮肤塑料反光",
+     "src": "反向\\材质#091",
+     "kind": "dir"
+    },
+    {
+     "en": "skin texture disappearing across the whole area",
+     "zh": "皮肤纹理整片消失",
+     "src": "反向\\材质#098",
+     "kind": "dir"
+    },
+    {
+     "en": "leather reflection smeared into plastic",
+     "zh": "皮革反光糊成塑料",
+     "src": "反向\\材质#052",
+     "kind": "dir"
+    },
+    {
+     "en": "lace texture smeared into colour blocks",
+     "zh": "蕾丝纹理糊成色块",
+     "src": "反向\\材质#059",
+     "kind": "dir"
+    },
+    {
+     "en": "hair stuck to the cheek",
+     "zh": "头发粘在面颊上",
+     "src": "反向\\材质#040",
+     "kind": "dir"
+    },
+    {
+     "en": "shoulder and neck skin smeared into one plane",
+     "zh": "肩颈皮肤糊成一片",
+     "src": "反向\\材质#018",
+     "kind": "dir"
+    },
+    {
+     "en": "a limb stretched into a thin sheet",
+     "zh": "肢体拉成薄片",
+     "src": "反向\\穿模#005",
+     "kind": "dir"
+    },
+    {
+     "en": "a prop pushed into the torso",
+     "zh": "道具插进躯干",
+     "src": "反向\\穿模#044",
+     "kind": "dir"
+    },
+    {
+     "en": "a whip tip entering the wrist",
+     "zh": "鞭梢插进手腕",
+     "src": "反向\\穿模#057",
+     "kind": "dir"
+    },
+    {
+     "en": "an arm passing into the shoulder and back",
+     "zh": "手臂穿进肩背",
+     "src": "反向\\穿模#067",
+     "kind": "dir"
+    },
+    {
+     "en": "a wrist passing into the other arm",
+     "zh": "手腕穿进对方手臂",
+     "src": "反向\\穿模#093",
+     "kind": "dir"
+    },
+    {
+     "en": "fingers passing into the thigh",
+     "zh": "手指穿进大腿",
+     "src": "反向\\穿模#099",
+     "kind": "dir"
+    },
+    {
+     "en": "two torsos fused into one plane",
+     "zh": "两人躯干融合成一片",
+     "src": "反向\\多人#003",
+     "kind": "dir"
+    },
+    {
+     "en": "two arms merging across the chest",
+     "zh": "两人手臂在胸前融合",
+     "src": "反向\\多人#017",
+     "kind": "dir"
+    },
+    {
+     "en": "three bodies stacked and indistinguishable",
+     "zh": "三人叠压躯干分不清",
+     "src": "反向\\多人#060",
+     "kind": "dir"
+    },
+    {
+     "en": "a body that does not connect to its legs",
+     "zh": "女方身体接不上腿",
+     "src": "反向\\多人#061",
+     "kind": "dir"
+    },
+    {
+     "en": "a third arm entering out of nowhere",
+     "zh": "第三人手臂凭空接入",
+     "src": "反向\\多人#068",
+     "kind": "dir"
+    },
+    {
+     "en": "saliva pulled into a stiff thread",
+     "zh": "唾液拉成硬丝",
+     "src": "反向\\液体#027",
+     "kind": "dir"
+    },
+    {
+     "en": "inside the mouth smeared into a mass with white strands",
+     "zh": "口内糊成肉团带白丝",
+     "src": "反向\\液体#028",
+     "kind": "dir"
+    },
+    {
+     "en": "circular blush patch with a hard edge",
+     "zh": "边界锐利的圆斑红晕",
+     "src": "反向\\其他#58",
+     "kind": "dir"
+    },
+    {
+     "en": "a handcuff and gag smeared into the mouth area",
+     "zh": "手铐与塞口布崩点",
+     "src": "反向\\其他#73",
+     "kind": "dir"
+    },
+    {
+     "en": "beard merging with the contact surface",
+     "zh": "胡须与接触面崩点",
+     "src": "反向\\其他#45",
+     "kind": "dir"
+    },
+    {
+     "en": "people suspended in mid-air while being lifted",
+     "zh": "悬空托举多人",
+     "src": "反向\\其他#103",
+     "kind": "dir"
+    },
+    {
+     "en": "motion blur smearing the hand in a polaroid frame",
+     "zh": "拍立得剧烈运动模糊手糊",
+     "src": "反向\\手部#401",
+     "kind": "dir"
+    }
+   ]
+  },
+  {
+   "id": "local_pose",
+   "name": "姿势（本地）",
+   "order": 8,
+   "multi": true,
+   "sensitive": true,
+   "terms": [
+    {
+     "en": "S-curve standing pose, hip pushed out to one side",
+     "zh": "S形站姿・胯部侧顶",
+     "src": "poses.json#cat_4 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "back arched backward, both hands lifting her hair",
+     "zh": "背部后仰・双手撩发",
+     "src": "poses.json#cat_4 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "hip thrust out, looking back",
+     "zh": "顶胯回眸",
+     "src": "poses.json#cat_4 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "leaning forward, hand on her knee",
+     "zh": "前倾・手扶膝",
+     "src": "poses.json#cat_4 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, one knee pulled to the chest, back arched backward",
+     "zh": "站立・抱单膝至胸・背部后仰",
+     "src": "poses.json#cat_4 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "hand on the wall with the hip pushed out, standing, waiting for rear entry",
+     "zh": "手扶墙顶胯（站立后入待位）",
+     "src": "poses.json#cat_4 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "facing away and looking back over her shoulder, buttocks emphasized",
+     "zh": "背向回望・强调臀部",
+     "src": "poses.json#cat_4 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, one leg raised to shoulder height, ankle held, one leg raised straight in an I shape",
+     "zh": "站立・单腿抬至肩高握踝（I字）",
+     "src": "poses.json#cat_4 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "lifting her hair as if in the shower",
+     "zh": "似沐浴中撩发",
+     "src": "poses.json#cat_4 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing with the breasts squeezed together",
+     "zh": "站立挤胸",
+     "src": "poses.json#cat_4 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "both arms stretched overhead, waist twisted",
+     "zh": "双臂上举伸展・扭转腰身",
+     "src": "poses.json#cat_4 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing with one leg raised into a V, one leg lifted high to the side",
+     "zh": "站立V字（单腿侧高抬）",
+     "src": "poses.json#cat_4 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "hands behind her back, chest pushed forward",
+     "zh": "双手背后・挺胸",
+     "src": "poses.json#cat_4 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing forward fold with the hips raised, both hands on the floor",
+     "zh": "站立前屈翘臀・双手触地",
+     "src": "poses.json#cat_4 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "both hands on her hips, one knee drawn in, leaning back",
+     "zh": "双手扶腰・单膝内收后仰",
+     "src": "poses.json#cat_4 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting sideways, propped on one hand, body softly curved",
+     "zh": "侧坐・单手支撑・身体柔弯",
+     "src": "poses.json#cat_5 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling with her weight on her heels, chest forward, leaning back",
+     "zh": "正坐・挺胸后仰",
+     "src": "poses.json#cat_5 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "M-shaped open legs, seated position, both hands braced behind her",
+     "zh": "M字开腿（坐位・双手后撑）",
+     "src": "poses.json#cat_5 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "M-shaped open legs, seated position, both hands on her knees",
+     "zh": "M字开腿（坐位・双手扶膝）",
+     "src": "poses.json#cat_5 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "wide V-shaped open legs, both hands braced behind her",
+     "zh": "大幅V字开腿・双手后撑",
+     "src": "poses.json#cat_5 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "seated, one leg lifted high, hand holding her ankle",
+     "zh": "坐姿・单腿高抬・手握脚踝",
+     "src": "poses.json#cat_5 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "M-shaped open legs, propped on both elbows, leaning back",
+     "zh": "M字开腿（双肘支撑后仰）",
+     "src": "poses.json#cat_5 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "legs extended, seated propped on one elbow",
+     "zh": "伸腿・侧肘支撑坐",
+     "src": "poses.json#cat_5 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "seated, hugging her legs open",
+     "zh": "坐姿・抱腿打开",
+     "src": "poses.json#cat_5 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting with one knee hugged, back arched backward",
+     "zh": "抱单膝坐・背部后仰",
+     "src": "poses.json#cat_5 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting sideways, lifting her hair",
+     "zh": "侧坐・撩发",
+     "src": "poses.json#cat_5 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "W-sitting, both hands planted in front with the breasts squeezed",
+     "zh": "鸭子坐・双手前撑挤胸",
+     "src": "poses.json#cat_5 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "one knee raised, both hands braced behind her",
+     "zh": "单膝立起・双手后撑",
+     "src": "poses.json#cat_5 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "seated, one leg opened wide to the side, one-sided M-shaped legs",
+     "zh": "坐姿・单腿大幅外开（单M字）",
+     "src": "poses.json#cat_5 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting hugging her knees, both knees slightly apart",
+     "zh": "抱膝坐・双膝微开",
+     "src": "poses.json#cat_5 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, upper body arched back, both hands behind her head",
+     "zh": "跪立・上体后仰・双手抱后脑",
+     "src": "poses.json#cat_2 跪立・四肢着地",
+     "kind": "pose"
+    },
+    {
+     "en": "on all fours, back straight, looking ahead",
+     "zh": "四肢着地・挺背目视前方",
+     "src": "poses.json#cat_2 跪立・四肢着地",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling with both knees splayed wide, hips pressed down and sunk",
+     "zh": "双膝大幅外开的跪立・压胯下沉",
+     "src": "poses.json#cat_2 跪立・四肢着地",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling with her weight on her heels, lifting her hair",
+     "zh": "正坐・撩发",
+     "src": "poses.json#cat_2 跪立・四肢着地",
+     "kind": "pose"
+    },
+    {
+     "en": "one knee down, hand resting on her thigh",
+     "zh": "单膝跪・手放大腿",
+     "src": "poses.json#cat_2 跪立・四肢着地",
+     "kind": "pose"
+    },
+    {
+     "en": "riding pose, knees open with both hands planted in front, hips sunk down",
+     "zh": "骑乘风・开膝双手前撑・沉胯",
+     "src": "poses.json#cat_2 跪立・四肢着地",
+     "kind": "pose"
+    },
+    {
+     "en": "riding pose, knees open with the hips sunk, lifting her hair",
+     "zh": "骑乘风・开膝沉胯・撩发",
+     "src": "poses.json#cat_2 跪立・四肢着地",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, arched far back, both hands gripping her heels",
+     "zh": "跪立大幅后仰・双手握脚跟",
+     "src": "poses.json#cat_2 跪立・四肢着地",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, waist twisted, one arm raised",
+     "zh": "跪立・扭腰・单臂上举",
+     "src": "poses.json#cat_2 跪立・四肢着地",
+     "kind": "pose"
+    },
+    {
+     "en": "cat pose with the chest down and hips up, chest on the floor with the hips raised, side view",
+     "zh": "猫式（胸贴地翘臀・侧面）",
+     "src": "poses.json#cat_2 跪立・四肢着地",
+     "kind": "pose"
+    },
+    {
+     "en": "on all fours, one leg raised high behind her",
+     "zh": "四肢着地・单腿后高抬",
+     "src": "poses.json#cat_2 跪立・四肢着地",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting on her heels with knees apart, both hands planted in front of her, pleading pose",
+     "zh": "开膝正坐・双手前撑（撒娇请求式）",
+     "src": "poses.json#cat_2 跪立・四肢着地",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, hip thrust forward",
+     "zh": "跪立・向前顶胯",
+     "src": "poses.json#cat_2 跪立・四肢着地",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, braced to the side, body softly curved",
+     "zh": "跪立・侧向支撑・身体柔弯",
+     "src": "poses.json#cat_2 跪立・四肢着地",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, one hand reaching toward her heel, body extended and leaning back",
+     "zh": "跪立・单手伸向脚跟・挺身后仰",
+     "src": "poses.json#cat_2 跪立・四肢着地",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her side, waistline emphasized, one leg bent",
+     "zh": "侧卧・强调腰线・单腿弯曲",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying face down with her chin on her hand, both legs lifted",
+     "zh": "俯卧托腮・双腿上抬",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying face down with the upper body pushed up and arched back",
+     "zh": "俯卧撑起上身大幅后仰",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her back, back lifted, one leg lifted high",
+     "zh": "仰卧・抬背・单腿高抬",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her back, both knees together, dropped to one side",
+     "zh": "仰卧・双膝并拢侧倒",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying face down propped on her elbows, both legs straight and slightly apart",
+     "zh": "俯卧肘撑・双腿伸直微开",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her side, arms overhead, tracing an S-curve",
+     "zh": "侧卧・手臂过头・描S形曲线",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her side on the bed in an inviting pose",
+     "zh": "床上侧卧邀约姿势",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying face down with the hips raised",
+     "zh": "俯卧翘臀",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her back with the legs in a V, both legs raised",
+     "zh": "仰卧V字开腿（双腿抬起）",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her back, back arched, leaning back, both arms overhead",
+     "zh": "仰卧・挺背后仰・双臂过头",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying face down, looking back, one knee bent out to the side",
+     "zh": "俯卧回望・单膝侧屈",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her side, top leg lifted high, ankle held",
+     "zh": "侧卧・上腿高抬握踝",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her back, both knees raised, one arm overhead",
+     "zh": "仰卧・双膝立起・单臂过头",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying face down with the knees splayed outward, both knees turned outward",
+     "zh": "俯卧蛙腿（双膝外展）",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her side facing away, buttock line emphasized",
+     "zh": "背向侧卧・臀部线条",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her back, both knees hugged to the chest",
+     "zh": "仰卧・双膝抱至胸前",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying face down with her chin on her hand, one leg lifted",
+     "zh": "俯卧托腮・单腿上抬",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her back, one knee opened outward",
+     "zh": "仰卧・单膝外展打开",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "upper body propped on the elbows, one knee raised",
+     "zh": "肘撑起上身・单膝立起",
+     "src": "poses.json#cat_1 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "bridge with the hips lifted high, both knees open",
+     "zh": "桥式高抬胯・双膝打开",
+     "src": "poses.json#cat_3 特殊",
+     "kind": "pose"
+    },
+    {
+     "en": "tucked backward roll, side view, hugging her thigh",
+     "zh": "团身仰翻（侧面・抱大腿）",
+     "src": "poses.json#cat_3 特殊",
+     "kind": "pose"
+    },
+    {
+     "en": "tucked backward roll, side view, both legs reaching past her head",
+     "zh": "团身仰翻（侧面・双腿伸向头前）",
+     "src": "poses.json#cat_3 特殊",
+     "kind": "pose"
+    },
+    {
+     "en": "tucked backward roll, side view, both knees touching the floor beside her head",
+     "zh": "团身仰翻（侧面・双膝落于头侧地面）",
+     "src": "poses.json#cat_3 特殊",
+     "kind": "pose"
+    },
+    {
+     "en": "squatting with knees open, low squat with knees wide",
+     "zh": "蹲姿开腿（混混蹲）",
+     "src": "poses.json#cat_3 特殊",
+     "kind": "pose"
+    },
+    {
+     "en": "squatting on tiptoe with knees open, both hands on the floor",
+     "zh": "踮脚蹲姿开腿・双手触地",
+     "src": "poses.json#cat_3 特殊",
+     "kind": "pose"
+    },
+    {
+     "en": "bridge pose, supported on all fours",
+     "zh": "桥式（四肢支撑）",
+     "src": "poses.json#cat_3 特殊",
+     "kind": "pose"
+    },
+    {
+     "en": "standing split, deep forward bend with one leg lifted high",
+     "zh": "站立劈叉（前屈单腿高抬后举）",
+     "src": "poses.json#cat_3 特殊",
+     "kind": "pose"
+    },
+    {
+     "en": "front-to-back split, upper body arched back",
+     "zh": "前后劈叉・上体后仰",
+     "src": "poses.json#cat_3 特殊",
+     "kind": "pose"
+    },
+    {
+     "en": "legs opened to both sides, full side split, upper body lifted",
+     "zh": "左右开腿（全开横叉）・上体抬起",
+     "src": "poses.json#cat_3 特殊",
+     "kind": "pose"
+    },
+    {
+     "en": "shoulder stand, both legs opened into a V",
+     "zh": "肩倒立・双腿V字打开",
+     "src": "poses.json#cat_3 特殊",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, leaning backward, both hands on the floor",
+     "zh": "跪立・向后仰・双手触地",
+     "src": "poses.json#cat_3 特殊",
+     "kind": "pose"
+    },
+    {
+     "en": "squatting with knees open, both hands behind her head",
+     "zh": "蹲姿开腿・双手抱头后",
+     "src": "poses.json#cat_3 特殊",
+     "kind": "pose"
+    },
+    {
+     "en": "one-legged bridge, hips lifted, one leg pointing straight up",
+     "zh": "单腿桥式（抬胯・单腿朝天）",
+     "src": "poses.json#cat_3 特殊",
+     "kind": "pose"
+    },
+    {
+     "en": "tabletop position facing away, tabletop position, hip thrust upward",
+     "zh": "反向四肢着地（桌面式）・向上顶胯",
+     "src": "poses.json#cat_3 特殊",
+     "kind": "pose"
+    },
+    {
+     "en": "seated and leaning back, one knee raised",
+     "zh": "后仰坐・单膝立起",
+     "src": "poses.json#cat_7 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "propped on one hand, both legs stretched diagonally forward",
+     "zh": "单手支撑・双腿斜向前伸",
+     "src": "poses.json#cat_7 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "both hands braced behind her with the chest out",
+     "zh": "双手后撑挺胸",
+     "src": "poses.json#cat_7 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "triangular seated pose, both knees tilted to the left",
+     "zh": "三角坐・双膝左倾",
+     "src": "poses.json#cat_7 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "one knee raised, hand in her hair",
+     "zh": "单膝立起・手抚发",
+     "src": "poses.json#cat_7 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "both legs extended diagonally, hand on her hip",
+     "zh": "双腿斜伸・手扶腰",
+     "src": "poses.json#cat_7 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "seated leaning on both elbows",
+     "zh": "双肘支撑斜倚坐",
+     "src": "poses.json#cat_7 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "one knee raised, both hands behind her head",
+     "zh": "单膝立起・双手抱头后",
+     "src": "poses.json#cat_7 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "tilted to the right, propped on the elbow",
+     "zh": "向右倾・肘部支撑",
+     "src": "poses.json#cat_7 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "hand stroking her ankle",
+     "zh": "手抚脚踝",
+     "src": "poses.json#cat_7 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "both hands on her head, chest forward, leaning back",
+     "zh": "双手抱头・挺胸后仰",
+     "src": "poses.json#cat_7 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "one knee raised, chin resting on her hand",
+     "zh": "单膝立起・托腮",
+     "src": "poses.json#cat_7 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "both legs hanging, leaning back",
+     "zh": "双腿悬空后倚",
+     "src": "poses.json#cat_7 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "holding her ankle, one knee raised",
+     "zh": "握脚踝・单膝立起",
+     "src": "poses.json#cat_7 坐姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, standing on one leg in a balance pose, hand on her hip",
+     "zh": "站立・对立式平衡・手扶腰",
+     "src": "poses.json#cat_6 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, both hands lifting her hair",
+     "zh": "站立・双手撩发",
+     "src": "poses.json#cat_6 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, glancing back over her shoulder",
+     "zh": "站立・回眸顾盼",
+     "src": "poses.json#cat_6 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, both hands on her hips",
+     "zh": "站立・双手扶腰",
+     "src": "poses.json#cat_6 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, both arms stretched overhead",
+     "zh": "站立・双臂上举伸展",
+     "src": "poses.json#cat_6 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, one hand behind her head",
+     "zh": "站立・单手抚后脑",
+     "src": "poses.json#cat_6 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, one hand on her neck, one on her leg",
+     "zh": "站立・一手抚颈一手扶腿",
+     "src": "poses.json#cat_6 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, arms drawn back with the chest out",
+     "zh": "站立・双臂后展挺胸",
+     "src": "poses.json#cat_6 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, one leg raised behind her",
+     "zh": "站立・单腿后抬",
+     "src": "poses.json#cat_6 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, legs apart with both hands on her hips",
+     "zh": "站立・分腿双手扶腰",
+     "src": "poses.json#cat_6 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, one arm up, hip pushed out",
+     "zh": "站立・单臂上举顶胯",
+     "src": "poses.json#cat_6 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, both hands behind her neck",
+     "zh": "站立・双手抚后颈",
+     "src": "poses.json#cat_6 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, hair floating in the air",
+     "zh": "站立・发丝飘扬",
+     "src": "poses.json#cat_6 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "standing, on tiptoe with both arms in a V",
+     "zh": "站立・踮脚双臂V字",
+     "src": "poses.json#cat_6 站姿",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, both hands on her thighs",
+     "zh": "跪立・双手扶腿",
+     "src": "poses.json#cat_8 跪立",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, both hands behind her head",
+     "zh": "跪立・双手抱头后",
+     "src": "poses.json#cat_8 跪立",
+     "kind": "pose"
+    },
+    {
+     "en": "one knee down, hand on her knee",
+     "zh": "单膝跪・手扶膝",
+     "src": "poses.json#cat_8 跪立",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, upper body arched back",
+     "zh": "跪立・上体后仰",
+     "src": "poses.json#cat_8 跪立",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, both arms raised",
+     "zh": "跪立・双臂上举",
+     "src": "poses.json#cat_8 跪立",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, one hand lifting her hair, one on her hip",
+     "zh": "跪立・一手撩发一手扶腰",
+     "src": "poses.json#cat_8 跪立",
+     "kind": "pose"
+    },
+    {
+     "en": "one knee down, looking up",
+     "zh": "单膝跪・仰望",
+     "src": "poses.json#cat_8 跪立",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, tilted to one side, hand touching the floor",
+     "zh": "跪立・侧倾・手触地",
+     "src": "poses.json#cat_8 跪立",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, both hands on her hips, leaning back",
+     "zh": "跪立・双手扶腰后仰",
+     "src": "poses.json#cat_8 跪立",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, hips swung to one side, one arm raised",
+     "zh": "跪立・摆胯・单臂上举",
+     "src": "poses.json#cat_8 跪立",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting with legs folded to one side, both hands on her thighs",
+     "zh": "女孩坐・双手扶腿",
+     "src": "poses.json#cat_10 侧坐・女孩坐",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting with legs folded to one side, both hands planted in front of her",
+     "zh": "女孩坐・双手前撑",
+     "src": "poses.json#cat_10 侧坐・女孩坐",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting with legs folded to one side, both hands behind her head",
+     "zh": "女孩坐・双手抱头后",
+     "src": "poses.json#cat_10 侧坐・女孩坐",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting with legs folded to one side, both hands braced behind her",
+     "zh": "女孩坐・双手后撑",
+     "src": "poses.json#cat_10 侧坐・女孩坐",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting sideways, both legs angled to the right",
+     "zh": "侧坐・双腿斜向右侧",
+     "src": "poses.json#cat_10 侧坐・女孩坐",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting sideways, hand on her cheek",
+     "zh": "侧坐・手扶脸颊",
+     "src": "poses.json#cat_10 侧坐・女孩坐",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting sideways, one arm reaching up",
+     "zh": "侧坐・单臂上伸",
+     "src": "poses.json#cat_10 侧坐・女孩坐",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting with legs folded to one side, hand on the side of her neck",
+     "zh": "女孩坐・手抚颈侧",
+     "src": "poses.json#cat_10 侧坐・女孩坐",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her back, both arms overhead",
+     "zh": "仰卧・双臂过头",
+     "src": "poses.json#cat_9 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her side, chin resting on her hand",
+     "zh": "侧卧・托腮",
+     "src": "poses.json#cat_9 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying face down, leg lifted",
+     "zh": "俯卧・抬腿",
+     "src": "poses.json#cat_9 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her back, one knee raised",
+     "zh": "仰卧・单膝立起",
+     "src": "poses.json#cat_9 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her side, waistline curve",
+     "zh": "侧卧・腰线曲线",
+     "src": "poses.json#cat_9 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her back, both legs pointing straight up",
+     "zh": "仰卧・双腿竖直向上",
+     "src": "poses.json#cat_9 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her side, one arm overhead",
+     "zh": "侧卧・单臂过头",
+     "src": "poses.json#cat_9 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying face down, arm under her head as a pillow",
+     "zh": "俯卧・以臂枕头",
+     "src": "poses.json#cat_9 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her back, chest lifted",
+     "zh": "仰卧・胸口上挺",
+     "src": "poses.json#cat_9 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "squatting, hand on her knee",
+     "zh": "蹲姿・手扶膝",
+     "src": "poses.json#cat_11 蹲姿",
+     "kind": "pose"
+    },
+    {
+     "en": "squatting, one hand on the floor",
+     "zh": "蹲姿・单手触地",
+     "src": "poses.json#cat_11 蹲姿",
+     "kind": "pose"
+    },
+    {
+     "en": "squatting, chin resting on her hand",
+     "zh": "蹲姿・托腮",
+     "src": "poses.json#cat_11 蹲姿",
+     "kind": "pose"
+    },
+    {
+     "en": "squatting, hand in her hair",
+     "zh": "蹲姿・手抚发",
+     "src": "poses.json#cat_11 蹲姿",
+     "kind": "pose"
+    },
+    {
+     "en": "squatting, on tiptoe with both hands on the floor",
+     "zh": "蹲姿・踮脚双手触地",
+     "src": "poses.json#cat_11 蹲姿",
+     "kind": "pose"
+    },
+    {
+     "en": "squatting, head turned back",
+     "zh": "蹲姿・回头",
+     "src": "poses.json#cat_11 蹲姿",
+     "kind": "pose"
+    },
+    {
+     "en": "leaning forward, hand touching her calf",
+     "zh": "前倾・手触小腿",
+     "src": "poses.json#cat_12 前倾",
+     "kind": "pose"
+    },
+    {
+     "en": "leaning forward, one hand on her hip, looking up",
+     "zh": "前倾・单手扶腰・仰望",
+     "src": "poses.json#cat_12 前倾",
+     "kind": "pose"
+    },
+    {
+     "en": "leaning forward, hand on her thigh, hips settled back",
+     "zh": "前倾・手扶大腿・臀部后坐",
+     "src": "poses.json#cat_12 前倾",
+     "kind": "pose"
+    },
+    {
+     "en": "leaning forward, arms hanging naturally",
+     "zh": "前倾・双臂自然下垂",
+     "src": "poses.json#cat_12 前倾",
+     "kind": "pose"
+    },
+    {
+     "en": "leaning forward, one leg raised behind her",
+     "zh": "前倾・单腿后抬",
+     "src": "poses.json#cat_12 前倾",
+     "kind": "pose"
+    },
+    {
+     "en": "leaning back, standing with the back straight",
+     "zh": "后仰・站姿挺背",
+     "src": "poses.json#cat_13 后仰・挺背",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, both hands braced behind her, leaning back",
+     "zh": "跪立・双手后撑后仰",
+     "src": "poses.json#cat_13 后仰・挺背",
+     "kind": "pose"
+    },
+    {
+     "en": "leaning back, arms up with the chest lifted",
+     "zh": "后仰・双臂上举挺身",
+     "src": "poses.json#cat_13 后仰・挺背",
+     "kind": "pose"
+    },
+    {
+     "en": "torso twisted, standing with the arms spread",
+     "zh": "扭身・站姿展臂",
+     "src": "poses.json#cat_14 扭身",
+     "kind": "pose"
+    },
+    {
+     "en": "torso twisted, kneeling upright, looking back",
+     "zh": "扭身・跪立回望",
+     "src": "poses.json#cat_14 扭身",
+     "kind": "pose"
+    },
+    {
+     "en": "torso twisted, seated with the torso twisted",
+     "zh": "扭身・坐姿上体扭转",
+     "src": "poses.json#cat_14 扭身",
+     "kind": "pose"
+    },
+    {
+     "en": "face to face, one of her knees lifted and held",
+     "zh": "面对面・抱起单膝",
+     "src": "poses.json#cat_23 立位",
+     "kind": "pose"
+    },
+    {
+     "en": "lying face down nestled between her thighs",
+     "zh": "双腿之间俯卧依偎",
+     "src": "poses.json#cat_22 贴脸系",
+     "kind": "pose"
+    },
+    {
+     "en": "ankle lifted, opened into a V",
+     "zh": "抬起脚踝・V字打开",
+     "src": "poses.json#cat_18 正常位（传教士）",
+     "kind": "pose"
+    },
+    {
+     "en": "both legs over his shoulders, pressing down",
+     "zh": "双腿搭肩俯身压上",
+     "src": "poses.json#cat_18 正常位（传教士）",
+     "kind": "pose"
+    },
+    {
+     "en": "lower back raised, faces close together",
+     "zh": "抬高腰身・面庞贴近",
+     "src": "poses.json#cat_22 贴脸系",
+     "kind": "pose"
+    },
+    {
+     "en": "inverted interlocked embrace",
+     "zh": "倒抱交错",
+     "src": "poses.json#cat_22 贴脸系",
+     "kind": "pose"
+    },
+    {
+     "en": "standing bent forward with hands on the knees",
+     "zh": "手扶膝前倾站立",
+     "src": "poses.json#cat_20 后入位",
+     "kind": "pose"
+    },
+    {
+     "en": "legs intertwined, hands pulling each other",
+     "zh": "双腿交缠・双手相拉",
+     "src": "poses.json#cat_27 坐位",
+     "kind": "pose"
+    },
+    {
+     "en": "embraced from behind, settled onto his lap",
+     "zh": "自背后环抱・令其坐于膝上",
+     "src": "poses.json#cat_19 背向坐位",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting sideways on his lap, held",
+     "zh": "侧坐于膝上被拥",
+     "src": "poses.json#cat_19 背向坐位",
+     "kind": "pose"
+    },
+    {
+     "en": "legs extended and crossed",
+     "zh": "伸腿交叠",
+     "src": "poses.json#cat_18 正常位（传教士）",
+     "kind": "pose"
+    },
+    {
+     "en": "on all fours in front, kneeling behind",
+     "zh": "前方四肢着地・后方跪立",
+     "src": "poses.json#cat_20 后入位",
+     "kind": "pose"
+    },
+    {
+     "en": "hands braced on the floor, legs held up",
+     "zh": "手撑地面・双腿被抱",
+     "src": "poses.json#cat_20 后入位",
+     "kind": "pose"
+    },
+    {
+     "en": "on all fours between her thighs",
+     "zh": "双腿之间四肢着地",
+     "src": "poses.json#cat_22 贴脸系",
+     "kind": "pose"
+    },
+    {
+     "en": "legs draped over, leaning on his knee",
+     "zh": "双腿搭放・倚靠膝上",
+     "src": "poses.json#cat_19 背向坐位",
+     "kind": "pose"
+    },
+    {
+     "en": "legs wrapped around his waist in an embrace",
+     "zh": "双腿缠腰相拥",
+     "src": "poses.json#cat_18 正常位（传教士）",
+     "kind": "pose"
+    },
+    {
+     "en": "facing away, sitting on his waist",
+     "zh": "背向・坐于腰上",
+     "src": "poses.json#cat_21 骑乘位",
+     "kind": "pose"
+    },
+    {
+     "en": "facing away, crouching over his lap",
+     "zh": "背向・蹲于膝上",
+     "src": "poses.json#cat_19 背向坐位",
+     "kind": "pose"
+    },
+    {
+     "en": "turned to the side, one leg over the shoulder",
+     "zh": "侧身・单腿搭肩",
+     "src": "poses.json#cat_25 侧卧位",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on top of him, both legs extended",
+     "zh": "上方叠压・双腿伸展",
+     "src": "poses.json#cat_21 骑乘位",
+     "kind": "pose"
+    },
+    {
+     "en": "both wrists crossed overhead, hugging her knees",
+     "zh": "双腕过头交叠・抱膝",
+     "src": "poses.json#cat_18 正常位（传教士）",
+     "kind": "pose"
+    },
+    {
+     "en": "face to face, sitting on his waist",
+     "zh": "面对面・坐于腰上",
+     "src": "poses.json#cat_21 骑乘位",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her back, lower back propped up on her knees",
+     "zh": "仰卧・以膝撑起腰身",
+     "src": "poses.json#cat_18 正常位（传教士）",
+     "kind": "pose"
+    },
+    {
+     "en": "on his lap, torso leaning forward",
+     "zh": "膝上・身体前倾",
+     "src": "poses.json#cat_19 背向坐位",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her back, her lower back lifted high",
+     "zh": "仰卧・腰部被高高抱起",
+     "src": "poses.json#cat_18 正常位（传教士）",
+     "kind": "pose"
+    },
+    {
+     "en": "both arms reaching forward, her waist held",
+     "zh": "双臂前伸・腰部被扶",
+     "src": "poses.json#cat_23 立位",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting against her raised knee",
+     "zh": "倚靠立起之膝而坐",
+     "src": "poses.json#cat_21 骑乘位",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on top, bodies interlocked",
+     "zh": "上方叠压交错",
+     "src": "poses.json#cat_22 贴脸系",
+     "kind": "pose"
+    },
+    {
+     "en": "straddling above his face",
+     "zh": "跨跪于脸部上方",
+     "src": "poses.json#cat_22 贴脸系",
+     "kind": "pose"
+    },
+    {
+     "en": "both hands braced behind her, legs wrapped around",
+     "zh": "双手后撑・双腿缠绕",
+     "src": "poses.json#cat_27 坐位",
+     "kind": "pose"
+    },
+    {
+     "en": "gripping the lifted leg",
+     "zh": "抱紧抬起之单腿",
+     "src": "poses.json#cat_21 骑乘位",
+     "kind": "pose"
+    },
+    {
+     "en": "leaning over her body, kissing her chest",
+     "zh": "俯身覆上・亲吻胸前",
+     "src": "poses.json#cat_18 正常位（传教士）",
+     "kind": "pose"
+    },
+    {
+     "en": "chest pressed to the floor, hips lifted",
+     "zh": "胸贴地・抬胯",
+     "src": "poses.json#cat_20 后入位",
+     "kind": "pose"
+    },
+    {
+     "en": "cross-legged embrace",
+     "zh": "盘腿相拥",
+     "src": "poses.json#cat_26 面对面坐位",
+     "kind": "pose"
+    },
+    {
+     "en": "knee pulled to the shoulder, hand holding her ankle",
+     "zh": "膝盖拉至肩・手握脚踝",
+     "src": "poses.json#cat_18 正常位（传教士）",
+     "kind": "pose"
+    },
+    {
+     "en": "reaching over her back, hand on her chest",
+     "zh": "越过背后・手抚胸前",
+     "src": "poses.json#cat_19 背向坐位",
+     "kind": "pose"
+    },
+    {
+     "en": "deep forward fold, both hands on the floor",
+     "zh": "深度前屈・双手触地",
+     "src": "poses.json#cat_20 后入位",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting with both legs stretched forward",
+     "zh": "双腿前伸而坐",
+     "src": "poses.json#cat_21 骑乘位",
+     "kind": "pose"
+    },
+    {
+     "en": "legs crossed, one leg over the shoulder",
+     "zh": "双腿交叉・单腿搭肩",
+     "src": "poses.json#cat_25 侧卧位",
+     "kind": "pose"
+    },
+    {
+     "en": "lying face down with one leg lifted",
+     "zh": "俯卧抬起单腿",
+     "src": "poses.json#cat_20 后入位",
+     "kind": "pose"
+    },
+    {
+     "en": "embracing, legs intertwined",
+     "zh": "相拥・双腿交缠",
+     "src": "poses.json#cat_24 立位贴身",
+     "kind": "pose"
+    },
+    {
+     "en": "body stretched out, one leg extended back",
+     "zh": "伸展身体・单腿后举",
+     "src": "poses.json#cat_24 立位贴身",
+     "kind": "pose"
+    },
+    {
+     "en": "whispering at her ear, hand touching her cheek",
+     "zh": "耳边低语・手触脸颊",
+     "src": "poses.json#cat_24 立位贴身",
+     "kind": "pose"
+    },
+    {
+     "en": "both wrists raised above her head, held down",
+     "zh": "双手腕举过头・被按住",
+     "src": "poses.json#cat_23 立位",
+     "kind": "pose"
+    },
+    {
+     "en": "arms wrapped around her chest from behind",
+     "zh": "自背后环抱胸前",
+     "src": "poses.json#cat_23 立位",
+     "kind": "pose"
+    },
+    {
+     "en": "carried in his arms, back arched backward",
+     "zh": "被横抱・背部后仰",
+     "src": "poses.json#cat_24 立位贴身",
+     "kind": "pose"
+    },
+    {
+     "en": "sitting sideways, one leg lifted and straightened",
+     "zh": "侧坐・单腿高抬伸直",
+     "src": "poses.json#cat_30 坐位贴身",
+     "kind": "pose"
+    },
+    {
+     "en": "propped on the elbows, looking down from the side",
+     "zh": "肘撑・从旁俯视",
+     "src": "poses.json#cat_25 侧卧位",
+     "kind": "pose"
+    },
+    {
+     "en": "legs draped over each other while sleeping",
+     "zh": "搭腿同眠",
+     "src": "poses.json#cat_28 趴卧",
+     "kind": "pose"
+    },
+    {
+     "en": "chin resting on her hand between her thighs",
+     "zh": "双腿之间托腮",
+     "src": "poses.json#cat_29 贴身",
+     "kind": "pose"
+    },
+    {
+     "en": "holding the back of her knee, opened wide",
+     "zh": "抱住膝弯・大幅打开",
+     "src": "poses.json#cat_18 正常位（传教士）",
+     "kind": "pose"
+    },
+    {
+     "en": "both knees hugged to the chest",
+     "zh": "双膝抱至胸前",
+     "src": "poses.json#cat_18 正常位（传教士）",
+     "kind": "pose"
+    },
+    {
+     "en": "bending forward, hands on her hips from behind",
+     "zh": "前倾弯腰・自后方扶腰",
+     "src": "poses.json#cat_20 后入位",
+     "kind": "pose"
+    },
+    {
+     "en": "on his lap, legs wrapped around his waist",
+     "zh": "膝上・双腿绕腰",
+     "src": "poses.json#cat_26 面对面坐位",
+     "kind": "pose"
+    },
+    {
+     "en": "back resting against a surface, both knees opened wide",
+     "zh": "背靠・双膝大幅打开",
+     "src": "poses.json#cat_19 背向坐位",
+     "kind": "pose"
+    },
+    {
+     "en": "heart hands in front of her chest",
+     "zh": "胸前双手比心",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "heart hands above her head",
+     "zh": "头顶双臂比心",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "finger heart beside her cheek",
+     "zh": "脸侧手指比心",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "double V sign under her chin",
+     "zh": "下巴下比双V",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "gyaru-style V sign, V sign with the back of the hand outward",
+     "zh": "辣妹V（手背朝外比V）",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "fist against her cheek, acting coy",
+     "zh": "握拳贴脸（撒娇）",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "bunny-ear hand gesture",
+     "zh": "兔耳手势",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "beckoning cat paw gesture",
+     "zh": "招财猫猫爪手势",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "growling claw gesture, playful roaring gesture",
+     "zh": "咆哮手势（嗷呜）",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "finger to the lips in a hush gesture, index finger to her lips",
+     "zh": "嘘——（食指抵唇）",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "head tilted with one hand covering an eye, winking",
+     "zh": "歪头＋手遮单眼（眨眼风）",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "blowing a kiss",
+     "zh": "飞吻",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "chin resting on both palms, hands cupped under the chin like a flower bud",
+     "zh": "双掌托腮（花苞手势）",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "index finger poking her cheek",
+     "zh": "食指戳脸",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "sleeves covering her hands, both hands covering her mouth",
+     "zh": "萌袖风・双手掩口",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "palms pressed together in a pleading gesture, palms pressed together",
+     "zh": "拜托手势（双手合十）",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "hugging herself, shy pose",
+     "zh": "抱紧自己・害羞姿势",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "fingers framing the shot",
+     "zh": "手指取景框",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "tucking a strand of hair behind her ear",
+     "zh": "将发丝挽至耳后",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "both hands cupping her face",
+     "zh": "双手捧脸",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "salute",
+     "zh": "敬礼姿势",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "pointing at the camera",
+     "zh": "手指镜头",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "yawning and stretching, one hand covering her mouth",
+     "zh": "打哈欠伸懒腰（单手掩口）",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "one hand making a heart, the other on her chest",
+     "zh": "单手比心＋另一手抚胸",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "peeking through her fingers",
+     "zh": "从双手指缝间窥视",
+     "src": "poses.json#cat_17 可爱系",
+     "kind": "pose"
+    },
+    {
+     "en": "heart hands beside her face, leaning forward with the breasts squeezed together",
+     "zh": "双手比心贴脸（前倾挤胸）",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "hina-doll pose with hands on knees, both hands on her knees",
+     "zh": "雏人形式（双手扶膝）",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "elbow pressing the breast, waist twisted",
+     "zh": "手肘挤胸・扭转腰身",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "shoulders raised, breasts squeezed together, hands crossed below",
+     "zh": "耸肩挤胸（双手下方交叠）",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "forearms crossed under the breasts, lifting them",
+     "zh": "双臂于胸下交叉托起",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "both hands lifting from below",
+     "zh": "双手自下托起",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "chest resting on the table",
+     "zh": "胸伏桌面",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "forearms upright, squeezed from both sides",
+     "zh": "前臂竖立・从两侧夹紧",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "one arm lifting her breast",
+     "zh": "单臂托起胸部",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "looking-down composition, both hands resting on her collarbones",
+     "zh": "俯视构图・双手放锁骨",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "both hands at her waist with the chest out",
+     "zh": "双手掐腰挺胸",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "both hands squeezing the breasts from the sides",
+     "zh": "双手从两侧挤胸",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "hands clasped behind her back, chest pushed forward",
+     "zh": "双手背后交握・挺胸",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, both hands planted in front of her, torso pressed forward",
+     "zh": "跪立・双手前撑・身体前压",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "chin on her hand, elbow on her knee",
+     "zh": "单肘撑膝托腮",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "arms crossed over her chest",
+     "zh": "双臂抱胸",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "one hand squeezing her breast, one hand in her hair",
+     "zh": "单手挤胸・单手抚发",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "one shoulder dropped, torso leaning forward",
+     "zh": "单肩下沉・身体前倾",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "lying face down on her elbows with the breasts squeezed together",
+     "zh": "俯卧肘撑挤胸",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "leaning back, arms pressed tightly together",
+     "zh": "后仰・双臂夹紧",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "one arm around her waist, one hand on her neck",
+     "zh": "单臂绕腰・一手抚颈",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "both hands on the upper chest pressing inward",
+     "zh": "双手置上胸向内挤",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "chin on the back of her hand, leaning forward",
+     "zh": "手背托腮前倾",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "on all fours, looking down, chest-level viewpoint",
+     "zh": "四肢着地俯视（胸口视角）",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "arms wrapped under and lifting the breasts",
+     "zh": "双臂环抱托胸",
+     "src": "poses.json#cat_16 挤胸・强调事业线系",
+     "kind": "pose"
+    },
+    {
+     "en": "both hands cupping her breasts",
+     "zh": "双手捧胸",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "both hands massaging her breasts",
+     "zh": "双手揉胸",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "palm covering herself, both hands covering herself",
+     "zh": "手掌遮掩（双手遮蔽）",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "one hand covering herself, one hand on her hip",
+     "zh": "单手遮掩・一手扶腰",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "one hand massaging her breast, one hand lifting her hair",
+     "zh": "单手揉胸・单手撩发",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "sliding a strap off her shoulder",
+     "zh": "褪下肩带动作",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "both hands lifting her hair, arched far back",
+     "zh": "双手撩发大幅后仰",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "both hands on her head, underarms exposed",
+     "zh": "双手抱头・展露腋下",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "fingers sliding along the underside of her breast",
+     "zh": "手指沿胸下缘滑动",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "finger to her lips with one hand on her chest",
+     "zh": "手指抵唇＋单手抚胸",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "fingertips covering her chest",
+     "zh": "指尖遮掩胸前",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "one hand on her chest, one hand on her belly",
+     "zh": "单手抚胸・单手抚腹",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "both hands braced behind her, chest pushed out prominently",
+     "zh": "双手后撑・挺胸突出",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "lying face down with one hand under her breast",
+     "zh": "俯卧单手托胸",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "on all fours, back arched, leaning back, looking up",
+     "zh": "四肢着地・挺背后仰仰望",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "on all fours, one hand on her chest",
+     "zh": "四肢着地・单手抚胸",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "feline stretch, front view",
+     "zh": "豹式伸展（正面）",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "kneeling upright, leaning back, hand reaching her heel",
+     "zh": "跪立后仰・手触脚跟",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "finger held between her lips",
+     "zh": "手指含于唇边",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "gripping the side of her neck, head back",
+     "zh": "抓握颈侧后仰",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "both hands pressing inward and pushing out",
+     "zh": "双手向内挤并挺出",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her side, arms wrapped around her chest",
+     "zh": "侧卧・抱胸",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her back, both hands on her chest",
+     "zh": "仰卧・双手抚胸",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "lying on her back, arms up with the chest lifted",
+     "zh": "仰卧・双臂上举挺身",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "leaning forward, hand on her inner thigh",
+     "zh": "前倾・手放大腿内侧",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "reaching back to unhook her bra",
+     "zh": "背后解挂钩动作",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "one hand covering herself, the other hand lifting",
+     "zh": "单手遮掩・另一手托起",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "hand slipping into her cleavage",
+     "zh": "手探入胸前沟壑",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    },
+    {
+     "en": "top-down viewpoint, both hands on her chest, looking up through her lashes",
+     "zh": "俯视视角・双手抚胸・上目线",
+     "src": "poses.json#cat_15 性感・大胆系",
+     "kind": "pose"
+    }
+   ]
+  }
+ ],
+ "_coverage": {
+  "fromDocs": 409,
+  "fromDirs": 144,
+  "fromPoseTags": 287,
+  "total": 838
+ }
+}

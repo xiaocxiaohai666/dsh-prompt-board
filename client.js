@@ -427,6 +427,10 @@ window.__ModuleLoader__.load({
       "board.sens.blocked": "不适用",
       "board.sens.caveat": "前提：",
       "board.sens.nsfwhint": "敏感词要配 NSFW 底座才能出正常结果：本机走 Qwen-Image-2.1 越狱版或 MOSS 系列工作流；换成普通安全底座会被过滤，或者直接出废图。",
+      "board.sens.unlock": "解禁手段：",
+      "board.sens.style": "风格 LoRA：",
+      "board.sens.weight": "权重",
+      "board.sens.unlockhint": "这条链靠 {name} 解禁。权重越高越糊——0.6 是画质与解禁的平衡点，1.0 以上细节明显下降。详见 docs/UNLOCK.md。",
       "board.env.failed": "环境探测失败：",
       "board.env.retry": "重试",
       "board.env.refresh": "重新探测",
@@ -567,6 +571,10 @@ window.__ModuleLoader__.load({
       "board.sens.blocked": "N/A",
       "board.sens.caveat": "Caveat: ",
       "board.sens.nsfwhint": "Sensitive terms need an NSFW base model to work: use the Qwen-Image-2.1 uncensored build or a MOSS-family workflow on this machine. A standard safety-tuned checkpoint will filter them or produce unusable images.",
+      "board.sens.unlock": "Unlocked by: ",
+      "board.sens.style": "Style LoRA: ",
+      "board.sens.weight": "weight",
+      "board.sens.unlockhint": "This chain is unlocked by {name}. Higher weight means a blurrier image — 0.6 is the sweet spot between quality and unlock strength, and detail drops noticeably above 1.0. See docs/UNLOCK.md.",
       "board.env.failed": "Environment probe failed: ",
       "board.env.retry": "Retry",
       "board.env.refresh": "Probe again",
@@ -1093,6 +1101,88 @@ window.__ModuleLoader__.load({
     /** 工作流唯一键。用 name 而不是 id —— id 有重名（moss-base×2、moss×5），name 全唯一。 */
     function wfKey(w) {
       return String((w && (w.name || w.id)) || "");
+    }
+
+    /**
+     * LoRA 规格串拆成「文件名 + 权重」。
+     *
+     * workflow-meta.json 里写成 `nsfw_qwen_21.safetensors@1`：@ 前面是文件名、后面是权重。
+     * 没有 @ 就整串当文件名、权重留空——不给缺失的权重编一个默认值，
+     * 编了用户就会拿一个数据里根本没有的数字去调参。
+     */
+    function splitLoraSpec(spec) {
+      const raw = String(spec || "").trim();
+      if (!raw) return null;
+      const at = raw.lastIndexOf("@");
+      if (at <= 0) return { file: raw, weight: "" };
+      return { file: raw.slice(0, at), weight: raw.slice(at + 1) };
+    }
+
+    /** 去掉 LoRA 文件的扩展名，只留主干。下拉里放全名会把工作流名挤没。 */
+    function loraStem(file) {
+      return String(file || "").replace(/\.(safetensors|ckpt|pt|pth|bin|gguf)$/i, "");
+    }
+
+    /** 下拉解锁标记的字符上限：option 文本在 select 里不换行，太长等于把工作流名藏了。 */
+    const SENS_TAG_MAX = 40;
+
+    /**
+     * 敏感适用性区块里的 LoRA 明细行：每项一行，`解禁手段：<code>file</code> @ <b>权重</b>`。
+     *
+     * 文件名与权重分开渲染：文件名要能逐字对照 ComfyUI 的 lora 枚举（所以等宽、不带权重），
+     * 权重是唯一需要动手调的数字（所以加粗、单独一段）。合成一个字符串就两个用途都丢。
+     * 返回数组交给调用方展开，这样没有 LoRA 时不会多出一个空 div。
+     */
+    function sensLoraRows(sens) {
+      const rows = [];
+      const push = (labelKey, list) => {
+        if (!Array.isArray(list)) return;
+        for (const spec of list) {
+          const one = splitLoraSpec(spec);
+          if (!one) continue;
+          rows.push(
+            h(
+              "span",
+              { className: "pb-sens-lora", key: `${labelKey}:${one.file}@${one.weight}` },
+              t(labelKey),
+              h("code", null, one.file),
+              one.weight ? ` @ ` : null,
+              // title 用「权重」这个词：行内只写 @1 看不出那个数字是什么，
+              // 悬停补一句，也顺手让 board.sens.weight 这个 key 有实际消费方。
+              one.weight ? h("b", { title: t("board.sens.weight") }, one.weight) : null,
+            ),
+          );
+        }
+      };
+      if (sens) {
+        push("board.sens.unlock", sens.unlock);
+        push("board.sens.style", sens.style);
+      }
+      return rows;
+    }
+
+    /**
+     * 工作流下拉里的解锁标记：`［高·nsfw_qwen_21@1］`。
+     *
+     * 优先级只有一条：有 unlock 就报 unlock（那才是「靠什么能画敏感内容」），
+     * 没有 unlock 才退到 style（风格 LoRA 不解禁，只改画风，报成解禁是骗人）。
+     * 两者都没有、或这条链压根跑不起来（blocked），就不加标记。
+     * 只取第一项：下拉是给人扫一眼的，列全了反而看不出重点，完整清单在下面的敏感区块里。
+     */
+    function sensLoraTag(sens, lvLabel) {
+      if (!sens || sens.level === "blocked") return "";
+      const list = (Array.isArray(sens.unlock) && sens.unlock.length ? sens.unlock : null)
+        || (Array.isArray(sens.style) && sens.style.length ? sens.style : null);
+      if (!list || !list.length) return "";
+      const one = splitLoraSpec(list[0]);
+      if (!one) return "";
+      const short = one.weight ? `${loraStem(one.file)}@${one.weight}` : loraStem(one.file);
+      const label = lvLabel ? `${lvLabel}·` : "";
+      let inner = `${label}${short}`;
+      // 截断只吃括号里的内容，闭合的 ］ 必须留着：
+      // 连括号一起截会变成「［高·xxx…」这种没有收口的半截标记，看着像渲染坏了。
+      if (inner.length + 2 > SENS_TAG_MAX) inner = `${inner.slice(0, SENS_TAG_MAX - 3)}…`;
+      return `［${inner}］`;
     }
 
     function currentWorkflow() {
@@ -1722,6 +1812,11 @@ window.__ModuleLoader__.load({
 .pb-sens{display:block;font-size:11.5px;line-height:1.6;padding:5px 8px;margin-bottom:8px;border-radius:6px;border-left:3px solid var(--dsw-alias-border-l2,rgba(127,127,127,.35));background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.08));color:var(--dsw-alias-label-secondary,inherit);word-break:break-word}
 .pb-sens b{font-weight:600;color:var(--dsw-alias-label-primary,inherit)}
 .pb-sens-caveat{color:var(--dsw-alias-state-warn-primary,#b98a2f)}
+/* 解禁 / 风格 LoRA 行：文件名走等宽（要和 ComfyUI 里的文件名逐字对照），权重走 <b>。
+   沿用 .pb-empty code 的观感，但不复用它的选择器——两处语义不同，将来改一处不该牵连另一处。 */
+.pb-sens code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;
+  padding:1px 5px;border-radius:4px;background:var(--dsw-alias-bg-layer-3,rgba(127,127,127,.18))}
+.pb-sens-lora{display:block;margin-top:2px}
 .pb-sens[data-lv="high"]{border-left-color:var(--dsw-alias-state-success-primary,#3f9c5a)}
 .pb-sens[data-lv="mid"]{border-left-color:var(--dsw-alias-state-warn-primary,#b98a2f)}
 .pb-sens[data-lv="low"]{border-left-color:var(--dsw-alias-border-l2,rgba(127,127,127,.5))}
@@ -2625,7 +2720,10 @@ window.__ModuleLoader__.load({
               const tag = m && m.label ? `（${m.label}）` : "";
               const lv = m && m.sensitivity ? m.sensitivity.level : "";
               const sensTag = lv && lv !== "blocked" ? `［${SENS_LABEL[lv]}］` : "";
-              return h("option", { key: wfKey(w), value: wfKey(w) }, `${w.name}${tag}${sensTag}`);
+              // 解锁标记排在等级后面：「高」说明能不能画，后面那截说明靠什么画。
+              // 只看等级时 22 条 high 长得一模一样，选哪条全靠猜。
+              const loraTag = sensLoraTag(m && m.sensitivity, lv && lv !== "blocked" ? SENS_LABEL[lv] : "");
+              return h("option", { key: wfKey(w), value: wfKey(w) }, `${w.name}${tag}${sensTag}${loraTag}`);
             }),
           ),
         ),
@@ -2655,7 +2753,9 @@ window.__ModuleLoader__.load({
         meta && meta.label
           ? h("div", { className: "pb-hint", style: { marginBottom: 8 } }, `${t("board.wf.label")}${meta.label}`)
           : null,
-        // 敏感适用性一行：等级 + 依据 + 前提。依据与前提都来自机检，不给空话。
+        // 敏感适用性一行：等级 + 依据 + 前提，再往下挂解禁 / 风格 LoRA 的实测清单。
+        // 依据与前提都来自机检，不给空话；LoRA 那几行是「这条链到底挂了什么、权重多少」，
+        // 用户照着能去 ComfyUI 里核对，也能知道调权重要调哪个节点。
         sens
           ? h(
               "div",
@@ -2663,7 +2763,17 @@ window.__ModuleLoader__.load({
               h("b", null, `${t("board.sens")}${SENS_LABEL[sens.level] || sens.level}`),
               sens.why ? h("span", null, ` · ${sens.why}`) : null,
               sens.caveat ? h("span", { className: "pb-sens-caveat" }, ` · ${t("board.sens.caveat")}${sens.caveat}`) : null,
+              ...sensLoraRows(sens),
             )
+          : null,
+        // high 级才给这条使用提示：它是 nsfw_qwen_21 专属的权重经验，
+        // 挂在 low / mid 上会误导（那些链根本没挂解禁 LoRA）。
+        sens && sens.level === "high" && Array.isArray(sens.unlock) && sens.unlock.length
+          ? h("div", { className: "pb-sens", "data-lv": "high", style: { marginTop: -4 } },
+              t("board.sens.unlockhint", {
+                // 取不到文件名时给一个中性占位，别让「靠  解禁」这种空档出现。
+                name: loraStem((splitLoraSpec(sens.unlock[0]) || {}).file) || "NSFW LoRA",
+              }))
           : null,
         // 「不可用原因」只在该原因仍然成立时才显示。
         // 缺参考图类的原因，一旦图位都填好就不再是问题——继续挂红字会让人以为跑不了。

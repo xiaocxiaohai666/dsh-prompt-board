@@ -3,7 +3,7 @@
  *
  * 来源（全部只读）：
  *   A1  ComfyUI_RandomPerson/data/{female,male,shared}/*.json   717 条人物属性词
- *   A10 D:\AI-Pose-Gallery-zh\data\pose-zh.json                 只取分类名，不取 1439 条图记录
+ *   A10 <姿势库根>/data/pose-zh.json                           只取分类名，不取图记录
  *
  * 原则：
  *   1. 不发明词。源里没有的字段留 null。
@@ -417,7 +417,7 @@ async function loadNsfwGroups() {
  *
  * 两者的区别是**来源**：
  *   nsfw-map.json  = 模型生成的通用短语（云端推理产出，存本地）
- *   vocab-local.json = 从 D:\dsh-go-phone 文档与姿势库标签提取（每条带 src 可溯源）
+ *   vocab-local.json = 从本地文档与姿势库标签提取（每条带 src 可溯源）
  * 分组 id 前缀区分（local_*），界面上能看出哪条来自素材库。
  */
 async function loadLocalVocab() {
@@ -608,7 +608,7 @@ async function main() {
       title_zh: "提示词画板词库",
       purpose: "mixed",
       sensitive: false,
-      source: "ComfyUI_RandomPerson/data + AI-Pose-Gallery-zh 分类 + builtin 负面词",
+      source: "本地人物词库 + 本地姿势库分类 + 手工维护的成人向补充组 + builtin 负面词",
     },
     stats: {
       groups: groups.length,
