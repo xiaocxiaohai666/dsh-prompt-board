@@ -1,0 +1,26 @@
+# 依赖
+node_modules/
+
+# 本地生成的运行时数据（示例文件 data/*.example.json 与默认词库 data/library.json 都要提交，不要加通配）
+# data/library.json 不在此列：它是随插件发布的默认词库。
+data/workflows.json
+data/poses.json
+data/workflow-meta.json
+data/vocab-local.json
+data/zh-map*.json
+data/nsf*.json
+data/*.bak-*
+
+# 备份文件
+*.bak-*
+_bak-*
+client.js.bak-*
+index.js.bak-*
+lib/*.bak-*
+scripts/*.bak-*
+data/*.bak-*
+
+# 日志与系统文件
+*.log
+.DS_Store
+Thumbs.db

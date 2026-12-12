@@ -1,0 +1,123 @@
+{
+  "schema_version": "1.0",
+  "_comment": "小规模示例词库：14 个分组、74 条普通肖像/摄影词，全部 sensitive=false。真实词库由 scripts/build-library.mjs 从本机素材生成到 data/library.json；本文件只是让首次安装后画板能立刻显示可点的词条，可以整体替换。",
+  "library": {
+    "id": "prompt-board",
+    "title_zh": "提示词画板示例词库",
+    "title_en": "Prompt board sample library",
+    "purpose": "portrait",
+    "sensitive": false,
+    "source": "hand-written example"
+  },
+  "stats": {
+    "groups": 14,
+    "entries": 74,
+    "with_zh": 72,
+    "zh_missing": 0
+  },
+  "groups": [
+    { "id": "age", "name": "年龄", "nameEn": "age", "order": 1, "join": ", ", "multi": false, "sensitive": false, "polarity": "positive" },
+    { "id": "gender", "name": "性别", "nameEn": "gender", "order": 2, "join": ", ", "multi": false, "sensitive": false, "polarity": "positive" },
+    { "id": "body_type", "name": "体型", "nameEn": "body type", "order": 3, "join": ", ", "multi": false, "sensitive": false, "polarity": "positive" },
+    { "id": "hair_length", "name": "发长", "nameEn": "hair length", "order": 4, "join": ", ", "multi": false, "sensitive": false, "polarity": "positive" },
+    { "id": "hair_color", "name": "发色", "nameEn": "hair color", "order": 5, "join": ", ", "multi": false, "sensitive": false, "polarity": "positive" },
+    { "id": "face", "name": "面部", "nameEn": "face", "order": 6, "join": ", ", "multi": false, "sensitive": false, "polarity": "positive" },
+    { "id": "expression", "name": "表情", "nameEn": "expression", "order": 7, "join": ", ", "multi": true, "sensitive": false, "polarity": "positive" },
+    { "id": "lighting", "name": "光线", "nameEn": "lighting", "order": 8, "join": ", ", "multi": true, "sensitive": false, "polarity": "positive" },
+    { "id": "camera", "name": "镜头", "nameEn": "camera", "order": 9, "join": ", ", "multi": true, "sensitive": false, "polarity": "positive" },
+    { "id": "composition", "name": "构图", "nameEn": "composition", "order": 10, "join": ", ", "multi": true, "sensitive": false, "polarity": "positive" },
+    { "id": "quality", "name": "画质", "nameEn": "quality", "order": 11, "join": ", ", "multi": true, "sensitive": false, "polarity": "positive" },
+    { "id": "style", "name": "风格", "nameEn": "style", "order": 12, "join": ", ", "multi": true, "sensitive": false, "polarity": "positive" },
+    { "id": "clothing", "name": "服装", "nameEn": "clothing", "order": 13, "join": ", ", "multi": true, "sensitive": false, "polarity": "positive" },
+    { "id": "background", "name": "背景", "nameEn": "background", "order": 14, "join": ", ", "multi": true, "sensitive": false, "polarity": "positive" }
+  ],
+  "terms": [
+    { "id": "age.early-twenties", "group": "age", "en": "in her early twenties", "zh": "二十岁出头", "sensitive": false, "source": "example/age.json#0" },
+    { "id": "age.late-twenties", "group": "age", "en": "in her late twenties", "zh": "接近三十岁", "sensitive": false, "source": "example/age.json#1" },
+    { "id": "age.thirties", "group": "age", "en": "in her thirties", "zh": "三十多岁", "sensitive": false, "source": "example/age.json#2" },
+    { "id": "age.forties", "group": "age", "en": "in his forties", "zh": "四十多岁", "sensitive": false, "source": "example/age.json#3" },
+    { "id": "age.elderly", "group": "age", "en": "in his seventies", "zh": "七十多岁", "sensitive": false, "source": "example/age.json#4" },
+
+    { "id": "gender.woman", "group": "gender", "en": "a young woman", "zh": "年轻女性", "sensitive": false, "source": "example/gender.json#0" },
+    { "id": "gender.man", "group": "gender", "en": "a young man", "zh": "年轻男性", "sensitive": false, "source": "example/gender.json#1" },
+    { "id": "gender.androgynous", "group": "gender", "en": "androgynous features", "zh": "中性特征", "sensitive": false, "source": "example/gender.json#2" },
+    { "id": "gender.older-woman", "group": "gender", "en": "an older woman", "zh": "年长女性", "sensitive": false, "source": "example/gender.json#3" },
+
+    { "id": "body_type.slim", "group": "body_type", "en": "slim build", "zh": "纤细体型", "sensitive": false, "source": "example/body_type.json#0" },
+    { "id": "body_type.athletic", "group": "body_type", "en": "athletic build", "zh": "运动体型", "sensitive": false, "source": "example/body_type.json#1" },
+    { "id": "body_type.petite", "group": "body_type", "en": "petite frame", "zh": "娇小身形", "sensitive": false, "source": "example/body_type.json#2" },
+    { "id": "body_type.tall-lean", "group": "body_type", "en": "tall and lean", "zh": "高挑清瘦", "sensitive": false, "source": "example/body_type.json#3" },
+    { "id": "body_type.broad-shoulders", "group": "body_type", "en": "broad-shouldered frame", "zh": "宽肩体格", "sensitive": false, "source": "example/body_type.json#4" },
+
+    { "id": "hair_length.short", "group": "hair_length", "en": "short hair", "zh": "短发", "sensitive": false, "source": "example/hair_length.json#0" },
+    { "id": "hair_length.bob", "group": "hair_length", "en": "chin-length bob", "zh": "齐下巴波波头", "sensitive": false, "source": "example/hair_length.json#1" },
+    { "id": "hair_length.shoulder", "group": "hair_length", "en": "shoulder-length hair", "zh": "齐肩发", "sensitive": false, "source": "example/hair_length.json#2" },
+    { "id": "hair_length.long-straight", "group": "hair_length", "en": "long straight hair", "zh": "长直发", "sensitive": false, "source": "example/hair_length.json#3" },
+    { "id": "hair_length.braided", "group": "hair_length", "en": "braided hair pulled back", "zh": "编发向后束起", "sensitive": false, "source": "example/hair_length.json#4" },
+
+    { "id": "hair_color.black", "group": "hair_color", "en": "black hair", "zh": "黑发", "sensitive": false, "source": "example/hair_color.json#0" },
+    { "id": "hair_color.dark-brown", "group": "hair_color", "en": "dark brown hair", "zh": "深棕发", "sensitive": false, "source": "example/hair_color.json#1" },
+    { "id": "hair_color.chestnut", "group": "hair_color", "en": "chestnut brown hair", "zh": "栗棕发", "sensitive": false, "source": "example/hair_color.json#2" },
+    { "id": "hair_color.ash-blonde", "group": "hair_color", "en": "ash blonde hair", "zh": "灰金发", "sensitive": false, "source": "example/hair_color.json#3" },
+    { "id": "hair_color.silver", "group": "hair_color", "en": "silver grey hair", "zh": "银灰发", "sensitive": false, "source": "example/hair_color.json#4" },
+    { "id": "hair_color.auburn", "group": "hair_color", "en": "auburn hair", "zh": "红棕发", "sensitive": false, "source": "example/hair_color.json#5" },
+
+    { "id": "face.oval", "group": "face", "en": "oval face shape", "zh": "鹅蛋脸", "sensitive": false, "source": "example/face.json#0" },
+    { "id": "face.cheekbones", "group": "face", "en": "high cheekbones", "zh": "高颧骨", "sensitive": false, "source": "example/face.json#1" },
+    { "id": "face.soft-jawline", "group": "face", "en": "soft jawline", "zh": "柔和下颌线", "sensitive": false, "source": "example/face.json#2" },
+    { "id": "face.straight-nose", "group": "face", "en": "straight nose bridge", "zh": "直鼻梁", "sensitive": false, "source": "example/face.json#3" },
+    { "id": "face.freckles", "group": "face", "en": "light freckles across the nose", "zh": "鼻梁淡雀斑", "sensitive": false, "source": "example/face.json#4" },
+
+    { "id": "expression.gentle-smile", "group": "expression", "en": "gentle smile", "zh": "浅浅微笑", "sensitive": false, "source": "example/expression.json#0" },
+    { "id": "expression.calm", "group": "expression", "en": "calm neutral expression", "zh": "平静中性表情", "sensitive": false, "source": "example/expression.json#1" },
+    { "id": "expression.smirk", "group": "expression", "en": "slight smirk", "zh": "微微撇嘴笑", "sensitive": false, "source": "example/expression.json#2" },
+    { "id": "expression.looking-away", "group": "expression", "en": "looking away from the camera", "zh": "目光看向画外", "sensitive": false, "source": "example/expression.json#3" },
+    { "id": "expression.eyes-closed", "group": "expression", "en": "eyes closed", "zh": "闭眼", "sensitive": false, "source": "example/expression.json#4" },
+    { "id": "expression.laughing", "group": "expression", "en": "laughing softly", "zh": "轻声笑", "sensitive": false, "source": "example/expression.json#5" },
+
+    { "id": "lighting.soft-natural", "group": "lighting", "en": "soft natural light", "zh": "柔和自然光", "sensitive": false, "source": "example/lighting.json#0" },
+    { "id": "lighting.golden-hour", "group": "lighting", "en": "golden hour backlight", "zh": "黄金时刻逆光", "sensitive": false, "source": "example/lighting.json#1" },
+    { "id": "lighting.window-left", "group": "lighting", "en": "window light from the left", "zh": "左侧窗光", "sensitive": false, "source": "example/lighting.json#2" },
+    { "id": "lighting.overcast", "group": "lighting", "en": "overcast diffused light", "zh": "阴天漫射光", "sensitive": false, "source": "example/lighting.json#3" },
+    { "id": "lighting.softbox", "group": "lighting", "en": "single softbox key light", "zh": "单柔光箱主光", "sensitive": false, "source": "example/lighting.json#4" },
+    { "id": "lighting.rim", "group": "lighting", "en": "rim light separating the hair", "zh": "勾勒发丝轮廓光", "sensitive": false, "source": "example/lighting.json#5" },
+    { "id": "lighting.low-key", "group": "lighting", "en": "low-key studio lighting", "zh": "低调影棚布光", "sensitive": false, "source": "example/lighting.json#6" },
+
+    { "id": "camera.35mm", "group": "camera", "en": "35mm lens", "zh": "35mm 镜头", "sensitive": false, "source": "example/camera.json#0" },
+    { "id": "camera.50mm", "group": "camera", "en": "50mm lens at f/1.8", "zh": "50mm 镜头 f/1.8", "sensitive": false, "source": "example/camera.json#1" },
+    { "id": "camera.85mm", "group": "camera", "en": "85mm portrait lens", "zh": "85mm 人像镜头", "sensitive": false, "source": "example/camera.json#2" },
+    { "id": "camera.135mm", "group": "camera", "en": "135mm telephoto compression", "zh": "135mm 长焦压缩", "sensitive": false, "source": "example/camera.json#3" },
+    { "id": "camera.wide-24mm", "group": "camera", "en": "24mm wide angle", "zh": "24mm 广角", "sensitive": false, "source": "example/camera.json#4" },
+
+    { "id": "composition.shallow-dof", "group": "composition", "en": "shallow depth of field", "zh": "浅景深", "sensitive": false, "source": "example/composition.json#0" },
+    { "id": "composition.medium-closeup", "group": "composition", "en": "medium close-up", "zh": "中近景", "sensitive": false, "source": "example/composition.json#1" },
+    { "id": "composition.full-body", "group": "composition", "en": "full body shot", "zh": "全身景", "sensitive": false, "source": "example/composition.json#2" },
+    { "id": "composition.three-quarter", "group": "composition", "en": "three-quarter turn toward the light", "zh": "四分之三侧转朝光", "sensitive": false, "source": "example/composition.json#3" },
+    { "id": "composition.centered", "group": "composition", "en": "centered symmetrical framing", "zh": "居中对称构图", "sensitive": false, "source": "example/composition.json#4" },
+    { "id": "composition.rule-of-thirds", "group": "composition", "en": "rule of thirds", "zh": "三分法构图", "sensitive": false, "source": "example/composition.json#5" },
+
+    { "id": "quality.sharp-eyes", "group": "quality", "en": "sharp focus on the eyes", "zh": "眼睛清晰对焦", "sensitive": false, "source": "example/quality.json#0" },
+    { "id": "quality.skin-texture", "group": "quality", "en": "fine skin texture", "zh": "细腻皮肤质感", "sensitive": false, "source": "example/quality.json#1" },
+    { "id": "quality.high-resolution", "group": "quality", "en": "high resolution detail", "zh": "高分辨率细节", "sensitive": false, "source": "example/quality.json#2" },
+    { "id": "quality.natural-bokeh", "group": "quality", "en": "natural bokeh", "zh": "自然散景", "sensitive": false, "source": "example/quality.json#3" },
+    { "id": "quality.clean-grading", "group": "quality", "en": "clean color grading", "zh": "干净调色", "sensitive": false, "source": "example/quality.json#4" },
+
+    { "id": "style.photorealistic", "group": "style", "en": "photorealistic", "zh": "写实照片感", "sensitive": false, "source": "example/style.json#0" },
+    { "id": "style.editorial", "group": "style", "en": "editorial fashion photography", "zh": "时尚编辑摄影", "sensitive": false, "source": "example/style.json#1" },
+    { "id": "style.documentary", "group": "style", "en": "documentary candid style", "zh": "纪实抓拍风格", "sensitive": false, "source": "example/style.json#2" },
+    { "id": "style.film-grain", "group": "style", "en": "35mm film grain", "zh": "35mm 胶片颗粒", "sensitive": false, "source": "example/style.json#3" },
+    { "id": "style.pastel", "group": "style", "en": "soft pastel color palette", "zh": "柔和粉彩配色", "sensitive": false, "source": "example/style.json#4" },
+
+    { "id": "clothing.cotton-shirt", "group": "clothing", "en": "white cotton shirt", "zh": "白色棉衬衫", "sensitive": false, "source": "example/clothing.json#0" },
+    { "id": "clothing.knit-sweater", "group": "clothing", "en": "oversized knit sweater", "zh": "宽松针织衫", "sensitive": false, "source": "example/clothing.json#1" },
+    { "id": "clothing.denim-jacket", "group": "clothing", "en": "denim jacket", "zh": "牛仔夹克", "sensitive": false, "source": "example/clothing.json#2" },
+    { "id": "clothing.linen-dress", "group": "clothing", "en": "linen summer dress", "zh": "亚麻夏日连衣裙", "sensitive": false, "source": "example/clothing.json#3" },
+    { "id": "clothing.turtleneck", "group": "clothing", "en": "black turtleneck", "zh": "黑色高领衫", "sensitive": false, "source": "example/clothing.json#4" },
+
+    { "id": "background.studio", "group": "background", "en": "plain studio backdrop", "zh": "纯色影棚背景", "sensitive": false, "source": "example/background.json#0" },
+    { "id": "background.city-dusk", "group": "background", "en": "blurred city street at dusk", "zh": "黄昏虚化的城市街道", "sensitive": false, "source": "example/background.json#1" },
+    { "id": "background.bedroom", "group": "background", "en": "sunlit bedroom interior", "zh": "洒满阳光的卧室", "sensitive": false, "source": "example/background.json#2" },
+    { "id": "background.wooden-wall", "group": "background", "en": "wooden wall behind the subject", "zh": "人物身后的木墙", "sensitive": false, "source": "example/background.json#3" },
+    { "id": "background.park", "group": "background", "en": "outdoor park with green foliage", "zh": "绿意公园外景", "sensitive": false, "source": "example/background.json#4" }
+  ]
+}

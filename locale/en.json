@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Prompt board",
+    "description": "Pick prompt terms from a local library to fill the positive and negative boxes, then submit the selected workflow to ComfyUI on this machine, with results listed in the panel. Open it from the icon button at the top right of the conversation header; press Esc to close. ComfyUI must be running locally (default 127.0.0.1:8188). Terms and the workflow index come from the plugin's data/ directory and can be rebuilt with scripts/build-*.mjs."
+  }
+}

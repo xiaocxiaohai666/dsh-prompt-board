@@ -1,0 +1,155 @@
+{
+  "schema_version": "1.0",
+  "_comment": "示例工作流索引：两条结构完整但指向占位路径的条目，用来演示字段形状与画板如何画缩略图。真实索引由 scripts/build-workflows.mjs 扫描本机 ComfyUI 目录生成到 data/workflows.json；本文件里的 path 都不存在，exists 一律为 false，直接提交会得到 workflow_file_missing。",
+  "stats": {
+    "total": 2,
+    "runnable": 0,
+    "ui_only": 0,
+    "blocked": 0,
+    "with_negative_key": 1,
+    "missing": 2
+  },
+  "workflows": [
+    {
+      "id": "example-t2i",
+      "name": "example-t2i",
+      "path": "workflows/example-t2i.json",
+      "format": "api",
+      "disabled": false,
+      "baseModel": "SDXL",
+      "models": {
+        "checkpoint": "your-model.safetensors"
+      },
+      "warnings": [],
+      "promptNode": "6",
+      "promptKey": "text",
+      "negNode": "7",
+      "negKey": "text",
+      "negHasOutput": false,
+      "negWired": ["7", 0],
+      "seedNode": "3",
+      "seedKey": "seed",
+      "stepsNode": "3",
+      "stepsKey": "steps",
+      "cfgNode": "3",
+      "cfgKey": "cfg",
+      "sizeNode": "5",
+      "widthKey": "width",
+      "heightKey": "height",
+      "loraNode": null,
+      "loraKey": null,
+      "prefixNode": "9",
+      "prefixKey": "filename_prefix",
+      "defaults": {
+        "seed": 42,
+        "steps": 25,
+        "cfg": 7,
+        "width": 832,
+        "height": 1216,
+        "lora": 1
+      },
+      "sampler": {
+        "name": "euler_ancestral",
+        "scheduler": "normal"
+      },
+      "graph": {
+        "nodes": [
+          { "id": "4", "type": "CheckpointLoaderSimple", "x": 40, "y": 40 },
+          { "id": "6", "type": "CLIPTextEncode", "x": 340, "y": 40 },
+          { "id": "7", "type": "CLIPTextEncode", "x": 340, "y": 210 },
+          { "id": "5", "type": "EmptyLatentImage", "x": 40, "y": 380 },
+          { "id": "3", "type": "KSampler", "x": 640, "y": 40 },
+          { "id": "8", "type": "VAEDecode", "x": 940, "y": 40 },
+          { "id": "9", "type": "SaveImage", "x": 1240, "y": 40 }
+        ],
+        "edges": [
+          { "from_node": "4", "to_node": "6" },
+          { "from_node": "4", "to_node": "7" },
+          { "from_node": "4", "to_node": "3" },
+          { "from_node": "6", "to_node": "3" },
+          { "from_node": "7", "to_node": "3" },
+          { "from_node": "5", "to_node": "3" },
+          { "from_node": "3", "to_node": "8" },
+          { "from_node": "4", "to_node": "8" },
+          { "from_node": "8", "to_node": "9" }
+        ]
+      },
+      "exists": false
+    },
+    {
+      "id": "example-i2i-ref",
+      "name": "example-i2i-ref",
+      "path": "workflows/example-i2i-ref.json",
+      "format": "api",
+      "disabled": false,
+      "baseModel": "Qwen-Image",
+      "models": {
+        "unet": "your-unet.gguf",
+        "clip": "your-clip.safetensors",
+        "vae": "your-vae.safetensors",
+        "参考图": "src.png"
+      },
+      "warnings": [
+        "cfg=1.0 → 负向分支数学上被丢弃，负向框填了也不生效"
+      ],
+      "promptNode": "4",
+      "promptKey": "prompt",
+      "negNode": null,
+      "negKey": null,
+      "negHasOutput": false,
+      "negWired": ["4", 0],
+      "seedNode": "3",
+      "seedKey": "seed",
+      "stepsNode": "3",
+      "stepsKey": "steps",
+      "cfgNode": "3",
+      "cfgKey": "cfg",
+      "sizeNode": null,
+      "widthKey": "width",
+      "heightKey": "height",
+      "loraNode": null,
+      "loraKey": null,
+      "prefixNode": "9",
+      "prefixKey": "filename_prefix",
+      "defaults": {
+        "seed": 42,
+        "steps": 25,
+        "cfg": 1,
+        "width": 1024,
+        "height": 1024,
+        "lora": 1
+      },
+      "sampler": {
+        "name": "euler",
+        "scheduler": "simple"
+      },
+      "graph": {
+        "nodes": [
+          { "id": "1", "type": "UnetLoaderGGUF", "x": 40, "y": 40 },
+          { "id": "2", "type": "CLIPLoader", "x": 40, "y": 210 },
+          { "id": "5", "type": "VAELoader", "x": 40, "y": 380 },
+          { "id": "10", "type": "LoadImage", "x": 40, "y": 550 },
+          { "id": "4", "type": "TextEncodeQwenImage21", "x": 340, "y": 40 },
+          { "id": "3", "type": "KSampler", "x": 640, "y": 40 },
+          { "id": "8", "type": "VAEDecode", "x": 940, "y": 40 },
+          { "id": "9", "type": "SaveImage", "x": 1240, "y": 40 }
+        ],
+        "edges": [
+          { "from_node": "2", "to_node": "4" },
+          { "from_node": "10", "to_node": "4" },
+          { "from_node": "5", "to_node": "4" },
+          { "from_node": "1", "to_node": "3" },
+          { "from_node": "4", "to_node": "3" },
+          { "from_node": "3", "to_node": "8" },
+          { "from_node": "5", "to_node": "8" },
+          { "from_node": "8", "to_node": "9" }
+        ]
+      },
+      "exists": false
+    }
+  ],
+  "notes": [
+    "这两条是示例：path 是相对占位路径，exists:false，提交会返回 workflow_file_missing。",
+    "真实索引请跑 node scripts/build-workflows.mjs，它会扫描 workflowDirs 并把绝对路径写进 data/workflows.json。"
+  ]
+}
