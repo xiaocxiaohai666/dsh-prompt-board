@@ -100,14 +100,16 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
           - D:\vibe-coding\生图\工作流库
 ```
 
+**只配 `comfyUrl` 与 `workflowDirs` 两项就能跑。** 其余路径都能推导：`comfyInputDir` 从 ComfyUI 根推、`attachmentsDir` 从 `$DSH_HOME` 推，`poseRoot` 是可选功能。装在非默认位置（`/opt/ComfyUI`、`E:\AI\ComfyUI`）时，把 `workflowDirs` 指对即可，`/prompt-board/env` 会反推出真正的安装根并显示在提示条里。
+
 九个字段（默认值取自 `index.js` 顶部的 `default*` 函数与 `resolveConfig`）：
 
 | 字段 | 类型 | 默认值 | 作用 |
 |---|---|---|---|
 | `comfyUrl` | string | `http://127.0.0.1:8188`（环境变量 `PROMPT_BOARD_COMFY_URL` 优先） | ComfyUI 的 API 基地址。末尾斜杠会被去掉；非 http/https 或解析不了会在 boot 的 `warnings` 里报 error，所有请求都会失败 |
-| `workflowDirs` | string[] | `D:\ComfyUI`、`D:\ComfyUI\ComfyUI_windows_portable\ComfyUI\user\default\workflows`、`D:\ComfyUI\_moss_setup\api_workflows`、`D:\vibe-coding\生图\工作流库`（环境变量 `PROMPT_BOARD_WORKFLOW_DIRS`，用 `;` 或换行分隔） | 要扫描工作流 JSON 的目录。同步模块监听这些目录，新增/删除工作流后列表自动更新。**不存在的目录逐条进 `warnings`** |
-| `comfyInputDir` | string | `D:\ComfyUI\ComfyUI_windows_portable\ComfyUI\input`（`PROMPT_BOARD_COMFY_INPUT`） | ComfyUI 的 `input` 目录。参考图列表从这里读，导入的参考图也写到这里；`/prompt-board/ref-img` 只能读这个目录里的纯文件名 |
-| `poseRoot` | string | `D:\AI-Pose-Gallery-zh`（`PROMPT_BOARD_POSE_ROOT`） | 姿势库根目录（含 `data/pose-zh.json`、`img/`、`thumbs/`）。不存在时姿势接口返回空列表并带 `error` |
+| `workflowDirs` | string[] | 由 ComfyUI 根候选推导：`<root>` 与 `<root>/user/default/workflows` 成对展开；作者本机额外收 `D:\vibe-coding\生图\工作流库` 与 `D:\ComfyUI\_moss_setup\api_workflows`（**存在才收**）。环境变量 `PROMPT_BOARD_WORKFLOW_DIRS`（`;` 或换行分隔）给了就完全替代推导结果 | 要扫描工作流 JSON 的目录。同步模块监听这些目录，新增/删除工作流后列表自动更新。**不存在的目录逐条进 `warnings`** |
+| `comfyInputDir` | string | 按根候选逐个试 `<root>/input`，取第一个存在的；都没有就留空（`PROMPT_BOARD_COMFY_INPUT`） | ComfyUI 的 `input` 目录。参考图列表从这里读，导入的参考图也写到这里；`/prompt-board/ref-img` 只能读这个目录里的纯文件名 |
+| `poseRoot` | string | 空；本机存在 `D:\AI-Pose-Gallery-zh` 时自动用它（`PROMPT_BOARD_POSE_ROOT`） | 姿势库根目录（含 `poses.json`、`img/`、`thumbs/`）。留空或不存在时姿势接口返回空列表并带 `error`，其余功能不受影响 |
 | `attachmentsDir` | string | `$DSH_HOME/attachments`（没有 `DSH_HOME` 时退回 `~/.dsh/attachments`；`PROMPT_BOARD_ATTACHMENTS`） | 对话附件目录。参考图可以从这里挑，`/prompt-board/attachments` 列出其中的图片 |
 | `maxBodyBytes` | number | `2097152`（2 MiB） | 单个请求体上限。`Content-Length` 超限直接 413，读流过程中超限也 413 |
 | `jobTtlMs` | number | `21600000`（6 小时） | 内存里任务记录的保留时长，超时清理 |
