@@ -6,7 +6,7 @@
   "title_zh": "提示词画板词库",
   "purpose": "mixed",
   "sensitive": false,
-  "source": "ComfyUI_RandomPerson/data + AI-Pose-Gallery-zh 分类 + builtin 负面词"
+  "source": "本地词库素材目录 + 本地姿势库目录（见 poseRoot 配置）分类 + builtin 负面词"
  },
  "stats": {
   "groups": 69,
@@ -338,7 +338,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_22",
@@ -348,7 +348,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_7",
@@ -358,7 +358,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_8",
@@ -368,7 +368,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_6",
@@ -378,7 +378,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_3",
@@ -388,7 +388,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_18",
@@ -398,7 +398,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_10",
@@ -408,7 +408,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_13",
@@ -418,7 +418,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_12",
@@ -428,7 +428,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_15",
@@ -438,7 +438,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_24",
@@ -448,7 +448,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_23",
@@ -458,7 +458,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_11",
@@ -468,7 +468,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_4",
@@ -478,7 +478,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_21",
@@ -488,7 +488,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_9",
@@ -498,7 +498,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_5",
@@ -508,7 +508,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_16",
@@ -518,7 +518,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_26",
@@ -528,7 +528,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_14",
@@ -538,7 +538,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "local_fluid",
@@ -558,7 +558,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_17",
@@ -568,7 +568,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_19",
@@ -578,7 +578,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_25",
@@ -588,7 +588,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "pose_cat_2",
@@ -598,7 +598,7 @@
    "join": ", ",
    "multi": false,
    "sensitive": true,
-   "note": "姿势库分类骨架：图留在 D:\\AI-Pose-Gallery-zh，词需按成人向另写"
+   "note": "姿势库分类骨架：图留在本地姿势库目录（见 poseRoot 配置），词需按成人向另写"
   },
   {
    "id": "local_contact",
@@ -7944,7 +7944,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\73_乳晕_乳晕颗粒与边缘渐变.jpg",
+   "src": "正向\\胸部#73",
    "kind": "dir",
    "zh_missing": false
   },
@@ -7957,7 +7957,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\16_NoNoNo_仰卧黄T胸型重力摊开.jpg",
+   "src": "正向\\胸部#16",
    "kind": "dir",
    "zh_missing": false
   },
@@ -7970,7 +7970,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\330_nainai_手抓乳房_指压凹陷与下缘拉伸.jpg",
+   "src": "正向\\胸部#330",
    "kind": "dir",
    "zh_missing": false
   },
@@ -7983,7 +7983,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\100_hehui_隔玻璃压胸形变.jpg",
+   "src": "正向\\胸部#100",
    "kind": "dir",
    "zh_missing": false
   },
@@ -7996,7 +7996,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\337_nainai_镜头贴胸_洗面奶视角.jpg",
+   "src": "正向\\胸部#337",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8009,7 +8009,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\343_nainai_全身油光_手抓胸与窗逆光.jpg",
+   "src": "正向\\胸部#343",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8022,7 +8022,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\74_huangguo_前伏垂乳正样本.jpg",
+   "src": "正向\\胸部#74",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8035,7 +8035,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\63_huangguo_吮吸接触点极近与乳晕颗粒.jpg",
+   "src": "正向\\胸部#63",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8048,7 +8048,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\mint_r2_03_灰色拉链外套_巨乳挤压与生活桌面.jpg",
+   "src": "正向\\胸部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8061,7 +8061,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\327_nainai_侧卧后入_乳房受压摊平.jpg",
+   "src": "正向\\胸部#327",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8074,7 +8074,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\vampbabi_r3_08_俯身压胸_浅色乳晕与乳环.jpg",
+   "src": "正向\\胸部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8087,7 +8087,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\vampbabi_r3_09_乳交POV_胸上精液与下缘压痕.jpg",
+   "src": "正向\\胸部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8100,7 +8100,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\xiaoyu_r1_108_双女夹攻POV涂油_无码绿红比基尼双乳涂油右侧骑坐左女舔乳.jpg",
+   "src": "正向\\胸部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8113,7 +8113,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\xiaoyu_r1_144_单人乳首极近特写_无码乳头挺立带水痕舌从下舔上丝质围巾.jpg",
+   "src": "正向\\胸部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8126,7 +8126,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\xiaoyu_r1_111_单男骑乘POV近景_无码结合处阴唇湿光乳白沫线和室障子门逆光.jpg",
+   "src": "正向\\胸部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8139,7 +8139,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\103_huangguo_舔胸接触与红晕.jpg",
+   "src": "正向\\胸部#103",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8152,7 +8152,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\185_huangguo_哺乳滴奶与背景被绑.jpg",
+   "src": "正向\\胸部#185",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8165,7 +8165,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\48_huangguo_双手压胸形变正样本.jpg",
+   "src": "正向\\胸部#48",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8178,7 +8178,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\xiaoyu_r1_110_双女乳交近景_无码粉蓝背心白短裤半脱夹住龟头顶出乳沟.jpg",
+   "src": "正向\\胸部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8776,7 +8776,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\02_NoNoNo_手指分开臀缝格纹裙.jpg",
+   "src": "正向\\阴部#02",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8789,7 +8789,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\08_NoNoNo_内包型阴唇与扩肛间距标尺.jpg",
+   "src": "正向\\阴部#08",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8802,7 +8802,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\21_NoNoNo_肛门会阴阴道口三角标尺.jpg",
+   "src": "正向\\阴部#21",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8815,7 +8815,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\11_NoNoNo_肛门与阴道口间距结构参照.jpg",
+   "src": "正向\\阴部#11",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8828,7 +8828,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\22_NoNoNo_张开状态黏膜褶.jpg",
+   "src": "正向\\阴部#22",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8841,7 +8841,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\07_NoNoNo_阴唇湿润与肛门扩张结构.jpg",
+   "src": "正向\\阴部#07",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8854,7 +8854,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\20_NoNoNo_侧卧压扁与粉色宝石塞.jpg",
+   "src": "正向\\阴部#20",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8867,7 +8867,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\165_huangguo_阴毛patch与极近摩擦.jpg",
+   "src": "正向\\阴部#165",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8880,7 +8880,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\03_NoNoNo_垂直俯拍肛塞与闭合缝.jpg",
+   "src": "正向\\阴部#03",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8893,7 +8893,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\323_nainai_站立抬腿手指插入_私处正面.jpg",
+   "src": "正向\\阴部#323",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8906,7 +8906,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\324_nainai_双腿举起_腿间视角_手指与湿润.jpg",
+   "src": "正向\\阴部#324",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8919,7 +8919,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\354_lalamei_私处极近景_透明黏液长丝与结构.jpg",
+   "src": "正向\\阴部#354",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8932,7 +8932,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\359_rouruan_极近景私处_白蕾丝内裤拨开与结构.jpg",
+   "src": "正向\\阴部#359",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8945,7 +8945,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\36_lovers_生殖器结构最清晰.jpg",
+   "src": "正向\\阴部#36",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8958,7 +8958,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\15_NoNoNo_M字腿渔网袜内裤侧拉.jpg",
+   "src": "正向\\阴部#15",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8971,7 +8971,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\18_NoNoNo_内裤拉到一侧当画框.jpg",
+   "src": "正向\\阴部#18",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8984,7 +8984,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\06_NoNoNo_肛塞骨形吊牌压入.jpg",
+   "src": "正向\\阴部#06",
    "kind": "dir",
    "zh_missing": false
   },
@@ -8997,7 +8997,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\阴部\\13_NoNoNo_金属底座链条肛塞与正后视角.jpg",
+   "src": "正向\\阴部#13",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9608,7 +9608,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\xiaoyu_r1_111_单男骑乘POV近景_无码结合处阴唇湿光乳白沫线和室障子门逆光.jpg",
+   "src": "正向\\胸部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9621,7 +9621,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\爱液\\其他__353_lalamei_后入POV竖屏_白浆拉丝在穴口.jpg",
+   "src": "正向\\爱液#353",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9634,7 +9634,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\爱液\\其他__lalameimeimei_r2_01_后侧45度抬臀_白浆拉丝垂滴与镜面.jpg",
+   "src": "正向\\爱液",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9647,7 +9647,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\爱液\\其他__lalameimeimei_r2_02_极近景自扣_白浆厚覆与长丝.jpg",
+   "src": "正向\\爱液",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9660,7 +9660,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\爱液\\其他__lalameimeimei_r2_06_桌角摩擦_生活道具与滴落白浆.jpg",
+   "src": "正向\\爱液",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9673,7 +9673,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\爱液\\其他__vampbabi_r3_10_后入POV_润滑液光泽与臀纹身.jpg",
+   "src": "正向\\爱液",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9686,7 +9686,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\爱液\\服装__xiaoyu_r1_102_单男电车POV俯拍_无码黑丝破洞清液沿臀腿流车厢扶手.jpg",
+   "src": "正向\\爱液",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9699,7 +9699,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\爱液\\服装__xiaoyu_r1_134_单男跪伏口交叠后入_无码红项圈口水拉丝黑蕾丝袜口按头.jpg",
+   "src": "正向\\爱液",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9712,7 +9712,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\爱液\\胸部__xiaoyu_r1_52_侧倾私处特写_无码白浆糊后庭成絮乳房笑容同框.jpg",
+   "src": "正向\\爱液",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9725,7 +9725,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\爱液\\阴部__xiaoyu_r1_28_私处大特写男脸靠近_无码白浆成膜拉丝光点.jpg",
+   "src": "正向\\爱液",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9738,7 +9738,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\爱液\\阴部__xiaoyu_r1_116_单男后入极限泡沫挂满_无码后庭孔臀缝正对机位臀面湿光条纹床品.jpg",
+   "src": "正向\\爱液",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9751,7 +9751,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\爱液\\胸部__xiaoyu_r1_44_棒身搅动特写_无码穴口撑开内壁白浆细泡胸腹反光.jpg",
+   "src": "正向\\爱液",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9764,7 +9764,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\爱液\\其他__346_nainai_射精在胸_白浊拉丝与皮肤高光.jpg",
+   "src": "正向\\爱液#346",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9777,7 +9777,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\爱液\\其他__103_hehui_口交液丝唇包.jpg",
+   "src": "正向\\爱液#103",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9790,7 +9790,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\爱液\\阴部__xiaoyu_r1_13_侧卧掰腿_无码腹部大浆皮沙发硬光.jpg",
+   "src": "正向\\爱液",
    "kind": "dir",
    "zh_missing": false
   },
@@ -9803,7 +9803,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\爱液\\阴部__72_液体_桌面浸染与M字腿.jpg",
+   "src": "正向\\爱液#72",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10206,7 +10206,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\35_lovers_插入形变与液体拉丝.jpg",
+   "src": "正向\\刚到那里#35",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10219,7 +10219,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\75_huangguo_插入点环状包覆.jpg",
+   "src": "正向\\刚到那里#75",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10232,7 +10232,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\334_nainai_站立后入扶门_垂胸甩动与拱腰.jpg",
+   "src": "正向\\刚到那里#334",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10245,7 +10245,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\336_nainai_压腿插入_黑网袜与手机入画.jpg",
+   "src": "正向\\刚到那里#336",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10258,7 +10258,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\351_nainai_折叠抱腿俯拍_黑丝蕾丝口与胸被夹.jpg",
+   "src": "正向\\刚到那里#351",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10271,7 +10271,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\325_nainai_站立靠墙_膝弯抬起_插入接触点.jpg",
+   "src": "正向\\刚到那里#325",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10284,7 +10284,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\32_lovers_丝袜撕口与接触点.jpg",
+   "src": "正向\\刚到那里#32",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10297,7 +10297,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\43_lovers_摩擦红斑与接触瞬间.jpg",
+   "src": "正向\\刚到那里#43",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10310,7 +10310,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\37_lovers_胯下POV与插入形变.jpg",
+   "src": "正向\\刚到那里#37",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10323,7 +10323,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\39_lovers_侧入接触点.jpg",
+   "src": "正向\\刚到那里#39",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10336,7 +10336,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\159_huangguo_手引导插入.jpg",
+   "src": "正向\\刚到那里#159",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10349,7 +10349,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\130_huangguo_极近插入特写深玫色.jpg",
+   "src": "正向\\刚到那里#130",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10362,7 +10362,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\131_huangguo_落地窗夜景站立后入.jpg",
+   "src": "正向\\刚到那里#131",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10375,7 +10375,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\162_huangguo_坐桌边后入侧面.jpg",
+   "src": "正向\\刚到那里#162",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10388,7 +10388,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\187_huangguo_插入特写清晰样本.jpg",
+   "src": "正向\\刚到那里#187",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10401,7 +10401,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\刚到那里\\70_huangguo_插入特写崩点极限.jpg",
+   "src": "正向\\刚到那里#70",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10414,7 +10414,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "正向\\胸部\\xiaoyu_r1_111_单男骑乘POV近景_无码结合处阴唇湿光乳白沫线和室障子门逆光.jpg",
+   "src": "正向\\胸部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10674,7 +10674,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_007_手部_举臂手掌糊成肉条.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10687,7 +10687,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_010_手部_捂嘴手指并成一团.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10700,7 +10700,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_011_手部_手指融进黑条边缘.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10713,7 +10713,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_012_手部_背身双臂末端无掌.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10726,7 +10726,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_014_手部_胸口手指细长粘连.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10739,7 +10739,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_021_手部_抬起的手糊成肉球.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10752,7 +10752,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_024_手部_手指陷进对方脸颊.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10765,7 +10765,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_025_手部_按胯手掌糊成肉块.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10778,7 +10778,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_034_手部_捆缚双手糊成肉团.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10791,7 +10791,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_058_手部_手指缺节糊成肉条.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10804,7 +10804,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_064_手部_手指插进腰侧肉里.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10817,7 +10817,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_069_手部_手只余四指外翻.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10830,7 +10830,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_075_手部_按腿手指只剩三条.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10843,7 +10843,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_083_手部_交握手腕糊成肉结.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10856,7 +10856,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_089_手部_交叠手掌边缘糊化.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10869,7 +10869,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_096_手部_手掌五指错序排列.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10882,7 +10882,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_045_手部_两只手边缘融合.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -10895,7 +10895,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\neg_046_手部_压胸手指粘成一排.jpg",
+   "src": "反向\\手部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11714,7 +11714,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\私处\\neg_004_私处_私处糊成一团结构不清.jpg",
+   "src": "反向\\私处",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11727,7 +11727,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\私处\\neg_020_私处_私处糊成肉团无结构.jpg",
+   "src": "反向\\私处",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11740,7 +11740,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\私处\\neg_037_私处_私处与身体糊连.jpg",
+   "src": "反向\\私处",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11753,7 +11753,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\私处\\neg_038_私处_结构糊成肉环.jpg",
+   "src": "反向\\私处",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11766,7 +11766,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\私处\\neg_056_私处_私处糊成黑块.jpg",
+   "src": "反向\\私处",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11779,7 +11779,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\私处\\neg_085_私处_私处与手糊成一团.jpg",
+   "src": "反向\\私处",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11792,7 +11792,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\私处\\neg_090_私处_私处轮廓糊成肉球.jpg",
+   "src": "反向\\私处",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11805,7 +11805,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\私处\\neg_095_私处_交合处糊成肉团.jpg",
+   "src": "反向\\私处",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11818,7 +11818,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\肢腿\\neg_063_肢腿_女方双腿消失成肉块.jpg",
+   "src": "反向\\肢腿",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11831,7 +11831,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\肢腿\\neg_072_肢腿_两腿掰开角度错乱.jpg",
+   "src": "反向\\肢腿",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11844,7 +11844,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\肢腿\\neg_079_肢腿_跪姿小腿与床单融合.jpg",
+   "src": "反向\\肢腿",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11857,7 +11857,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\肢腿\\neg_088_肢腿_大腿叠成一条.jpg",
+   "src": "反向\\肢腿",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11870,7 +11870,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\肢腿\\neg_097_肢腿_小腿折成直角无膝.jpg",
+   "src": "反向\\肢腿",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11883,7 +11883,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\比例\\neg_035_比例_女方腰臀比例漂移.jpg",
+   "src": "反向\\比例",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11896,7 +11896,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\比例\\neg_043_比例_胯部比例失真.jpg",
+   "src": "反向\\比例",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11909,7 +11909,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\比例\\neg_048_比例_胯部与腿长比例漂移.jpg",
+   "src": "反向\\比例",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11922,7 +11922,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\比例\\neg_065_比例_上身躯干拉得过长.jpg",
+   "src": "反向\\比例",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11935,7 +11935,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\比例\\neg_076_比例_蹲姿人物腿长失真.jpg",
+   "src": "反向\\比例",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11948,7 +11948,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\比例\\neg_081_比例_腰部细到撑不住上身.jpg",
+   "src": "反向\\比例",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11961,7 +11961,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\比例\\neg_084_比例_乳房与躯干比例失控.jpg",
+   "src": "反向\\比例",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11974,7 +11974,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\比例\\neg_092_比例_腰腹长度比例失真.jpg",
+   "src": "反向\\比例",
    "kind": "dir",
    "zh_missing": false
   },
@@ -11987,7 +11987,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\比例\\neg_100_比例_胸腰比例失衡.jpg",
+   "src": "反向\\比例",
    "kind": "dir",
    "zh_missing": false
   },
@@ -12000,7 +12000,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\脸部\\neg_002_脸部_笑时牙齿糊成一条白.jpg",
+   "src": "反向\\脸部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -12013,7 +12013,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\脸部\\neg_008_脸部_双眼大小不一瞳孔错位.jpg",
+   "src": "反向\\脸部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -12026,7 +12026,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\脸部\\neg_016_脸部_两只瞳孔挤到一侧.jpg",
+   "src": "反向\\脸部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -12039,7 +12039,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\脸部\\neg_042_脸部_张口糊成黑洞.jpg",
+   "src": "反向\\脸部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -12052,7 +12052,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\脸部\\neg_041_脸部_嘴角融进下巴.jpg",
+   "src": "反向\\脸部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -12065,7 +12065,7 @@
    "sensitive": true,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\脸部\\neg_087_脸部_侧脸五官压扁.jpg",
+   "src": "反向\\脸部",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13040,7 +13040,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\材质\\neg_070_材质_皮肤光泽糊成蜡面.jpg",
+   "src": "反向\\材质",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13053,7 +13053,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\材质\\neg_074_材质_皮肤蜡化反光过亮.jpg",
+   "src": "反向\\材质",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13066,7 +13066,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\材质\\neg_082_材质_皮肤油亮成塑料.jpg",
+   "src": "反向\\材质",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13079,7 +13079,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\材质\\neg_086_材质_皮肤高光成塑料膜.jpg",
+   "src": "反向\\材质",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13092,7 +13092,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\材质\\neg_091_材质_大腿皮肤塑料反光.jpg",
+   "src": "反向\\材质",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13105,7 +13105,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\材质\\neg_098_材质_皮肤纹理整片消失.jpg",
+   "src": "反向\\材质",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13118,7 +13118,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\材质\\neg_052_材质_皮革反光糊成塑料.jpg",
+   "src": "反向\\材质",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13131,7 +13131,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\材质\\neg_059_材质_蕾丝纹理糊成色块.jpg",
+   "src": "反向\\材质",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13144,7 +13144,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\材质\\neg_040_材质_头发粘在面颊上.jpg",
+   "src": "反向\\材质",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13157,7 +13157,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\材质\\neg_018_材质_肩颈皮肤糊成一片.jpg",
+   "src": "反向\\材质",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13170,7 +13170,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\穿模\\neg_005_穿模_右侧肢体拉成薄片.jpg",
+   "src": "反向\\穿模",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13183,7 +13183,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\穿模\\neg_044_穿模_道具插进躯干.jpg",
+   "src": "反向\\穿模",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13196,7 +13196,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\穿模\\neg_057_穿模_鞭梢插进手腕.jpg",
+   "src": "反向\\穿模",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13209,7 +13209,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\穿模\\neg_067_穿模_手臂穿进肩背.jpg",
+   "src": "反向\\穿模",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13222,7 +13222,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\穿模\\neg_093_穿模_手腕穿进对方手臂.jpg",
+   "src": "反向\\穿模",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13235,7 +13235,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\穿模\\neg_099_穿模_手指穿进大腿.jpg",
+   "src": "反向\\穿模",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13248,7 +13248,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\多人\\neg_003_多人_两人躯干融合成一片.jpg",
+   "src": "反向\\多人",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13261,7 +13261,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\多人\\neg_017_多人_两人手臂在胸前融合.jpg",
+   "src": "反向\\多人",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13274,7 +13274,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\多人\\neg_060_多人_三人叠压躯干分不清.jpg",
+   "src": "反向\\多人",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13287,7 +13287,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\多人\\neg_061_多人_女方身体接不上腿.jpg",
+   "src": "反向\\多人",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13300,7 +13300,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\多人\\neg_068_多人_第三人手臂凭空接入.jpg",
+   "src": "反向\\多人",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13313,7 +13313,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\液体\\neg_027_液体_唾液拉成硬丝.jpg",
+   "src": "反向\\液体",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13326,7 +13326,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\液体\\neg_028_液体_口内糊成肉团带白丝.jpg",
+   "src": "反向\\液体",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13339,7 +13339,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\其他\\58_huangguo_红晕圆斑崩点.jpg",
+   "src": "反向\\其他#58",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13352,7 +13352,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\其他\\73_huangguo_手铐与塞口布崩点.jpg",
+   "src": "反向\\其他#73",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13365,7 +13365,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\其他\\45_AI短剧_胡须与接触面崩点.jpg",
+   "src": "反向\\其他#45",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13378,7 +13378,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\其他\\103_崩点_悬空托举多人.jpg",
+   "src": "反向\\其他#103",
    "kind": "dir",
    "zh_missing": false
   },
@@ -13391,7 +13391,7 @@
    "sensitive": false,
    "sensitive_level": 2,
    "source": "vocab-local",
-   "src": "反向\\手部\\401_px_拍立得剧烈运动模糊手糊.jpg",
+   "src": "反向\\手部#401",
    "kind": "dir",
    "zh_missing": false
   },

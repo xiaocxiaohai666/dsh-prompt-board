@@ -48,9 +48,9 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 Desktop 的 `desktop` profile 由 App 独占，命令行管不了它——`dsh plugin --profile desktop ...` 会被直接拒绝，报 `profile "desktop" is managed exclusively by the Electron application`。所以在桌面版里只能在 App 内装：
 
 1. 打开 **Plugins**（插件）面板 → **Add plugin**（添加插件）。
-2. 输入框接受三种写法：npm 包名、GitHub 仓库地址、**本地目录的绝对路径**。这里填仓库目录的绝对路径，例如：
+2. 输入框接受三种写法：npm 包名、GitHub 仓库地址、**本地目录的绝对路径**。这里填你 clone 下来那个仓库目录的绝对路径，例如：
    ```
-   D:\dsh-plugins-src\dsh-prompt-board
+   D:\path\to\dsh-prompt-board
    ```
    路径必须是绝对路径（相对路径会被拒：`a local path must be absolute`）。装的是 `link:` 形式，本地改动即时生效，不必重装。
 3. 点「安装」，等它把依赖装好并选中这个组合包。新装的 bundle 会通过 HMR 激活；**替换已装版本需要重启**才会加载新的 JavaScript 模块。
@@ -96,20 +96,20 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
         enabled: true
         comfyUrl: http://127.0.0.1:8188
         workflowDirs:
-          - D:\ComfyUI
-          - D:\vibe-coding\生图\工作流库
+          - C:\ComfyUI\user\default\workflows
+          - D:\my-workflows
 ```
 
-**只配 `comfyUrl` 与 `workflowDirs` 两项就能跑。** 其余路径都能推导：`comfyInputDir` 从 ComfyUI 根推、`attachmentsDir` 从 `$DSH_HOME` 推，`poseRoot` 是可选功能。装在非默认位置（`/opt/ComfyUI`、`E:\AI\ComfyUI`）时，把 `workflowDirs` 指对即可，`/prompt-board/env` 会反推出真正的安装根并显示在提示条里。
+**只配 `comfyUrl` 与 `workflowDirs` 两项就能跑。** 其余路径都能推导：`comfyInputDir` 从 ComfyUI 根推、`attachmentsDir` 从 `$DSH_HOME` 推，`poseRoot` 是可选功能。装在非默认位置（`/opt/ComfyUI`、`E:\AI\ComfyUI`）时，把 `workflowDirs` 指对即可，`/prompt-board/env` 会反推出真正的安装根并显示在提示条里。上面两个路径只是示意，换成你自己的。
 
 九个字段（默认值取自 `index.js` 顶部的 `default*` 函数与 `resolveConfig`）：
 
 | 字段 | 类型 | 默认值 | 作用 |
 |---|---|---|---|
 | `comfyUrl` | string | `http://127.0.0.1:8188`（环境变量 `PROMPT_BOARD_COMFY_URL` 优先） | ComfyUI 的 API 基地址。末尾斜杠会被去掉；非 http/https 或解析不了会在 boot 的 `warnings` 里报 error，所有请求都会失败 |
-| `workflowDirs` | string[] | 由 ComfyUI 根候选推导：`<root>` 与 `<root>/user/default/workflows` 成对展开；作者本机额外收 `D:\vibe-coding\生图\工作流库` 与 `D:\ComfyUI\_moss_setup\api_workflows`（**存在才收**）。环境变量 `PROMPT_BOARD_WORKFLOW_DIRS`（`;` 或换行分隔）给了就完全替代推导结果 | 要扫描工作流 JSON 的目录。同步模块监听这些目录，新增/删除工作流后列表自动更新。**不存在的目录逐条进 `warnings`** |
+| `workflowDirs` | string[] | 由 ComfyUI 根候选推导：`<root>` 与 `<root>/user/default/workflows` 成对展开。环境变量 `PROMPT_BOARD_WORKFLOW_DIRS`（`;` 或换行分隔）给了就完全替代推导结果；`PROMPT_BOARD_EXTRA_WORKFLOW_DIRS` 在其后追加 | 要扫描工作流 JSON 的目录。同步模块监听这些目录，新增/删除工作流后列表自动更新。**不存在的目录逐条进 `warnings`** |
 | `comfyInputDir` | string | 按根候选逐个试 `<root>/input`，取第一个存在的；都没有就留空（`PROMPT_BOARD_COMFY_INPUT`） | ComfyUI 的 `input` 目录。参考图列表从这里读，导入的参考图也写到这里；`/prompt-board/ref-img` 只能读这个目录里的纯文件名 |
-| `poseRoot` | string | 空；本机存在 `D:\AI-Pose-Gallery-zh` 时自动用它（`PROMPT_BOARD_POSE_ROOT`） | 姿势库根目录（含 `poses.json`、`img/`、`thumbs/`）。留空或不存在时姿势接口返回空列表并带 `error`，其余功能不受影响 |
+| `poseRoot` | string | 空；本机存在 `D:\AI-Pose-Gallery-zh` 时自动用它（`PROMPT_BOARD_POSE_ROOT`） | 姿势库根目录（含 `poses.json`、`img/`、`thumbs/`）。未配置或不存在时：`/prompt-board/boot` 里姿势分类为空，`/prompt-board/poses` 回 `500 dir_unset` / `dir_missing`，**其余功能不受影响** |
 | `attachmentsDir` | string | `$DSH_HOME/attachments`（没有 `DSH_HOME` 时退回 `~/.dsh/attachments`；`PROMPT_BOARD_ATTACHMENTS`） | 对话附件目录。参考图可以从这里挑，`/prompt-board/attachments` 列出其中的图片 |
 | `maxBodyBytes` | number | `2097152`（2 MiB） | 单个请求体上限。`Content-Length` 超限直接 413，读流过程中超限也 413 |
 | `jobTtlMs` | number | `21600000`（6 小时） | 内存里任务记录的保留时长，超时清理 |
@@ -117,6 +117,23 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
 | `maxJobs` | number | `500` | 任务记录条数上限，超了按开始时间从旧到新删 |
 
 共同规则：字符串留空 / 非数组 / 数字 ≤ 0 一律退回默认值，不抛错；路径配错不拦插件加载，而是收进 `warnings` 让 `/prompt-board/boot` 与 `/prompt-board/ping` 如实回报。
+
+### 环境变量
+
+不改配置文件也能覆盖，**优先级：`config` > 环境变量 > 内置默认值**：
+
+| 变量 | 覆盖什么 |
+|---|---|
+| `PROMPT_BOARD_COMFY_URL` | `comfyUrl` |
+| `PROMPT_BOARD_COMFY_ROOT` | ComfyUI 安装根候选的**首选**（其余候选仍会依次尝试） |
+| `PROMPT_BOARD_WORKFLOW_DIRS` | `workflowDirs`，`;` 或换行分隔，给了就**完全替代**推导结果 |
+| `PROMPT_BOARD_EXTRA_WORKFLOW_DIRS` | 在推导结果之后**追加**工作流目录 |
+| `PROMPT_BOARD_COMFY_INPUT` | `comfyInputDir` |
+| `PROMPT_BOARD_POSE_ROOT` | `poseRoot` |
+| `PROMPT_BOARD_ATTACHMENTS` | `attachmentsDir` |
+| `PROMPT_BOARD_LORA_ROOT` | LoRA 校验用的 `models/loras` 根（只影响告警文案校正，不影响出图） |
+
+构建与自检脚本（`scripts/*.mjs`）另有一组变量，跑 `<script> --help` 会列出该脚本支持的全部参数与当前生效值。
 
 ---
 
@@ -156,6 +173,26 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
 
 示例条目不会被构建覆盖（写的是正式文件名），可以留着当参考。
 
+### 和作者本机的功能差异只有一处
+
+作者本机跑过 `node scripts/build-workflow-meta.mjs`，所以多了一份 `data/workflow-meta.json`。它提供三样东西：
+
+| 少了它会怎样 | 补上后 |
+|---|---|
+| 工作流下拉里只有文件名 | 多一段中文功能标注（例：`真人·写实·竖屏`） |
+| 「敏感适用」筛选只有「全部」 | 出现高 / 中 / 低三档，按机检结果分类 |
+| 工作流不可用时只显示「跑不了」 | 写明原因（缺参考图 / LoRA 路径写错 / 负向槽接错 / 节点类型不存在）与修法 |
+
+**这只是「跑没跑过分析脚本」的差别，不是版本差异。** 想完全对齐，跑一次：
+
+```
+node scripts/build-workflow-meta.mjs
+```
+
+它读 `data/workflows.json`、各工作流源文件、`models/`、`input/`，并 `GET` ComfyUI 的 `/object_info`，只写 `data/workflow-meta.json`，不动任何工作流文件。ComfyUI 没开时可以用 `--oi <object_info.json>` 离线跑。不跑也能正常出图。
+
+面板顶部的探测提示条会在缺这份数据时给出这条提示，所以不用记命令。
+
 ---
 
 ## 自动探测
@@ -166,10 +203,10 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
 |---|---|---|
 | ComfyUI 是否在本机运行 | `GET {comfyUrl}/system_stats`，4 秒超时 | 面板顶部指示灯变红，「运行工作流」按钮禁用，提示条写明「连不上 ComfyUI（`http://127.0.0.1:8188`）：… 启动 ComfyUI 后刷新，或改配置里的 comfyUrl」 |
 | ComfyUI 安装根目录 | 先按 `comfyInputDir` 的上级目录反推，不成再按 `workflowDirs` 的上级反推，最后试常见安装路径候选 | 三种都没命中时报「没找到 ComfyUI 安装目录……参考图与模型探测会失效，请手动配置 comfyInputDir」；只是猜出来而没确认时，提示条会说明它是按哪条线索猜的，让你能核对 |
-| 已装的工作流 JSON | 扫 `workflowDirs` 下的 `*.json`，按索引统计 | 索引为空报「工作流索引是空的，先跑 `scripts/build-workflows.mjs`」；有索引但没有一条能跑时，报出 UI 格式 / 已失效 / 文件缺失各多少条；正常时给一条 info：「工作流 N 条，可跑 M 条，覆盖底座：…」 |
-| 已装的模型底座 | 扫 ComfyUI 安装目录下的 `models/`：`checkpoints`、`diffusion_models`、`unet`、`loras`、`vae`、`clip`、`text_encoders`（顺带也数 `controlnet`、`upscale_models`、`embeddings`） | 报告每个目录的文件数与从文件名识别出的底座家族：Qwen-Image-2.1 / Qwen-Image / MOSS-Image（含 dirtyMoss 微调）/ Krea2 / Illustrious、Pony、SDXL / FLUX / SD1.5。`models/` 里一个权重都没有时直接报「没有模型的工作流一提交就会被 ComfyUI 判 `value_not_in_list`」 |
+| 已装的工作流 JSON | 读 `workflows.json` 索引做统计（目录扫描由 `scripts/build-workflows.mjs` 与 `lib/sync.js` 负责） | 索引为空报「工作流索引是空的，先跑 `scripts/build-workflows.mjs`」；有索引但没有一条能跑时，报出 UI 格式 / 已失效 / 文件缺失各多少条；正常时给一条 info：「工作流 N 条，可跑 M 条，覆盖底座：…」 |
+| 已装的模型底座 | 扫 ComfyUI 安装目录下的 `models/`：`checkpoints`、`diffusion_models`、`unet`、`loras`、`vae`、`clip`、`text_encoders`（顺带也数 `controlnet`、`upscale_models`、`embeddings`） | 报告每个目录的文件数与从文件名识别出的底座家族：Qwen-Image-2.1 / Qwen-Image / MOSS-Image（含 dirtyMoss 微调）/ Krea2 / Krea / Illustrious、Pony、SDXL / FLUX / SD1.5。`models/` 里一个权重都没有时直接报「没有模型的工作流一提交就会被 ComfyUI 判 `value_not_in_list`」 |
 
-提示条把「有模型但没工作流」和「有工作流但缺模型」分开说——这两种情况修法完全不同。探测只读，不写文件、不改配置；模型目录可能有上千个文件，所以结果按目录 `mtime` 缓存，目录没变就直接复用上次结果，不会每轮轮询都重扫。
+提示条把「有模型但没工作流」和「有工作流但缺模型」分开说——这两种情况修法完全不同。探测只读，不写文件、不改配置；模型目录可能有上千个文件，所以结果按目录 `mtime` 缓存、**并叠加 60 秒 TTL**，目录没变且未超时就复用上次结果，不会每轮轮询都重扫。
 
 ---
 

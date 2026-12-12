@@ -82,11 +82,19 @@ function defaultWorkflowDirs() {
   const fromEnv = envFirst("PROMPT_BOARD_WORKFLOW_DIRS", "");
   if (fromEnv) return fromEnv.split(/[;\n]/).map((s) => s.trim()).filter(Boolean);
   const dirs = [];
-  for (const root of COMFY_ROOT_CANDIDATES.slice(0, 4)) {
+  for (const root of COMFY_ROOT_CANDIDATES) {
     if (!root) continue;
-    dirs.push(root);
-    dirs.push(join(root, "user", "default", "workflows"));
+    // 与 lib/scan-workflows.js 同一判据：只收真实存在的目录。
+    // 不门控的话，别人机器上首次打开面板会看到 5 条「工作流目录不存在」，
+    // 全是内置候选，跟他自己的配置毫无关系，纯噪音。
+    const wfSub = join(root, "user", "default", "workflows");
+    const hasRoot = existsSync(root);
+    const hasSub = existsSync(wfSub);
+    if (hasRoot) dirs.push(root);
+    if (hasSub) dirs.push(wfSub);
   }
+  // 一个都不存在：留第一个候选当锚点，warnings 里那条才有具体路径可说。
+  if (!dirs.length && COMFY_ROOT_CANDIDATES[0]) dirs.push(COMFY_ROOT_CANDIDATES[0]);
   // 作者本机的自建工作流库，其它机器上不存在也无害（扫描时会跳过）。
   const extra = envFirst("PROMPT_BOARD_EXTRA_WORKFLOW_DIRS", "");
   if (extra) dirs.push(...extra.split(/[;\n]/).map((s) => s.trim()).filter(Boolean));
@@ -108,7 +116,7 @@ function defaultComfyInput() {
 }
 function defaultPoseRoot() {
   // 姿势库是可选功能，不配就是空——公开分发时不该假设别人有这个目录。
-  // 但作者本机有一个约定位置，存在就用，不存在就留空（面板会提示「未配置」）。
+  // 作者本机的约定位置作为兜底：存在就用，不存在就留空（面板会提示「未配置」）。
   const fromEnv = envFirst("PROMPT_BOARD_POSE_ROOT", "");
   if (fromEnv) return fromEnv;
   const legacy = "D:\\AI-Pose-Gallery-zh";
@@ -1674,6 +1682,12 @@ function routeSpecs(cfg) {
             rootCandidates: COMFY_ROOT_CANDIDATES,
             workflowIndex: wfDoc,
             skipModels,
+            // 体检数据在不在：不在时提示条要告诉新用户跑哪条命令。
+            // 直接看文件存在性与条目数——空 items 等同于没有。
+            hasWorkflowMeta: await (async () => {
+              const doc = await readJsonFile(WFMETA_FILE(), { items: [] });
+              return Array.isArray(doc.items) && doc.items.length > 0;
+            })(),
           });
         } catch (e) {
           // 探测自己崩了也要给面板一个可用的形状，不能让它拿不到数据就空白。
@@ -1824,12 +1838,13 @@ export const inject = ["webServer"];
  * 非法值转成 warnings 交给面板显示——比激活失败更好排查。
  *
  *   comfyUrl        string   ComfyUI API 基地址，默认 http://127.0.0.1:8188
- *   workflowDirs    string[] 要扫描工作流 JSON 的目录
- *   comfyInputDir   string   ComfyUI 的 input 目录
- *   poseRoot        string   姿势库根目录
+ *   workflowDirs    string[] 要扫描工作流 JSON 的目录，默认按 ComfyUI 根候选推导
+ *   comfyInputDir   string   ComfyUI 的 input 目录，默认取第一个存在的 <root>/input
+ *   poseRoot        string   姿势库根目录，默认空（本机存在约定目录时才用它）
  *   attachmentsDir  string   对话附件目录，默认 $DSH_HOME/attachments
  *   maxBodyBytes    number   单个请求体上限，默认 2 MiB
  *   jobTtlMs        number   任务记录保留时长，默认 6 小时
+ *   draftTtlMs      number   草稿有效期，默认 10 分钟
  *   maxJobs         number   内存里最多保留的任务记录数，默认 500
  */
 export const CONFIG_FIELDS = [

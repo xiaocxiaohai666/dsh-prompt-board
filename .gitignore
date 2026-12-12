@@ -1,24 +1,27 @@
 # 依赖
 node_modules/
 
-# 本地生成的运行时数据（示例文件 data/*.example.json 与默认词库 data/library.json 都要提交，不要加通配）
-# data/library.json 不在此列：它是随插件发布的默认词库。
+# 本地生成的运行时数据
+# 注意：data/library.json 与 data/*.example.json 是随包发布的，不在此列。
 data/workflows.json
 data/poses.json
 data/workflow-meta.json
 data/vocab-local.json
 data/zh-map*.json
 data/nsf*.json
-data/*.bak-*
 
 # 备份文件
+# 覆盖三种命名：xxx.bak-<时间戳>、xxx.local-bak、_bak-* 目录。
+# data/README.md 让用户用 `cp data/library.json data/library.local-bak.json` 做本地备份，
+# 那种名字不含 ".bak-"，所以必须单独列一条，否则 445KB 的私有词库会被 git add -A 带进仓库。
 *.bak-*
+*.local-bak*
+*local-bak*
 _bak-*
-client.js.bak-*
-index.js.bak-*
-lib/*.bak-*
-scripts/*.bak-*
-data/*.bak-*
+_bak-*/
+
+# npm 打包产物
+*.tgz
 
 # 日志与系统文件
 *.log

@@ -12,14 +12,17 @@
  *      不实际生成数据（生成数据会覆盖 data/*.json，不该在自检里做）
  *   3. 汇总一张表：检查项 / 结果 / 说明，最后一行打印总结论与退出码
  *
- * 全部 PASS 或 WARN → exit 0；任一 FAIL → exit 1。
+ * 宿主根取值顺序：--dsh-root > PROMPT_BOARD_DSH_ROOT > 默认值（作者本机路径）。
+ * 宿主目录不存在的机器上，依赖宿主的五项由 compat-check 报 SKIP，不计失败。
+ *
+ * 没有 FAIL → exit 0（PASS / WARN / SKIP 都算过）；任一 FAIL → exit 1。
  * 只用 node 内置模块。
  */
 import { spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { existsSync } from "node:fs";
-import { runChecks, printRows } from "./compat-check.mjs";
+import { runChecks, printRows, resolveDshRoot } from "./compat-check.mjs";
 import { parseArgs, printHelp, printEffective, textWidth } from "./_args.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -41,7 +44,7 @@ const SPEC = [
     kind: "path",
     default: "D:\\dsh_desk\\resources\\app\\dsh",
     label: "宿主 dsh 根",
-    desc: "透传给 compat-check",
+    desc: "透传给 compat-check；目录不存在时依赖宿主的项报 SKIP",
   },
   {
     key: "noNet",
@@ -147,8 +150,19 @@ async function main() {
     process.exit(0);
   }
 
+  // 宿主根按 --dsh-root > PROMPT_BOARD_DSH_ROOT > 默认值 定；回填进 ARGS，
+  // 让「生效配置」那行打的是真正在用的值，而不是 parseArgs 的 default。
+  const dshRoot = resolveDshRoot(ARGS.values.dshRoot);
+  if (dshRoot !== ARGS.values.dshRoot) {
+    ARGS.values.dshRoot = dshRoot;
+    ARGS.sources.dshRoot = process.env.PROMPT_BOARD_DSH_ROOT &&
+      String(process.env.PROMPT_BOARD_DSH_ROOT).trim() === dshRoot
+      ? "env PROMPT_BOARD_DSH_ROOT"
+      : "--dsh-root";
+  }
+
   const compat = await runChecks({
-    dshRoot: ARGS.values.dshRoot,
+    dshRoot,
     noNet: ARGS.values.noNet,
   });
   const helps = checkBuildHelps();
@@ -158,7 +172,9 @@ async function main() {
   const warned = rows.filter((r) => r.status === "WARN");
   const skipped = rows.filter((r) => r.status === "SKIP");
   const passed = rows.filter((r) => r.status === "PASS");
+  // 只有 FAIL 决定退出码：SKIP 与 WARN 都是「过了，只是有条件 / 有建议」。
   const exitCode = failed.length ? 1 : 0;
+  const hostMissing = Boolean(compat.hostMissing);
 
   if (ARGS.values.json) {
     console.log(
@@ -167,6 +183,8 @@ async function main() {
           ok: exitCode === 0,
           exitCode,
           total: rows.length,
+          dshRoot: compat.dshRoot || dshRoot,
+          hostMissing,
           counts: {
             PASS: passed.length,
             FAIL: failed.length,
@@ -202,6 +220,14 @@ async function main() {
   console.log(
     `统计 ${rows.length} 项：PASS ${passed.length} / FAIL ${failed.length} / WARN ${warned.length} / SKIP ${skipped.length}`,
   );
+  if (hostMissing) {
+    // ComfyUI 那条 SKIP 是 --no-net 造成的，跟宿主无关，别算进「依赖宿主的项」。
+    const hostSkips = skipped.filter((r) => r.group === "兼容层" && r.name !== "ComfyUI").length;
+    console.log(
+      `宿主目录不存在（${compat.dshRoot || dshRoot}）：依赖宿主的 ${hostSkips} 项按 SKIP 处理，不计失败。`,
+    );
+    console.log("  要真正校验兼容性：--dsh-root=<dsh 安装根> 或设 PROMPT_BOARD_DSH_ROOT。");
+  }
   if (failed.length) {
     console.log("");
     console.log("失败项：");
@@ -220,7 +246,11 @@ async function main() {
       for (const r of warned) console.log(`  ! [${r.group}] ${r.name} — ${r.detail}`);
     }
     console.log("");
-    console.log(`总结论：全部通过（${warned.length} 项 WARN 可清理）。退出码 ${exitCode}`);
+    const tail = [
+      `${warned.length} 项 WARN 可清理`,
+      skipped.length ? `${skipped.length} 项 SKIP` : "",
+    ].filter(Boolean).join("，");
+    console.log(`总结论：没有失败项（${tail}）。退出码 ${exitCode}`);
   }
 
   process.exit(exitCode);

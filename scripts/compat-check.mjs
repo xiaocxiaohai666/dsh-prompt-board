@@ -26,11 +26,17 @@
  * D. 物料层——data/*.json 可解析、locale 双语 meta、icon.svg 合法、
  *            *.bak-* 残留、源码里残留的 D:\ 硬编码盘符
  *
- * 结果三档：
+ * 结果四档：
  *   PASS  通过          FAIL  必须修，发布前阻塞
- *   WARN  建议清理      SKIP  条件不满足（例如 --no-net / 文件还没创建）
+ *   WARN  建议清理      SKIP  条件不满足（--no-net / 文件还没创建 / 宿主目录不存在）
  *
- * 全部 PASS 或 WARN → exit 0；任一 FAIL → exit 1。
+ * 宿主目录不存在时，五个依赖宿主的检查项（dsh 版本、slot 席位、主题令牌、
+ * webServer.register、locale.register/bind）一律报 SKIP 而不是 FAIL：
+ * 第三方机器上没装 dsh 是常态，不是「这个插件坏了」。
+ * 只有「宿主目录在、但内容对不上」（版本超范围、slot 消失、令牌消失）才 FAIL。
+ * 宿主根按 --dsh-root → PROMPT_BOARD_DSH_ROOT → 默认值 的顺序取值。
+ *
+ * 没有 FAIL → exit 0（PASS / WARN / SKIP 都算过）；有 FAIL → exit 1。
  *
  * 除 ComfyUI 探测外全部只读，不改任何文件。
  */
@@ -44,14 +50,16 @@ import { parseArgs, printHelp, printEffective, textWidth } from "./_args.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
 
-/** 宿主 dsh 安装位置。跟 build-* 一样走 env > CLI > 默认值。 */
+/** 宿主 dsh 安装位置。跟 build-* 一样走 CLI > env > 默认值。 */
+const DEFAULT_DSH_ROOT = "D:\\dsh_desk\\resources\\app\\dsh";
+
 const SPEC = [
   {
     key: "dshRoot",
     flag: "dsh-root",
     env: "PROMPT_BOARD_DSH_ROOT",
     kind: "path",
-    default: "D:\\dsh_desk\\resources\\app\\dsh",
+    default: DEFAULT_DSH_ROOT,
     label: "宿主 dsh 根",
     desc: "含 package.json 与 node_modules/@deepseek-ai 的那一层",
   },
@@ -98,6 +106,63 @@ const REQUIRED_FILES_ENTRIES = ["locale", "README.md", "LICENSE"];
 const SOURCE_TARGETS = ["index.js", "client.js"];
 
 const ICON_MAX_BYTES = 256 * 1024;
+
+/** 宿主目录不存在时附在所有 SKIP 行后面的一句话。 */
+const HOST_HINT =
+  "未找到宿主目录，设 PROMPT_BOARD_DSH_ROOT 或 --dsh-root 指向 dsh 安装根";
+
+// ─────────────────────── 宿主根取值（CLI > env > 默认值） ───────────────────────
+
+/**
+ * 从原始 argv 里取一个 --flag 的值。取不到返回 null。
+ * 不直接用 _args.mjs 的结果：那边的优先级是 env > CLI（build-* 的历史约定），
+ * 宿主根这里要求 CLI 压过 env，否则临时指错一次 env 就一直改不回来了。
+ */
+function cliFlagValue(flag) {
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = String(argv[i]);
+    if (a === `--${flag}`) {
+      const next = argv[i + 1];
+      if (next !== undefined && !String(next).startsWith("--")) return String(next).trim();
+      return "";
+    }
+    if (a.startsWith(`--${flag}=`)) return a.slice(flag.length + 3).trim();
+  }
+  return null;
+}
+
+/**
+ * 宿主根：--dsh-root > PROMPT_BOARD_DSH_ROOT > preferred（parseArgs 给的值）> 默认值。
+ *
+ * @param {string} [preferred]
+ * @returns {string}
+ */
+export function resolveDshRoot(preferred) {
+  const fromCli = cliFlagValue("dsh-root");
+  if (fromCli) return fromCli;
+  const fromEnv = String(process.env.PROMPT_BOARD_DSH_ROOT || "").trim();
+  if (fromEnv) return fromEnv;
+  const p = String(preferred || "").trim();
+  if (p) return p;
+  return DEFAULT_DSH_ROOT;
+}
+
+/** 宿主目录是否根本不存在。不存在 = 这台机器没装 dsh（或指错了），一律走 SKIP。 */
+function hostMissing(dshRoot) {
+  const dir = String(dshRoot || "").trim();
+  if (!dir) return true;
+  try {
+    return !existsSync(dir);
+  } catch {
+    return true;
+  }
+}
+
+/** 依赖宿主的那几项统一走这里：目录不在就 SKIP，并把该怎么设写清楚。 */
+function skipNoHost(ctx, group, name, dshRoot) {
+  skip(ctx, group, name, `${HOST_HINT}（当前：${dshRoot || "(空)"}）`);
+}
 
 // ─────────────────────────── 结果收集 ───────────────────────────
 
@@ -168,9 +233,14 @@ function findBaks(dir, acc = [], depth = 6) {
 
 async function checkVersion(ctx, dshRoot) {
   const G = "兼容层";
+  if (hostMissing(dshRoot)) {
+    skipNoHost(ctx, G, "dsh 版本", dshRoot);
+    return { host: "?", ok: false, skipped: true };
+  }
   const hostPkg = join(dshRoot, "package.json");
   if (!existsSync(hostPkg)) {
-    fail(ctx, G, "dsh 版本", `找不到宿主 package.json：${hostPkg}`);
+    // 目录在、但不像 dsh 根（没 package.json）→ 这是「对不上」，报 FAIL。
+    fail(ctx, G, "dsh 版本", `宿主目录里找不到 package.json：${hostPkg}`);
     return { host: "?", ok: false };
   }
   let host = "?";
@@ -192,10 +262,14 @@ async function checkVersion(ctx, dshRoot) {
 
 async function checkSlots(ctx, dshRoot) {
   const G = "兼容层";
+  if (hostMissing(dshRoot)) {
+    skipNoHost(ctx, G, "slot 席位", dshRoot);
+    return;
+  }
   const COMPS = join(dshRoot, "node_modules", "@deepseek-ai");
   const catalog = await findFile(join(COMPS, "dsh-cordis-client-runner"), "slot-catalog.ts", 5);
   if (!catalog) {
-    fail(ctx, G, "slot 目录", "找不到 slot-catalog.ts（dsh 结构可能已变）");
+    fail(ctx, G, "slot 席位", "找不到 slot-catalog.ts（dsh 结构可能已变）");
     return;
   }
   const text = (await readText(catalog)) || "";
@@ -205,6 +279,10 @@ async function checkSlots(ctx, dshRoot) {
 
 async function checkTokens(ctx, dshRoot) {
   const G = "兼容层";
+  if (hostMissing(dshRoot)) {
+    skipNoHost(ctx, G, "主题令牌", dshRoot);
+    return;
+  }
   const COMPS = join(dshRoot, "node_modules", "@deepseek-ai");
   const dir = join(COMPS, "dsh-client-ui-theme");
   if (!existsSync(dir)) {
@@ -234,36 +312,42 @@ async function checkTokens(ctx, dshRoot) {
 
 async function checkHostApis(ctx, dshRoot) {
   const G = "兼容层";
-  const COMPS = join(dshRoot, "node_modules", "@deepseek-ai");
+  if (hostMissing(dshRoot)) {
+    skipNoHost(ctx, G, "webServer.register", dshRoot);
+    skipNoHost(ctx, G, "locale.register/bind", dshRoot);
+  } else {
+    const COMPS = join(dshRoot, "node_modules", "@deepseek-ai");
 
-  const web = await findFile(join(COMPS, "dsh-host-webserver"), "index.ts", 4);
-  const webReg = web ? /register\s*\(/.test((await readText(web)) || "") : false;
-  judge(ctx, G, "webServer.register", webReg,
-    "接口在",
-    web ? "找不到 register(" : "找不到 dsh-host-webserver");
+    const web = await findFile(join(COMPS, "dsh-host-webserver"), "index.ts", 4);
+    const webReg = web ? /register\s*\(/.test((await readText(web)) || "") : false;
+    judge(ctx, G, "webServer.register", webReg,
+      "接口在",
+      web ? "找不到 register(" : "找不到 dsh-host-webserver");
 
-  // locale 的入口文件名在不同版本里换过（index.ts / lib/index.js / client.js 打包件），
-  // 所以不认文件名，只在包内扫内容：同时出现 register( 与 bind( 就算这个 API 面还在。
-  const locDir = join(COMPS, "dsh-client-locale");
-  let locHit = "";
-  const scan = async (d, depth) => {
-    if (locHit || depth < 0) return;
-    let entries;
-    try { entries = await readdir(d, { withFileTypes: true }); } catch { return; }
-    for (const e of entries) {
-      if (locHit) return;
-      const p = join(d, e.name);
-      if (e.isDirectory()) { await scan(p, depth - 1); continue; }
-      if (!/\.(ts|js)$/.test(e.name)) continue;
-      const text = await readText(p);
-      if (text && text.includes("register(") && text.includes("bind(")) locHit = p;
-    }
-  };
-  await scan(locDir, 3);
-  judge(ctx, G, "locale.register/bind", Boolean(locHit),
-    `接口在（${locHit.replace(COMPS + "\\", "")}）`,
-    "包内找不到同时含 register 与 bind 的文件");
+    // locale 的入口文件名在不同版本里换过（index.ts / lib/index.js / client.js 打包件），
+    // 所以不认文件名，只在包内扫内容：同时出现 register( 与 bind( 就算这个 API 面还在。
+    const locDir = join(COMPS, "dsh-client-locale");
+    let locHit = "";
+    const scan = async (d, depth) => {
+      if (locHit || depth < 0) return;
+      let entries;
+      try { entries = await readdir(d, { withFileTypes: true }); } catch { return; }
+      for (const e of entries) {
+        if (locHit) return;
+        const p = join(d, e.name);
+        if (e.isDirectory()) { await scan(p, depth - 1); continue; }
+        if (!/\.(ts|js)$/.test(e.name)) continue;
+        const text = await readText(p);
+        if (text && text.includes("register(") && text.includes("bind(")) locHit = p;
+      }
+    };
+    await scan(locDir, 3);
+    judge(ctx, G, "locale.register/bind", Boolean(locHit),
+      `接口在（${locHit.replace(COMPS + "\\", "")}）`,
+      "包内找不到同时含 register 与 bind 的文件");
+  }
 
+  // 这一项只读本仓库的 index.js，不碰宿主，所以与宿主目录无关，永远照跑。
   const own = await readText(join(ROOT, "index.js"));
   judge(ctx, G, "本插件 webServer 用法", Boolean(own && own.includes("webServer.register")),
     "index.js 里通过 ctx.webServer.register 挂路由",
@@ -577,11 +661,17 @@ function checkHardcodedPaths(ctx) {
  * @returns {Promise<{rows:Row[], counts:object, failed:number, warned:number, skipped:number, ok:boolean}>}
  */
 export async function runChecks(options = {}) {
-  const dshRoot = options.dshRoot || "D:\\dsh_desk\\resources\\app\\dsh";
+  // 宿主根：--dsh-root > PROMPT_BOARD_DSH_ROOT > options.dshRoot > 默认值。
+  // 注意不是「有 options 就信 options」——verify.mjs 会把 parseArgs 的默认值传进来，
+  // 那条默认值代表不了用户这次到底指了哪儿，所以先看 argv 与 env。
+  const dshRoot = resolveDshRoot(options.dshRoot);
   const opts = { noNet: Boolean(options.noNet) };
   const ctx = makeCtx(opts);
+  const noHost = hostMissing(dshRoot);
+  ctx.dshRoot = dshRoot;
+  ctx.hostMissing = noHost;
 
-  // A. 兼容层（原有九项）
+  // A. 兼容层（原有九项）——前四项依赖宿主，宿主不在时各自内部转 SKIP。
   await checkVersion(ctx, dshRoot);
   await checkSlots(ctx, dshRoot);
   await checkTokens(ctx, dshRoot);
@@ -608,10 +698,13 @@ export async function runChecks(options = {}) {
   return {
     rows: ctx.rows,
     counts,
+    dshRoot,
+    hostMissing: noHost,
     failed: counts.FAIL,
     warned: counts.WARN,
     skipped: counts.SKIP,
     passed: counts.PASS,
+    // 有 FAIL 才失败；PASS / WARN / SKIP 都算过。
     ok: counts.FAIL === 0,
   };
 }
@@ -641,9 +734,19 @@ async function mainCli() {
     printHelp(ARGS);
     process.exit(0);
   }
+  // 「生效配置」要打真正在用的宿主根：parseArgs 的优先级是 env > CLI，
+  // 而宿主根要求 CLI 压过 env，所以这里按 resolveDshRoot 的结果回填。
+  const dshRoot = resolveDshRoot(ARGS.values.dshRoot);
+  if (dshRoot !== ARGS.values.dshRoot) {
+    ARGS.values.dshRoot = dshRoot;
+    ARGS.sources.dshRoot =
+      cliFlagValue("dsh-root")
+        ? "--dsh-root"
+        : "env PROMPT_BOARD_DSH_ROOT";
+  }
   if (!ARGS.values.json) printEffective(ARGS);
 
-  const res = await runChecks({ dshRoot: ARGS.values.dshRoot, noNet: ARGS.values.noNet });
+  const res = await runChecks({ dshRoot, noNet: ARGS.values.noNet });
 
   if (ARGS.values.json) {
     console.log(JSON.stringify(res, null, 2));
@@ -652,6 +755,10 @@ async function mainCli() {
 
   printRows(res.rows);
   console.log("");
+  if (res.hostMissing) {
+    console.log(`宿主目录不存在（${res.dshRoot || "(空)"}）：依赖宿主的检查已计为 SKIP，不计入失败。`);
+    console.log(`  要真正校验兼容性：node scripts/compat-check.mjs --dsh-root=<dsh 安装根> 或设 PROMPT_BOARD_DSH_ROOT`);
+  }
   if (res.failed) {
     const list = res.rows.filter((r) => r.status === "FAIL").map((r) => r.name);
     console.log(`${res.failed} 项失败：${list.join(", ")}`);

@@ -110,29 +110,194 @@ window.__ModuleLoader__.load({
         "这张图已不在 ComfyUI 输出目录（被清盘或换过目录），换一张或重新出图",
         "This image is gone from ComfyUI's output directory (cleared or moved) — pick another or generate again",
       ],
+      /* ── 参考图路由：lib/refimage.js 的 7 条主交互面返回的码 ── */
+
+      dir_unset: [
+        "相关目录还没配置（插件设置里是空值）。去插件设置里把参考图 / 姿势库 / 附件目录填上再试",
+        "The directory is not configured (empty in settings) — set the reference / pose / attachment directory in the plugin settings, then retry",
+      ],
+      dir_not_dir: [
+        "配置的路径不是目录（可能指到了文件，或路径中间某一层被改名了）。改成真实存在的文件夹",
+        "The configured path is not a directory (it may point at a file, or a parent folder was renamed) — point it at a real folder",
+      ],
+      dir_forbidden: [
+        "这个目录没有访问权限。用能读它的身份跑 dsh，或换一个当前用户有权限的目录",
+        "No permission to access this directory — run dsh as a user that can read it, or pick a directory you do have access to",
+      ],
       dir_missing: [
         "目标目录不存在。先在设置里确认路径，目录建好再导入",
         "Target directory does not exist — fix the configured path, then import again",
       ],
+      dir_unreadable: [
+        "目录读取失败（I/O 错误或权限）。确认目录还在、盘没掉线，再重试",
+        "Reading this directory failed (I/O error or permissions) — make sure the directory still exists and the drive is online, then retry",
+      ],
+      file_missing: [
+        "文件不在了（被移走或删掉）。刷新列表重选，或重新导入一张",
+        "The file is gone (moved or deleted) — reload the list and pick another, or import it again",
+      ],
+      file_not_image: [
+        "这个文件不是 png/jpg/webp 图片（按文件头判断，不看扩展名），也可能不是普通文件。换一张真图片",
+        "This file is not a PNG/JPEG/WebP image (checked by header, not extension), or is not a regular file — pick a real image",
+      ],
       file_empty: [
         "这个文件是空的（0 字节），换一张图",
-        "That file is empty (0 bytes) — choose another image",
+        "This file is empty (0 bytes) — pick another image",
       ],
-      bad_mime: [
-        "ComfyUI 不认这个格式，换成 PNG / JPEG / WebP",
-        "ComfyUI does not accept this format — use PNG / JPEG / WebP",
+      file_too_large: [
+        "文件超过参考图 32 MB 上限。压小或裁小之后再导入",
+        "The file exceeds the 32 MB reference-image limit — shrink or crop it, then import again",
       ],
-      not_an_image: [
-        "这个文件不是图片，重新选一张",
-        "That file is not an image — choose another",
+      file_forbidden: [
+        "这个文件没有访问权限。换一个当前用户能读的文件，或修一下它的 ACL",
+        "No permission to read this file — pick one the current user can read, or fix its ACL",
       ],
-      name_conflict: [
-        "同名文件已经存在，换个名字再导入",
-        "A file with that name already exists — rename and import again",
+      file_unreadable: [
+        "文件读取失败（I/O 错误或权限）。确认文件还在、没被别的程序独占",
+        "Reading this file failed (I/O error or permissions) — make sure it still exists and is not locked by another program",
+      ],
+      path_escape: [
+        "文件名指向了允许目录之外，被拦下了。只传不带路径的文件名，别带 .. 或盘符",
+        "The filename resolves outside the allowed directory and was blocked — pass a bare filename with no .. or drive letter",
+      ],
+      poses_missing: [
+        "姿势库索引还没生成（poses.json）。跑一次 node scripts/build-poses.mjs",
+        "The pose index (poses.json) has not been generated yet — run node scripts/build-poses.mjs once",
+      ],
+      poses_unreadable: [
+        "poses.json 读不了（权限或文件被占用）。确认 data/poses.json 存在且可读，必要时重跑 build-poses.mjs",
+        "poses.json cannot be read (permissions or a lock) — make sure data/poses.json exists and is readable; rerun build-poses.mjs if unsure",
+      ],
+      poses_bad_json: [
+        "poses.json 不是合法 JSON（手改坏了？）。重跑 node scripts/build-poses.mjs 覆盖它",
+        "poses.json is not valid JSON (hand-edited?) — rerun node scripts/build-poses.mjs to regenerate it",
+      ],
+      poses_bad_shape: [
+        "poses.json 结构不对：顶层应为数组或 { items: [...] }。重跑 build-poses.mjs 生成正确结构",
+        "poses.json has the wrong shape — the top level must be an array or { items: [...] }; rerun build-poses.mjs",
+      ],
+      sha_ambiguous: [
+        "这个 sha 前缀对应多个附件，判断不出是哪一个。多输几位十六进制再查",
+        "That sha prefix matches several attachments — type more hex characters to narrow it down",
+      ],
+      bad_param: [
+        "请求参数不对（缺参数或格式不合法）。刷新面板重试；仍然报错说明调用方传错了参数",
+        "Bad request parameters (missing or malformed) — reload the panel and retry; if it persists the caller is sending the wrong shape",
+      ],
+      body_not_json: [
+        "请求体不是合法 JSON 对象，这次没生效。刷新面板重试（手改过 data 里的文件？）",
+        "The request body is not a valid JSON object, so nothing was applied — reload the panel and retry (did you hand-edit a file under data/?)",
+      ],
+      import_name_exhausted: [
+        "同名文件在导入目录里的 100 个序号名全被占用了，写不进去。清掉 ComfyUI input 目录里的旧图再导入",
+        "All 100 numbered variants of that filename already exist in the import directory — clear some old images from ComfyUI's input dir and import again",
+      ],
+      origin_null: [
+        "请求没带来源（Origin: null），被当跨源拦下了。从 DSH 页面里打开画板，别用本地文件或沙箱页直接请求",
+        "The request carried no origin (Origin: null) and was blocked — open the board from the DSH page, not from a local file or a sandboxed page",
+      ],
+      origin_blocked: [
+        "来源与 Host 不一致，跨源请求被拒。从 DSH 页面本身打开画板，别用别的域名或端口访问",
+        "Origin does not match Host, so the cross-origin request was rejected — open the board from the DSH page itself, not another host or port",
+      ],
+      origin_bad: [
+        "Origin 头不是合法 URL，请求被拒。检查是不是有代理或脚本改写了请求头",
+        "The Origin header is not a valid URL, so the request was rejected — check whether a proxy or script is rewriting request headers",
+      ],
+      method_not_allowed: [
+        "这个接口只接受 GET 或 POST 里的一种，收到的是别的方法。刷新面板重试",
+        "This endpoint accepts only GET or POST and received something else — reload the panel and retry",
+      ],
+
+      /* ── 宿主路由：index.js 返回的码 ── */
+
+      bad_body: [
+        "请求体不合法（不是 JSON 对象，或读取时连接断了）。刷新面板重试一次",
+        "The request body is invalid (not a JSON object, or the read was cut off) — reload the panel and retry",
+      ],
+      body_aborted: [
+        "请求体读到一半连接断了，这次保存没生效。重试一次",
+        "The connection dropped while reading the request body, so nothing was saved — retry",
+      ],
+      bad_request: [
+        "请求体必须是一个 JSON 对象。刷新面板重试",
+        "The request body must be a JSON object — reload the panel and retry",
+      ],
+      bad_draft: [
+        "草稿必须是 JSON 对象，收到的不是。刷新面板重试",
+        "The draft must be a JSON object and was not — reload the panel and retry",
+      ],
+      bad_terms: [
+        "terms 必须是数组。词库文件结构坏了，跑 node scripts/build-library.mjs 重建",
+        "terms must be an array — the library file is malformed; run node scripts/build-library.mjs to rebuild",
+      ],
+      bad_term_item: [
+        "词库里有一条缺 en 字段或不是对象（terms[N]）。跑 node scripts/build-library.mjs 重建索引",
+        "One library entry is missing its en field or is not an object (terms[N]) — run node scripts/build-library.mjs to rebuild",
+      ],
+      bad_groups: [
+        "groups 必须是数组。词库文件被手改坏了？跑 node scripts/build-library.mjs 重建",
+        "groups must be an array — the library file may be hand-edited; run node scripts/build-library.mjs to rebuild",
+      ],
+      orphan_group: [
+        "词库里有一条指向了不存在的分组（terms[N]）。跑 node scripts/build-library.mjs 重建索引",
+        "A library entry points at a group that does not exist (terms[N]) — run node scripts/build-library.mjs to rebuild",
+      ],
+      bad_origin: [
+        "来源头不合法，请求被拒。从 DSH 页面里打开画板，别用别的标签页或脚本直接请求",
+        "The origin header is invalid and the request was rejected — open the board from the DSH page, not another tab or a script",
+      ],
+      bad_prompt_id: [
+        "promptId 里有非法字符，只允许字母、数字、下划线与连字符",
+        "promptId contains illegal characters — only letters, digits, underscore and hyphen are allowed",
+      ],
+      bad_type: [
+        "type 只能是 output 或 temp，收到的是别的值。刷新出图页重试",
+        "type must be output or temp and was something else — reload the result tab and retry",
       ],
       bad_filename: [
-        "文件名不合法（不允许 .. 或绝对路径）",
-        "Illegal filename (no .. and no absolute paths)",
+        "文件名不合法（不允许 .. 或绝对路径）。只传图片自己的文件名",
+        "Illegal filename (no .. and no absolute paths) — pass just the image's own filename",
+      ],
+      missing_filename: [
+        "请求缺 filename，这张图取不到。刷新出图页再试一次",
+        "The request is missing filename, so this image cannot be fetched — reload the result tab and retry",
+      ],
+      comfy_history_http: [
+        "查任务状态时 ComfyUI 返回了错误状态码。去 ComfyUI 界面看队列是否正常、它是否还在跑",
+        "ComfyUI returned an error status when queried for job state — check its queue view and whether it is still running",
+      ],
+      probe_failed: [
+        "环境探测失败（读 ComfyUI 目录时出错）。确认 ComfyUI 根路径可读，再点「重新探测」",
+        "Environment probe failed while reading ComfyUI directories — make sure the ComfyUI root is readable, then probe again",
+      ],
+      workflow_empty: [
+        "工作流里没有任何节点：{path}。这个 JSON 是空壳，换一个工作流或把它修好",
+        "The workflow has no nodes at all: {path} — it is an empty shell; pick another workflow or fix it",
+      ],
+      workflow_invalid_shape: [
+        "工作流 JSON 的顶层必须是对象：{path}，现在是数组或标量，提交不了",
+        "The workflow JSON must have an object at the top level: {path} — it is an array or scalar and cannot be submitted",
+      ],
+      workflow_parse_failed: [
+        "工作流文件读不出来或不是合法 JSON：{path}。修好 JSON 或换一个工作流",
+        "The workflow file could not be read as valid JSON: {path} — fix the JSON or pick another workflow",
+      ],
+      write_failed: [
+        "词库写入失败（磁盘满、目录只读或文件被占用）。看 dsh 日志里的具体原因，处理后再重试",
+        "Writing the library failed (disk full, read-only directory, or a lock) — check the dsh log for the exact cause, then retry",
+      ],
+      image_fetch_failed: [
+        "从 ComfyUI 取图失败（不是 404，图可能还在）。去 ComfyUI 的输出目录直接看一眼，或重新出图",
+        "Fetching the image from ComfyUI failed (not a 404, so it may still exist) — check ComfyUI's output directory directly, or generate again",
+      ],
+      client_aborted: [
+        "连接在响应写完之前就断了（页面被关或跳走了）。重新打开画板再看结果",
+        "The connection dropped before the response finished (page closed or navigated away) — reopen the board and check the result",
+      ],
+      internal: [
+        "宿主内部出错，且这次没给出具体错误码。看 dsh 日志里 prompt-board 那几行，通常能直接看到原因",
+        "The host hit an internal error without a specific code — the prompt-board lines in the dsh log usually name the cause",
       ],
       cross_origin: [
         "跨站请求被拦下了：从 DSH 页面里打开画板，别从别的标签页或本地文件直接请求",
@@ -607,7 +772,7 @@ window.__ModuleLoader__.load({
       envAt: 0,
 
       panelWidth: readPref(PREF.width, 560, 380, 1200),
-      alpha: readPref(PREF.alpha, 100, 60, 100),
+      alpha: readPref(PREF.alpha, 100, 35, 100),
     };
 
     const listeners = new Set();
@@ -3104,7 +3269,9 @@ window.__ModuleLoader__.load({
                 t("board.alpha"),
                 h("input", {
                   type: "range",
-                  min: 60,
+                  // 下限 35：再低面板底色几乎透明，背后的三栏内容会透上来跟文字打架，
+                  // 读起来比「看不清面板」更糟。文字本身始终不透明，所以 35% 仍然可读。
+                  min: 35,
                   max: 100,
                   value: s.alpha,
                   onChange: (e) => set({ alpha: safeNum(e.target.value, S.alpha) }),

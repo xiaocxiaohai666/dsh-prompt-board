@@ -83,7 +83,7 @@ node scripts/compat-check.mjs
 重新生成：
 
 ```
-node scripts/build-library.mjs      # 从 RandomPerson 词库与姿势库分类重建 library.json
+node scripts/build-library.mjs      # 从本机词库素材与姿势库分类重建 library.json
 node scripts/build-workflows.mjs    # 从工作流资产重建 workflows.json
 ```
 
