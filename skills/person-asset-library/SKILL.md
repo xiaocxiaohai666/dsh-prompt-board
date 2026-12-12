@@ -1,6 +1,6 @@
 ---
 name: person-asset-library
-description: 本机人物出图素材检索（多套并行，非唯一源）：真实影像构图库 $ASSET_ROOT（正向按部位/机位/光型分，反向为崩点样本）＋姿势线稿库 $POSE_GALLERY（img2img/ControlNet 底图）＋ComfyUI_RandomPerson 发型/发色/身材/服装词库。触发：要出图/画图/生成图片前先查库、出图前先看素材、写提示词前查正向词与反向词、找参考图、构图参考、机位参考、光型参考、找姿势、姿势库、崩点、负面样本、正向素材、反向素材、DSH-Go、dsh-go-phone、头发库、换发型、改发色、身材、体型、胸部局部、乳晕乳头、私处结构、随机人物、RandomPerson、选哪张图当参考图、参考图把手带糊了、真片还是线稿。不触发：出图参数与工具调用（走 stable-diffusion）。
+description: 本机人物出图素材检索（多套并行，非唯一源）：真实影像构图库 $ASSET_ROOT（正向按部位/机位/光型分，反向为崩点样本）＋姿势线稿库 $POSE_GALLERY（img2img/ControlNet 底图）＋ComfyUI_RandomPerson 发型/发色/身材/服装词库。触发：要出图/画图/生成图片前先查库、出图前先看素材、写提示词前查正向词与反向词、找参考图、构图参考、机位参考、光型参考、找姿势、姿势库、崩点、负面样本、正向素材、反向素材、头发库、换发型、改发色、身材、体型、胸部局部、乳晕乳头、私处结构、随机人物、RandomPerson、选哪张图当参考图、参考图把手带糊了、真片还是线稿。不触发：出图参数与工具调用（走 stable-diffusion）。
 metadata:
   version: "1"
 ---
@@ -31,7 +31,7 @@ metadata:
 
 | 需求信号 | 去哪 |
 |---|---|
-| 找参考图、这个机位长什么样、光怎么打的 | §1 DSH-Go 真片库 |
+| 找参考图、这个机位长什么样、光怎么打的 | §1 真片库 |
 | 崩点、负面样本、这条负面词对应哪种崩 | §1.3 反向库 |
 | 找姿势、这个动作叫什么、有没有坐姿/回头/躺的参考 | §2.3 姿势库检索 |
 | 想看图挑图（线稿） | §2.4 画廊 |
@@ -89,7 +89,7 @@ metadata:
 
 ## 1. 真实影像参考库 `$ASSET_ROOT\`
 
-平板采集的真片截图，已重整为**正向 / 反向**两分。平板侧同一份在 `/sdcard/Download/DSH-Go`（**平板上的目录名仍是 DSH-Go，电脑上是 dsh-go-phone，别按同一个名字找**）。
+平板采集的真片截图，已重整为**正向 / 反向**两分。平板侧同一份在 `/sdcard/Download/<采集目录>`（**平板与电脑上的目录名不同，别按同一个名字找**）。
 
 ### 1.1 结构
 
@@ -179,7 +179,7 @@ cd $ASSET_ROOT && grep -n '窗光\|压胸\|骑乘' 文档/索引/INDEX.md | head
 
 ### 1.6 adb 取图的两个坑（本机踩过）
 
-串号 `a9072590`，adb 在 `$ADB`。
+串号 `<设备串号>`，adb 在 `$ADB`。
 
 1. **每条命令加环境前缀**，否则 `/sdcard/...` 被 MSYS 改写：`MSYS2_ARG_CONV_EXCL='*' MSYS_NO_PATHCONV=1 adb shell "..."`。
 2. **拉整个目录不要用 `adb pull <dir>`** — 中文名会报 `Illegal byte sequence` / `Invalid empty pathname`，只下来零星几个文件。正确做法：设备侧 `tar` 打包 → 拉单个 tar → 本地 Python `tarfile` 按 UTF-8 + surrogateescape 解包。Windows 自带 `tar.exe` 同样解不出中文名，别用它。
@@ -399,7 +399,7 @@ EOF
 
 1. **素材只读**。不改 `data\*.json`、不改 `img\` 里的图、不在 `img\` / `pose-gallery\` 里写任何产物。要加词条只能加在 `data\<sex>\<category>.json`，改前备份，改完重启 ComfyUI 才生效。
 2. **结果图不落素材目录**。落盘规则（`$OUT_DIR`）由 AGENTS.md 出图段的硬性三条定义，此处不重复；本 skill 只加一条局部约束：不往 `img\`、`pose-gallery\`、`ComfyUI\input\`、`$ASSET_ROOT\` 里丢任何产物。
-3. **母本只有一份**。发现第二份 `img\` 或第二份 `pose-gallery` 实体副本时先报，不要手工同步。真片库同理：平板 `/sdcard/Download/DSH-Go` 与电脑 `$ASSET_ROOT` 是**同一批内容的两地副本**（平板是采集端，电脑是工作端），不是两个库；改哪边都要同步另一边。
+3. **母本只有一份**。发现第二份 `img\` 或第二份 `pose-gallery` 实体副本时先报，不要手工同步。真片库同理：平板 `/sdcard/Download/<采集目录>` 与电脑 `$ASSET_ROOT` 是**同一批内容的两地副本**（平板是采集端，电脑是工作端），不是两个库；改哪边都要同步另一边。
 4. **硬链接重建属高危**。清空 `input\pose-gallery\` 再重建 = 批量删除上千个文件节点，必须事先确认。动手前先记下 `ls | wc -l` 的基线，重建后数量必须与之相等，少了就是母本被覆盖过。
 5. **不复制 `stable-diffusion` 的参数**。采样器、CFG、Steps、负面词以那个 skill 为唯一权威源，这里只写与素材接入相关的差异值（如尺寸按原图比例）。
 6. **不动 ComfyUI 源码其它部分**。现有 `nodes.py` 只改了 `LoadImage` 的递归扫描这一处，备份在 `nodes.py.bak-pose-gallery-20261028`。
@@ -435,5 +435,5 @@ EOF
 | **出图多出怪细节（暴起的青筋）** | 正向写了样本里不存在的「想象细节」。删掉该词，别靠负向压 |
 | `adb pull` 目录只下来几个文件 | 中文名 `Illegal byte sequence`；改用设备侧 tar 打包 + Python tarfile 解包，见 §1.6 |
 | 检录工具搜不到刚加的图 | 没跑 `update.py`。跑了还搜不到，看 `[2/6]` 的「失效索引」是否为 0；「未索引」不为 0 不影响检索 |
-| `update.py --pull` 报 `打包失败` | 平板没连上或 `DEVICE_ROOT` 路径变了。先 `adb devices` 看串号 `a9072590` 在不在，再 `ls /sdcard/Download/DSH-Go` 核目录名 |
+| `update.py --pull` 报 `打包失败` | 平板没连上或 `DEVICE_ROOT` 路径变了。先 `adb devices` 看串号 `<设备串号>` 在不在，再 `ls /sdcard/Download/<采集目录>` 核目录名 |
 

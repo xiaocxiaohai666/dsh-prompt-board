@@ -2,7 +2,7 @@
 
 > 采样：2026-11-14 14:23–14:35
 > 方法：抓 `c=41`（POV 分类）6 页 → 176 个 viewkey → 16 个详情页 → 13 张 `og:image` 封面 → 下载成功 10 张 → 逐张看构图
-> 出口：`socks5h://127.0.0.1:7897`，图片 CDN 也是 `phncdn.com`
+> 出口：`socks5h://127.0.0.1:$PROXY_PORT`，图片 CDN 也是 `phncdn.com`
 
 ## 一、抓封面的方法（关键：og:image，不是 data-main-thumb）
 

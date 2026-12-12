@@ -261,7 +261,7 @@ shallow depth of field, candid
 这台机器直连 Pornhub 是 RST，必须走 Clash 的 SOCKS5，且 curl 必须带 `--ssl-no-revoke`（Windows schannel 吊销列表离线会直接握手失败）：
 
 ```bash
-P="socks5h://127.0.0.1:7897"
+P="socks5h://127.0.0.1:$PROXY_PORT"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
 curl -sS --proxy $P --ssl-no-revoke -A "$UA" -o v.html "https://www.pornhub.com/video?c=41&page=1"
 ```
