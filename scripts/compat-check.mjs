@@ -44,7 +44,7 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { spawnSync } from "node:child_process";
+import { spawnSync, execFileSync } from "node:child_process";
 import { parseArgs, printHelp, printEffective, textWidth } from "./_args.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -626,6 +626,87 @@ function checkBackups(ctx) {
   warn(ctx, G, "*.bak-* 残留", `${hits.length} 个（${dist}）— 本地备份，发布前应清掉，但不算错`);
 }
 
+/**
+ * 私有标识扫描：作者本机的目录名、设备串号、代理端口、素材文件名片段。
+ *
+ * 这一项是 FAIL 不是 WARN：这些字符串一旦推上去就收不回来了。
+ * 2026-12-12 实测漏过一次（skills/person-asset-library 里留了采集目录名与
+ * 设备串号），是 clone 验收才发现的，所以把它做成机检。
+ *
+ * 白名单说明：
+ *   - `ComfyUI_RandomPerson` 是公开的 ComfyUI 自定义节点包名，不是隐私
+ *   - `AI-Pose-Gallery-zh` 是通用风格的目录名，且作为 legacy 兜底默认值出现在
+ *     index.js / build-*.mjs 里（存在才用），不算私有标识
+ *   - 127.0.0.1 本身允许，只有非标准端口（如 7897）才算指纹
+ *
+ * 只扫**被 git 跟踪**的文件：本地生成的数据（poses.json 等）本来就不发布，
+ * 扫它只会报假阳性。git 不可用时退回全盘 walk + ignore 列表。
+ */
+const PRIVATE_PATTERNS = [
+  { re: /\bdsh-go-phone\b/, label: "采集目录名" },
+  { re: /\bDSH-Go\b/, label: "采集目录名" },
+  { re: /\bnainai\b/, label: "素材文件名片段" },
+  { re: /\blalamei\b/, label: "素材文件名片段" },
+  { re: /\bhehui\b/, label: "素材文件名片段" },
+  { re: /\bwatt2\b/, label: "本机用户名" },
+  { re: /\ba9072590\b/, label: "设备串号" },
+  { re: /127\.0\.0\.1:7897/, label: "代理端口指纹" },
+];
+
+/** 取被 git 跟踪的文件列表；git 不可用时返回 null。 */
+function trackedFiles() {
+  try {
+    const out = execFileSync("git", ["-C", ROOT, "ls-files"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  } catch {
+    return null;
+  }
+}
+
+/** 扫私有标识，报 FAIL。 */
+function checkPrivateIds(ctx) {
+  const G = "物料";
+  const tracked = trackedFiles();
+  const targets = [];
+
+  if (tracked) {
+    for (const rel of tracked) {
+      if (!/\.(md|js|mjs|cjs|json|yml|yaml|txt)$/.test(rel)) continue;
+      targets.push(rel);
+    }
+  } else {
+    // 没有 git：walk 全树，跳过已知的本地生成物
+    const skip = /^(node_modules|\.git)$/;
+    const walk = (dir) => {
+      for (const e of listDirSafe(dir)) {
+        const abs = join(dir, e.name);
+        if (e.isDirectory()) { if (!skip.test(e.name)) walk(abs); continue; }
+        if (!/\.(md|js|mjs|cjs|json|yml|yaml|txt)$/.test(e.name)) continue;
+        if (/\.bak-/.test(e.name)) continue;
+        targets.push(relative(ROOT, abs).replace(/\\/g, "/"));
+      }
+    };
+    walk(ROOT);
+  }
+
+  const hits = [];
+  for (const rel of targets) {
+    const text = readTextSync(join(ROOT, rel));
+    if (!text) continue;
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      for (const { re, label } of PRIVATE_PATTERNS) {
+        if (re.test(lines[i])) hits.push(`${rel}:${i + 1}（${label}）`);
+      }
+    }
+  }
+  if (!hits.length) {
+    pass(ctx, G, "私有标识残留", `无（扫了 ${targets.length} 个文件）`);
+    return;
+  }
+  fail(ctx, G, "私有标识残留", `${hits.length} 处，推上去收不回来，必须清掉：${hits.slice(0, 8).join(", ")}`);
+}
+
 /** 源码里残留的 D:\ 硬编码盘符：报 WARN 并给文件名+行号。 */
 function checkHardcodedPaths(ctx) {
   const G = "物料";
@@ -690,6 +771,7 @@ export async function runChecks(options = {}) {
   await checkLocale(ctx);
   await checkIcon(ctx);
   checkBackups(ctx);
+  checkPrivateIds(ctx);
   checkHardcodedPaths(ctx);
 
   const counts = { PASS: 0, FAIL: 0, WARN: 0, SKIP: 0 };
