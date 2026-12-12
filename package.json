@@ -7,11 +7,11 @@
   "author": "YG",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/YOUR_GITHUB_NAME/dsh-prompt-board.git"
+    "url": "git+https://github.com/xiaocxiaohai666/dsh-prompt-board.git"
   },
-  "homepage": "https://github.com/YOUR_GITHUB_NAME/dsh-prompt-board#readme",
+  "homepage": "https://github.com/xiaocxiaohai666/dsh-prompt-board#readme",
   "bugs": {
-    "url": "https://github.com/YOUR_GITHUB_NAME/dsh-prompt-board/issues"
+    "url": "https://github.com/xiaocxiaohai666/dsh-prompt-board/issues"
   },
   "keywords": [
     "dsh",

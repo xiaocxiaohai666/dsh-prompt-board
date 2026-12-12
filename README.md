@@ -6,7 +6,7 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 - Requires a local ComfyUI (default `http://127.0.0.1:8188`).
 - Terms and the workflow index are read from the plugin's own `data/` directory.
 
-> 公开发布前请全局替换：`package.json` 里 `YOUR_GITHUB_NAME`（repository / homepage / bugs 三处），以及下文安装命令里的 `YOUR_GITHUB_NAME`。
+> 仓库地址：https://github.com/xiaocxiaohai666/dsh-prompt-board
 
 ---
 
@@ -69,7 +69,7 @@ dsh plugin --profile web add "link:D:/dsh-plugins-src/dsh-prompt-board"
 ### 方式 B：从 GitHub clone 后安装
 
 ```sh
-git clone https://github.com/YOUR_GITHUB_NAME/dsh-prompt-board.git
+git clone https://github.com/xiaocxiaohai666/dsh-prompt-board.git
 ```
 
 然后按方式 A 装 clone 下来的那个目录：桌面版在 **Plugins → Add plugin** 里填该目录的绝对路径；其他 profile 用
