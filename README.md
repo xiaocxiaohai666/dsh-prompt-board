@@ -277,6 +277,8 @@ Host 侧注册 `webServer.register`，全部走同源校验：带 `Origin` 且�
 - **不保证多实例共存。** 两个 ComfyUI 同时挂着时只取 `workflowDirs` 的第一个，不做合并，否则列表会出现重复条目。
 - **中文本地化只覆盖词库里确有译法的部分。** 未收录的条目保持 `zh_missing: true`，显示成纯英文加 `EN` 角标，不机翻。
 - **配置告警只有一处权威来源。** 目录不存在、`comfyUrl` 写错、数据文件解析失败都汇总在 `/prompt-board/boot` 的 `warnings` 里；排障时以它和 `/prompt-board/ping` 为准，不要靠面板上的空列表反推。
+- **`/prompt-board/*` 走同源校验，不走宿主登录态。** 每个请求都检查 `Origin` 与 `Host` 是否一致（跨源回 `403 cross_origin`，`Origin: null` 直接拒），但不校验宿主 cookie —— 宿主自己的 401 只作用在 `/`、`/connect`、`/plugins/*` 上，插件的自定义路由拿不到那个中间件。所以**任何能在本机发请求的进程都能调这些接口**，和 ComfyUI 的 8188 是同一级别。这决定了它只适合绑在 `127.0.0.1`：`webServer` 一旦监听公网地址，这些接口就等于对外开放，包括 `/prompt-board/ref-import`（往 ComfyUI 的 input 目录写图）与 `/prompt-board/run`（提交任务）。**不要把 dsh 的 Web 服务暴露到局域网或公网。**
+- **`ref-import` 能把图写进 ComfyUI 的 `input` 目录。** 三个来源：姿势库、对话附件、前端直传的 dataURL。写入前统一按文件头嗅探格式、限 32 MiB、重名加序号、Windows 保留名加前缀。这是设计功能，但意味着调用方能往 ComfyUI 的工作目录落文件 —— 结合上一条，别把服务暴露出去。
 
 ---
 
