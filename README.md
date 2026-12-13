@@ -284,8 +284,15 @@ node scripts/guard-workflows.mjs --strict     # fixable 也算失败（提交前
 | G5 | 参考图就位 | `LoadImage` 指向 `input/` 里不存在的文件，提交即 400 |
 | G6 | UI 格式标记 | 画板只提交 API 格式 |
 | G7 | **无重复 id** | 前端按 id 建字典，重名会互相覆盖、点 A 跑成 B |
+| G8 | **无孤立节点** | 节点在、参数对、图能跑，但输出没进任何下游——接了参考图却没连出去时，参考图等于没接 |
+| G9 | **无占位/空提示词** | `"test portrait"` 这类占位串残留在生产文件里，能跑但出的是泛化结果 |
+| G10 | **cfg=1 却填了负向词** | `comfy/samplers.py` 在 `cfg≈1.0` 时把 uncond 置 None，负向词 100% 无效——以为在防崩其实没防 |
+| G11 | **无恒等遮罩链** | `A OR (X AND A) ≡ A`，算了半天等于没算。中间量非零、看起来链路是通的，肉眼和校验都发现不了 |
+| G12 | 单输出槽编码器配 cfg=1 | 设计边界（如 `TextEncodeQwenImageEdit` 只有 1 个输出槽），只作**提示**不计告警 |
 
 ComfyUI 未启动时 G3/G4 自动跳过（拿不到 `/object_info`）。`default_workflow.json`（ComfyUI 出厂空模板）不参与检查，但会在输出的「已排除」段明确列出——**不是静默跳过**。
+
+**凡是要看参数值的检查（G8~G12），都从工作流源文件读节点，不读 `data/workflows.json`。** 后者里的 `graph` 只有 `{id,type,x,y}` + `edges`，没有 `inputs`——早期版本按 graph 判，这几项检查会静默全部跳过。
 
 ### 二、换成自己的词库
 
