@@ -34,6 +34,7 @@ const BUILD_SCRIPTS = [
   "build-workflows.mjs",
   "build-poses.mjs",
   "build-workflow-meta.mjs",
+  "ui2api.mjs",
 ];
 
 const SPEC = [

@@ -290,6 +290,50 @@ node scripts/guard-workflows.mjs --strict     # fixable 也算失败（提交前
 | G11 | **无恒等遮罩链** | `A OR (X AND A) ≡ A`，算了半天等于没算。中间量非零、看起来链路是通的，肉眼和校验都发现不了 |
 | G12 | 单输出槽编码器配 cfg=1 | 设计边界（如 `TextEncodeQwenImageEdit` 只有 1 个输出槽），只作**提示**不计告警 |
 
+#### UI 格式转 API 格式（`scripts/ui2api.mjs`）
+
+画板只提交 API 格式，所以 UI 格式的工作流在面板里永远显示"不能提交"。手工在 ComfyUI 里「导出(API)」对**带子图**的工作流经常导不出来（子图会被拍平但端口映射容易错），所以插件自带一个转换器。
+
+```bash
+# 转换 + 落地 + 让 ComfyUI 当场验一次（推荐）
+node scripts/ui2api.mjs --src MOSS-文生图.json --out MOSS-文生图-API.json --verify
+
+# 只转换看结果，不写文件
+node scripts/ui2api.mjs --src MOSS-文生图.json
+
+# 扫出所有 UI 格式工作流
+node scripts/ui2api.mjs --scan
+```
+
+**子图展开规则**（实测得出，不是猜的）：
+
+| 现象 | 含义 |
+|---|---|
+| 顶层节点 `type` 是 UUID | 这是**子图实例**，不是注册节点 |
+| 实例的 `widgets_values` | 按子图 `inputs[].name` 顺序对齐 |
+| 子图连线 `origin_id === -10` | 来自**子图外部输入**，`origin_slot` 是 `inputs` 下标 |
+| 子图连线 `target_id === -20` | 送到**子图输出** |
+
+转换时四类节点要特殊处理，每一条都是踩出来的：
+
+| 节点 | 处理 | 为什么 |
+|---|---|---|
+| `widgets_values_named` 存在的节点 | **优先用它**，不用位置数组 | 位置数组遇 `COMFY_DYNAMICCOMBO_V3` 这类"一个 widget 展开成多个子键"必然错位。实测 `TextGenerate` 的 `0.95` 被写给了 `mtp` |
+| `PrimitiveNode` | 收成「id → 字面量」映射，**不产出节点** | 丢了它会让下游指向不存在的 id（实测报 `'18/13'`、`'25'`） |
+| `ImageCompare` / `Painter` / `CreateBoundingBoxes` | **整节点丢弃** | 必填输入（`compare_view` / `editor_state` / `last_incoming`）是浏览器内存里的编辑器状态，无法序列化 |
+| `PreviewAny` | **必须保留** | 它输出 STRING 且会被 `CLIPTextEncode` 消费；丢了会让下游断链（实测报 `'18/13'`） |
+
+`--verify` 会真的 POST 一次 `/prompt`，拿到 `prompt_id` 后立刻撤单，不留测试任务。**验证失败的文件不会落地**，避免留下一个"看起来有但跑不了"的 API 文件。
+
+已转出的 API 版（实测 ComfyUI 全部接受）：`MOSS-文生图-API`、`MOSS-图像编辑-API`、`MOSS-文生图-扁平版-API`、`MOSS-Base版-文生图-API`。
+
+**转不了的两类，原因是资源而非代码**：
+
+| 工作流 | 卡在哪 |
+|---|---|
+| `MOSS-文生图-布局定位`、`MOSS-Base版-布局定位` | 核心是 `CreateBoundingBoxes` 手动画框节点，输入是浏览器内存里的编辑器状态，**天生不能进 API** |
+| `MOSS-色彩深度控制` | 缺 MoGe 3 权重（`models\geometry_estimation\` 只有 0 字节占位文件）+ 缺参考图 `surreal_portrait_blueskinned_1013_00001_.png` |
+
 ComfyUI 未启动时 G3/G4 自动跳过（拿不到 `/object_info`）。`default_workflow.json`（ComfyUI 出厂空模板）不参与检查，但会在输出的「已排除」段明确列出——**不是静默跳过**。
 
 **凡是要看参数值的检查（G8~G12），都从工作流源文件读节点，不读 `data/workflows.json`。** 后者里的 `graph` 只有 `{id,type,x,y}` + `edges`，没有 `inputs`——早期版本按 graph 判，这几项检查会静默全部跳过。
@@ -531,6 +575,8 @@ dsh-prompt-board/
 │  ├─ build-library.mjs  build-workflows.mjs  build-poses.mjs  build-workflow-meta.mjs
 │  ├─ guard-workflows.mjs   # 工作流防线：模型/LoRA维度/节点/槽位/孤立节点/占位词/恒等遮罩链
 │  │                        # 12 项判定，exit 1 = 有真问题。已接进 verify.mjs 与 boot 运行时
+│  ├─ ui2api.mjs            # UI 格式转 API 格式：展开子图、还原 widget、丢编辑器节点
+│  │                        # --verify 会真的 POST 一次 /prompt 验证后立刻撤单
 │  ├─ compat-check.mjs   兼容层 + 语法 + 包元数据 + 物料检查
 │  └─ verify.mjs         一条命令跑完全部检查
 ├─ data/                 数据与示例（见 data/README.md）

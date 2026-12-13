@@ -678,11 +678,15 @@ const LABELS = {
   "moss-api": "真人·MOSS文生图25步标准版",
   "qwen21-api": "真人·Qwen旧版20步无LoRA",
   "MOSS-Base版-布局定位": "通用·MOSS布局定位基座仅UI",
-  "MOSS-Base版-文生图": "通用·MOSS基座文生图仅UI",
-  "MOSS-图像编辑": "通用·MOSS改图仅UI（需参考图）",
+  "moss-api-2": "通用·MOSS改图API版（ui2api转出）",
+  "moss-api-3": "通用·MOSS扁平版50步API版（ui2api转出）",
+  "moss-api-4": "通用·MOSS官方原版25步API版（ui2api转出）",
+  "moss-base-api": "通用·MOSS基座文生图API版（ui2api转出）",
+  "MOSS-Base版-文生图": "通用·MOSS基座文生图（UI原件，已转API）",
+  "MOSS-图像编辑": "通用·MOSS改图（UI原件，已转API）",
   "MOSS-文生图-布局定位": "通用·MOSS画框布局仅UI不可用",
-  "MOSS-文生图-扁平版": "通用·MOSS扁平版50步仅UI不可用",
-  "MOSS-文生图": "通用·MOSS官方原版25步仅UI不可用",
+  "MOSS-文生图-扁平版": "通用·MOSS扁平版50步（UI原件，已转API）",
+  "MOSS-文生图": "通用·MOSS官方原版25步（UI原件，已转API）",
   "MOSS-色彩深度控制": "通用·MOSS调色深控MoGe缺·不可用",
   "20-moss-anime": "动漫·MOSS赛璐璐主力LoRA版",
   "21-qwen-anime-hires": "动漫·Qwen动漫精修只提清晰度不改结构",
@@ -789,27 +793,27 @@ const VERDICTS = {
     notes: ["2026-12-13：原缺失的 base 权重已换成本机 sft 版，模型不再缺"],
   },
   "MOSS-Base版-文生图": {
-    fix: "在 ComfyUI 里「导出(API)」存成 api 格式即可；模型已就位（子图已改用 moss_image_sft_int8_convrot）",
-    notes: ["2026-12-13：原缺失的 base 权重已换成本机 sft 版，模型不再缺"],
+    fix: "已用 scripts/ui2api.mjs 转出 API 版：MOSS-Base版-文生图-API.json（实测 ComfyUI 接受）。这条 UI 原件留作存档",
+    notes: ["2026-12-13：原缺失的 base 权重已换成本机 sft 版；同日 ui2api.mjs 转出 API 版并验证通过"],
   },
   "MOSS-图像编辑": {
     fix:
-      "① 在 ComfyUI 打开后用「导出(API)」另存，把 format 改成 api；② 上传 input\\two_women_berets_floral_jackets.png（或用你自己的图替换节点 8 的 image）。模型与 LoRA 都已就位",
+      "已用 scripts/ui2api.mjs 转出 API 版：MOSS-图像编辑-API.json（实测 ComfyUI 接受）。这条 UI 原件留作存档；换自己的图改 API 版里 LoadImage 的 image",
     notes: ["LoRA 用的是 MOSS\\moss_image_edit_lora_rank_64_bf16.safetensors，已在枚举里"],
   },
   "MOSS-文生图-布局定位": {
-    fix: "在 ComfyUI 里「导出(API)」存成 api 格式，再把 format 改成 api。节点、模型、子图都齐全",
+    fix: "只能留在 UI 里用：核心是 CreateBoundingBoxes 手动画框节点，它的必填输入是浏览器内存里的编辑器状态，无法序列化进 API",
     notes: ["bbox 布局链路：CreateBoundingBoxes → MOSSImageLayoutPrompt → 子图 positive；PE 默认关，否则会重写掉布局"],
   },
   "MOSS-文生图-扁平版": {
-    fix: "在 ComfyUI 里「导出(API)」存成 api 格式，再把 format 改成 api。参数与模型都正确",
+    fix: "已用 scripts/ui2api.mjs 转出 API 版：MOSS-文生图-扁平版-API.json（实测 ComfyUI 接受）。这条 UI 原件留作存档",
     notes: [
       "widgets_values_named 写的是 25/2.5/er_sde，位置数组是 50/3.0/euler/simple —— 前端不认 named，真实生效是 50/3.0/euler，与节点 82 的说明文字和 MOSS-Image-使用说明.md 一致",
       "已用位置数组核对：KSampler 节点 79 = 50 步 / cfg 3.0 / euler / simple / denoise 1 / 种子 fixed",
     ],
   },
   "MOSS-文生图": {
-    fix: "在 ComfyUI 里「导出(API)」存成 api 格式，再把 format 改成 api。子图、模型都齐全",
+    fix: "已用 scripts/ui2api.mjs 转出 API 版：MOSS-文生图-API.json（实测 ComfyUI 接受）。这条 UI 原件留作存档",
     notes: ["官方原版 25 步 / 2.5 / er_sde，子图内 SLG 开关默认 false（跳层 22 未生效）"],
   },
   "MOSS-色彩深度控制": {
