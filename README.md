@@ -150,7 +150,7 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
 | `library.json` | 词库：`groups` + `terms`。**随插件发布的默认词库**，69 组 / 1440 条，其中 755 条 `sensitive: true` | 随包发布；`node scripts/build-library.mjs` 会覆盖它 |
 | `workflows.json` | 工作流索引：路径、格式、节点映射、默认参数、缩略图用的 graph | `node scripts/build-workflows.mjs`（必须本地生成，含绝对路径） |
 | `poses.json` | 姿势库索引：分类 + 缩略图/原图文件名 | `node scripts/build-poses.mjs` |
-| `workflow-meta.json` | 工作流体检（runnable / fixable / broken）与中文功能标注 | `node scripts/build-workflow-meta.mjs` |
+| `workflow-meta.json` | 工作流体检（runnable / fixable / broken）与中文功能标注 | `node scripts/build-workflow-meta.mjs`。**画板会在快照过期时自动重建**（见下） |
 | `zh-map.json`、`zh-map-extra.json` | 人工确认的英文→中文对照（398 条国籍/族裔等专名） | **随包发布**，人工维护 |
 | `nsfw-map.json` | 成人向补充组（私处 / 乳首 / 阴毛，39 条）与胸型对照 | **随包发布**，人工维护 |
 | `vocab-local.json` | 本地素材库提取的词表（9 组 / 838 条），每条带 `src` 可溯源 | **随包发布**；`build-library.mjs` 会读它 |
@@ -243,6 +243,49 @@ node scripts/build-workflow-meta.mjs
 4. 打开面板，工作流分页会自动列出扫描到的条目。只接受 **API 格式**工作流；UI 格式需要在 ComfyUI 界面里导出为 API 格式。
 
 可选：再跑 `node scripts/build-workflow-meta.mjs` 生成体检数据，得到中文标注、敏感度分级与不可用原因。ComfyUI 未启动时用 `--oi <object_info.json>` 离线跑。
+
+### 自动重建（改完工作流，告警自己消失）
+
+`/prompt-board/boot` 在返回数据前会先调 `rebuildMetaIfStale()`：
+
+1. 扫一遍 `workflowDirs` 顶层的 `*.json`，取最大 mtime；
+2. 跟 `data/workflow-meta.json` 的 mtime 比；
+3. 有文件更新 → `execFile` 跑 `scripts/build-workflow-meta.mjs` 重建，然后返回新数据；
+4. 没更新 → 直接返回旧快照。
+
+返回体里带 `metaRebuild: { rebuilt, reason, trigger?, ms? }`，排障时看这个字段就知道是「没触发」还是「触发了但失败」。重建失败**不阻断** boot，照常返回旧快照。
+
+`lib/scan-workflows.js` 那边同步做了两件事，两者缺一不可：
+
+- 扫描时给每条记 `fileMtime`；重扫发现磁盘 mtime 变了（或老基线没有该字段）就**丢弃旧条目重新解析**。原来对基线已有条目是原样沿用，改了源文件也永远拿旧 `graph`/`models`。
+- 重解析时**继承原 id**，并做一次全局 id 去重。`slug()` 会把纯中文名过滤成空串（`MOSS-文生图` / `MOSS-图像编辑` 全塌缩成 `moss`），而前端按 id 建字典，重名会互相覆盖、点 A 跑成 B。
+
+仍需要手动跑脚本的情况：改了 `build-workflow-meta.mjs` 里的 `VERDICTS`/`LABELS` 表（那是脚本自身逻辑，不体现在任何工作流的 mtime 上）。
+
+### 工作流防线（`scripts/guard-workflows.mjs`）
+
+`build-workflow-meta.mjs` 负责**描述现状**，`guard-workflows.mjs` 负责**判定对错**：exit code 非 0 就是有真问题，可直接接 CI 或提交前钩子。
+
+```bash
+node scripts/guard-workflows.mjs              # 全量检查，有问题 exit 1
+node scripts/guard-workflows.mjs --json       # 机器可读
+node scripts/guard-workflows.mjs --only qwen  # 只看 id 含 qwen 的
+node scripts/guard-workflows.mjs --strict     # fixable 也算失败（提交前用）
+```
+
+检查项每一项都对应一次真实踩坑：
+
+| 码 | 检查 | 为什么必须查 |
+|---|---|---|
+| G1 | 模型文件存在性（含正/反斜杠两种写法、子目录前缀） | 文件名写错、文件在子目录里却只写了裸名 |
+| G2 | **LoRA 维度匹配** | 文件在盘上但维度不对（3072 挂 4096 底模）会**静默失效**——不报错、无效果，是最难发现的一类 |
+| G3 | 节点类型已注册 | `custom_nodes` 没装对应插件，提交必失败 |
+| G4 | 连线槽位合法 | slot 越界（如 `GroundingDinoSAMSegment` 是 IMAGE=0 / MASK=1，接反必错） |
+| G5 | 参考图就位 | `LoadImage` 指向 `input/` 里不存在的文件，提交即 400 |
+| G6 | UI 格式标记 | 画板只提交 API 格式 |
+| G7 | **无重复 id** | 前端按 id 建字典，重名会互相覆盖、点 A 跑成 B |
+
+ComfyUI 未启动时 G3/G4 自动跳过（拿不到 `/object_info`）。`default_workflow.json`（ComfyUI 出厂空模板）不参与检查，但会在输出的「已排除」段明确列出——**不是静默跳过**。
 
 ### 二、换成自己的词库
 
@@ -451,6 +494,7 @@ dsh-prompt-board/
 │  └─ neg-wiring.js      负向接线体检
 ├─ scripts/
 │  ├─ build-library.mjs  build-workflows.mjs  build-poses.mjs  build-workflow-meta.mjs
+│  ├─ guard-workflows.mjs   # 工作流防线：模型/LoRA维度/节点/槽位/id 全量判定，exit 1 = 有真问题
 │  ├─ compat-check.mjs   兼容层 + 语法 + 包元数据 + 物料检查
 │  └─ verify.mjs         一条命令跑完全部检查
 ├─ data/                 数据与示例（见 data/README.md）

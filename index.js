@@ -9,8 +9,9 @@
  * 关键点：ComfyUI 只对本机开放，前端不直连；一切经 Host 中转。
  */
 
-import { readFile, writeFile, mkdir, stat, rename } from "node:fs/promises";
+import { readFile, writeFile, mkdir, stat, rename, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { execFile } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
@@ -95,7 +96,18 @@ function defaultWorkflowDirs() {
   }
   // 一个都不存在：留第一个候选当锚点，warnings 里那条才有具体路径可说。
   if (!dirs.length && COMFY_ROOT_CANDIDATES[0]) dirs.push(COMFY_ROOT_CANDIDATES[0]);
-  // 作者本机的自建工作流库，其它机器上不存在也无害（扫描时会跳过）。
+  // 作者本机的自建工作流库。**必须与 lib/scan-workflows.js 的 AUTHOR_EXTRA 一致**：
+  // 少了这两条，sync 扫不到工作流库，会把库里的条目全判成 missing（exists=false），
+  // 面板上 30 条工作流集体变灰 —— 2026-12-13 踩过，根因就是这里漏了。
+  const authorExtra = [
+    "D:\\vibe-coding\\生图\\工作流库",
+    "D:\\ComfyUI\\_moss_setup\\api_workflows",
+  ];
+  for (const p of authorExtra) {
+    try {
+      if (existsSync(p)) dirs.push(p);
+    } catch { /* 权限/盘符问题，跳过 */ }
+  }
   const extra = envFirst("PROMPT_BOARD_EXTRA_WORKFLOW_DIRS", "");
   if (extra) dirs.push(...extra.split(/[;\n]/).map((s) => s.trim()).filter(Boolean));
   // 去重但保持顺序
@@ -722,6 +734,83 @@ async function readJsonFile(path, fallback) {
   }
 }
 
+/**
+ * 现场重建 workflow-meta.json —— C 方案：改完工作流，告警自动消失。
+ *
+ * 为什么不 import：build-workflow-meta.mjs 是带顶层副作用的执行体（模块加载时就
+ * parseArgs、读盘、写文件），import 进来会当场跑一遍且拿不到结果。只能起子进程。
+ *
+ * 为什么不在 boot 里无条件跑：全量体检要读 44 份工作流 + 拉 /object_info 比对模型，
+ * 8G 机器上几秒起步，每次开面板都卡一下不可接受。所以只在「过期」时跑。
+ *
+ * 过期判据：任一被监听目录里有 .json 比 workflow-meta.json 新 → 快照已落后。
+ * 判据保守（宁可多重算一次），因为重算失败的代价只是慢，漏算的代价是告警骗人。
+ */
+function resolveNodeBin() {
+  const cands = [
+    process.env.DSH_NODE_BIN,
+    "D:\\DeepSeekHar\\node\\node.exe",
+    "D:\\DeepSeekHar\\node-real\\node.exe",
+    process.execPath,
+  ].filter(Boolean);
+  for (const p of cands) {
+    try {
+      if (p === process.execPath || existsSync(p)) return p;
+    } catch { /* 忽略 */ }
+  }
+  return process.execPath;
+}
+
+let META_REBUILDING = null; // 同一时刻只跑一个重建
+
+async function rebuildMetaIfStale() {
+  const metaPath = WFMETA_FILE();
+  const metaMtime = await mtimeOf(metaPath);
+  if (!metaMtime) return { rebuilt: false, reason: "meta 不存在，等构建脚本生成" };
+
+  // 扫被监听目录顶层：任一 .json 比 meta 新 = 快照过期
+  let newest = 0;
+  let newestFile = "";
+  for (const dir of WF_DIRS()) {
+    try {
+      const names = await readdir(dir);
+      for (const name of names) {
+        if (!/\.json$/i.test(name)) continue;
+        const mt = await mtimeOf(join(dir, name));
+        if (mt > newest) { newest = mt; newestFile = join(dir, name); }
+      }
+    } catch { /* 目录不存在，跳过 */ }
+  }
+  if (newest <= metaMtime) return { rebuilt: false, reason: "快照是最新的" };
+
+  // 已在跑就等它，不并发
+  if (META_REBUILDING) return META_REBUILDING;
+
+  META_REBUILDING = (async () => {
+    const nodeBin = resolveNodeBin();
+    const script = join(HERE, "scripts", "build-workflow-meta.mjs");
+    if (!existsSync(script)) return { rebuilt: false, reason: "构建脚本不存在" };
+    const started = Date.now();
+    try {
+      await new Promise((resolve, reject) => {
+        execFile(nodeBin, [script], { cwd: HERE, timeout: 120000, windowsHide: true },
+          (err) => (err ? reject(err) : resolve()));
+      });
+      return {
+        rebuilt: true,
+        trigger: newestFile,
+        ms: Date.now() - started,
+        reason: `检测到 ${newestFile} 更新，已重建`,
+      };
+    } catch (e) {
+      return { rebuilt: false, reason: `重建失败：${String((e && e.message) || e)}` };
+    } finally {
+      META_REBUILDING = null;
+    }
+  })();
+  return META_REBUILDING;
+}
+
 function comfyUrl(path, params) {
   const u = new URL(path, COMFY());
   for (const [k, v] of Object.entries(params || {})) u.searchParams.set(k, String(v));
@@ -953,6 +1042,12 @@ function routeSpecs(cfg) {
       path: "/prompt-board/boot",
       handler: async (req, res) => {
         if (req.method !== "GET") return fail(res, 405, "method_not_allowed", "GET only");
+        // C 方案：快照过期就先现场重建，保证「改完工作流，告警自动消失」。
+        // 失败不阻断 boot —— 拿旧快照照常返回，把失败原因随 dataWarnings 报出去。
+        const metaRebuild = await rebuildMetaIfStale().catch((e) => ({
+          rebuilt: false,
+          reason: String((e && e.message) || e),
+        }));
         const [library, workflows, comfy, libV, wfV, poses, wfMeta] = await Promise.all([
           readJsonFile(LIB_FILE(), { groups: [], terms: [] }),
           readJsonFile(WF_FILE(), { workflows: [] }),
@@ -1032,6 +1127,9 @@ function routeSpecs(cfg) {
           refSlots: refSlotMap,
           versions: { library: libV, workflows: wfV },
           features: { progress: Boolean(TRACKER), sync: Boolean(SYNCER) },
+          // 快照重建结果：前端不一定要显示，但排障时能一眼看出
+          // 「为什么这次 boot 慢」或「为什么告警没更新」。
+          metaRebuild,
           // 配置健康度：路径没配对、URL 写错、数据文件损坏都在这里。
           // 面板顶部用它决定要不要显示一条黄色提示条，而不是让用户对着空列表猜。
           warnings: [...CFG.warnings, ...dataWarnings],

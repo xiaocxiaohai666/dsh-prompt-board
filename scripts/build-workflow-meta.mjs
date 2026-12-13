@@ -644,6 +644,8 @@ function judgeSensitivity(rec, status) {
 // 只写「证据之外的判断」：为什么是这个档、怎么修。证据由 inspect() 机检得出。
 
 const LABELS = {
+  // ComfyUI 默认空工作流（Z-Image 模板），缺模型且 disabled，只为消掉自检缺 label 提示
+  "default-workflow": "通用·ComfyUI默认空工作流·不可用",
   "01-qwen-t2i": "真人·默认文生图最稳",
   "02-qwen-t2i-negcfg3": "真人·负向生效版cfg3.0",
   "03-qwen-edit": "通用·指令改图（需参考图）",
@@ -670,13 +672,13 @@ const LABELS = {
   "17-auto-undress-up": "通用·上半身重绘双遮罩（需参考图）",
   "18-illustrious-checkpoint": "动漫·半写实厚涂·SDXL甜妹写真",
   "19-krea2-personalmix": "真人·Krea2换个人风格LoRA",
-  "qwen21-mcnl": "真人·MCNL角色LoRA维度不配·不可用",
+  "qwen21-mcnl": "真人·MCNL越狱版改Unchained解禁",
   "qwen21-negcfg3": "真人·负向生效版cfg3.0",
   qwen21: "真人·Qwen越狱默认版",
   "moss-api": "真人·MOSS文生图25步标准版",
   "qwen21-api": "真人·Qwen旧版20步无LoRA",
-  "MOSS-Base版-布局定位": "通用·MOSS布局定位基座缺·不可用",
-  "MOSS-Base版-文生图": "通用·MOSS基座文生图模型缺·不可用",
+  "MOSS-Base版-布局定位": "通用·MOSS布局定位基座仅UI",
+  "MOSS-Base版-文生图": "通用·MOSS基座文生图仅UI",
   "MOSS-图像编辑": "通用·MOSS改图仅UI（需参考图）",
   "MOSS-文生图-布局定位": "通用·MOSS画框布局仅UI不可用",
   "MOSS-文生图-扁平版": "通用·MOSS扁平版50步仅UI不可用",
@@ -728,10 +730,12 @@ const VERDICTS = {
   },
   "11-krea-i2i": { fix: "上传参考图为 input\\src.png；denoise 0.6 可调" },
   "12-sam-auto-inpaint-fast": {
-    reason:
-      "用了 DownloadAndLoadSAM2Model 与 Sam2Segmentation 两个节点类型，0.43.0 的 /object_info 里没有（本机装的是 comfyui_segment_anything，只有 SAMModelLoader / GroundingDinoSAMSegment 那一套；sam2 目录里虽有 sam2.1_hiera_base_plus-fp16.safetensors，但没有能加载它的已注册节点）",
-    fix:
-      "改用 12-sam-auto-inpaint 的接线：节点 20→SAMModelLoader (segment anything)、新增 GroundingDinoModelLoader + GroundingDinoSAMSegment 替换节点 21，再把 23.mask 接到 GroundingDinoSAMSegment 的 slot 1",
+    // 2026-12-13 已修：原 SAM2 节点（DownloadAndLoadSAM2Model / Sam2Segmentation）
+    // 本机没装，已换成 comfyui_segment_anything 的 SAMModelLoader + GroundingDino
+    // 文字定位链路（节点 20/21/22，23.mask 接 22 slot 0），模型与节点本机都在。
+    // 删掉写死的 reason，交给实时体检定档；参考图仍需上传 input\src.png。
+    notes: ["已改用 SAM1+GroundingDino 文字定位（原 SAM2 节点本机未装），上传 input\\src.png 即可跑"],
+    fix: "上传参考图为 input\\src.png（SAM/GroundingDINO 模型与节点都已就位）",
   },
   "12-sam-auto-inpaint": { fix: "上传 input\\src.png（SAM/GroundingDINO 模型都已就位）" },
   "13-krea2-3stage": { notes: ["8 步首采 → 12 步分段二采(start_at_step 6) → lanczos 放大到 1248×1824"] },
@@ -748,10 +752,13 @@ const VERDICTS = {
   },
   "19-krea2-personalmix": { notes: ["08 的底挂 Krea2PersonalMix @0.8，省掉 12.5GB 整包"] },
   "qwen21-mcnl": {
-    reason:
-      "节点 9 的 lora_name 写的是 Qwen-Image/qwen_MCNL_v1.0.safetensors：① 正斜杠不在 lora 枚举里（枚举全用反斜杠）② 该文件实际在 loras\\SD15\\ 下 ③ 更根本的是它是 3072 维 LoRA（transformer_blocks.*.attn.to_q.lora_B = [3072,32]），而 Qwen-Image-2.1 的隐层是 4096 维（nsfw_qwen_21 的 to_k.lora_B = [4096,32]），挂上去必报维度不匹配",
-    fix:
-      "这条不要接：MCNL 是 Qwen-Image 1.0 / SD15 体系的 3072 维 LoRA，不能挂在 qwen-image-2.1-UC-Q4_K_M 上。要用 MCNL 得另起 Qwen-Image 1.0 底座工作流",
+    // 2026-12-13 已修：原 qwen_MCNL_v1.0 实测 1680 张量 / (32,3072) = Qwen-Image 1.0 结构，
+    // 挂 2.1（4096 维）必静默失效。节点 9 已换 Qwen-Image\QWEN-2.1-Unchained-V1（384 张量 / 4096 维），
+    // strength 0.8；提交实测 node_errors={} 出图 success。
+    notes: [
+      "节点 9 已换 QWEN-2.1-Unchained-V1（4096 维真 2.1 件，原 MCNL 是 3072 维初代件）",
+      "同目录备选解禁件：chatrlabs_qwen21_omni_uncensored（rank 128，更重）、f23gg_NSFW_Qwen_Lora",
+    ],
   },
   "qwen21-negcfg3": {
     // 2026-12-11 现场复核：节点 9 的 lora_name 已是反斜杠写法，负向 [4,1] 接的就是
@@ -775,14 +782,15 @@ const VERDICTS = {
     ],
   },
   "MOSS-Base版-布局定位": {
-    reason:
-      "① format=ui，index.js 对非 api 格式直接 400；② 子图内 UNETLoader 要 moss_image_base_int8_convrot.safetensors，本机 diffusion_models 只有 dirtyMoss_v2 / krea2_turbo / moss_image_sft，没有 base 权重（HF 本机不通，需走 ModelScope 补）",
-    fix: "补 moss_image_base_int8_convrot.safetensors 到 models\\diffusion_models\\，再在 ComfyUI 里导出 API 格式",
+    // 2026-12-13 已修：子图内 UNETLoader 的 moss_image_base_int8_convrot 已换成
+    // 本机存在的 moss_image_sft_int8_convrot（官方说两者同 graph、edit LoRA 通用）。
+    // 只剩 format=ui 这一条画板固有限制，不再是缺模型。
+    fix: "在 ComfyUI 里打开后「导出(API)」另存为 api 格式；模型已就位（子图已改用 moss_image_sft_int8_convrot）",
+    notes: ["2026-12-13：原缺失的 base 权重已换成本机 sft 版，模型不再缺"],
   },
   "MOSS-Base版-文生图": {
-    reason:
-      "① format=ui 不能提交 API；② 子图内 UNETLoader 要 moss_image_base_int8_convrot.safetensors，本机没有",
-    fix: "同上：先补 base 权重，再导出 API 格式",
+    fix: "在 ComfyUI 里「导出(API)」存成 api 格式即可；模型已就位（子图已改用 moss_image_sft_int8_convrot）",
+    notes: ["2026-12-13：原缺失的 base 权重已换成本机 sft 版，模型不再缺"],
   },
   "MOSS-图像编辑": {
     fix:
