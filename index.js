@@ -746,19 +746,42 @@ async function readJsonFile(path, fallback) {
  * 过期判据：任一被监听目录里有 .json 比 workflow-meta.json 新 → 快照已落后。
  * 判据保守（宁可多重算一次），因为重算失败的代价只是慢，漏算的代价是告警骗人。
  */
+/**
+ * 找可用的 node 可执行文件。
+ *
+ * 关键坑：**不能在 Electron 宿主里用 `process.execPath`**。
+ * dsh 桌面版跑在 Electron 里，`process.execPath` 指向的是 DSH 主程序（dsh.exe），
+ * 拿它去 `execFile(script.mjs)` 等于再拉起一个 DSH 实例，构建脚本根本不会执行——
+ * 而且不报错，重建静默失败，表现为「告警永远不更新」。
+ *
+ * 所以顺序是：显式环境变量 → 已知的本机 node → PATH 里的 node → 最后才退回 execPath
+ * （非 Electron 环境，如 `node index.js` 直接跑，execPath 就是 node，可用）。
+ */
 function resolveNodeBin() {
   const cands = [
     process.env.DSH_NODE_BIN,
+    process.env.PROMPT_BOARD_NODE_BIN,
     "D:\\DeepSeekHar\\node\\node.exe",
     "D:\\DeepSeekHar\\node-real\\node.exe",
-    process.execPath,
   ].filter(Boolean);
   for (const p of cands) {
     try {
-      if (p === process.execPath || existsSync(p)) return p;
+      if (existsSync(p)) return p;
     } catch { /* 忽略 */ }
   }
-  return process.execPath;
+  // PATH 里的 node：Electron 宿主里 process.versions.electron 有值，
+  // 此时 execPath 不可用，必须另找；纯 node 环境则 execPath 就是对的。
+  const isElectron = Boolean(process.versions && process.versions.electron);
+  if (!isElectron) return process.execPath;
+  const pathVar = process.env.PATH || process.env.Path || "";
+  for (const dir of pathVar.split(IS_WIN ? ";" : ":")) {
+    if (!dir) continue;
+    const exe = join(dir, IS_WIN ? "node.exe" : "node");
+    try {
+      if (existsSync(exe)) return exe;
+    } catch { /* 忽略 */ }
+  }
+  return ""; // 空串 = 找不到，调用方会报错而不是拿 execPath 瞎试
 }
 
 let META_REBUILDING = null; // 同一时刻只跑一个重建
@@ -790,6 +813,14 @@ async function rebuildMetaIfStale() {
     const nodeBin = resolveNodeBin();
     const script = join(HERE, "scripts", "build-workflow-meta.mjs");
     if (!existsSync(script)) return { rebuilt: false, reason: "构建脚本不存在" };
+    if (!nodeBin) {
+      // 找不到 node 必须明确报出来，不能拿 execPath 硬试——
+      // 在 Electron 里那等于再拉起一个 DSH 实例，静默失败且看不出来。
+      return {
+        rebuilt: false,
+        reason: "找不到可用的 node（设 PROMPT_BOARD_NODE_BIN 或把 node 放进 PATH）",
+      };
+    }
     const started = Date.now();
     try {
       await new Promise((resolve, reject) => {

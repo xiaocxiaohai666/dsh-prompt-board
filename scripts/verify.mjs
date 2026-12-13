@@ -108,6 +108,48 @@ function checkBuildHelps() {
   return BUILD_SCRIPTS.map(checkHelp);
 }
 
+/**
+ * 跑工作流防线（guard-workflows.mjs）。
+ *
+ * 为什么要接进 verify：防线脚本单独放着不会有人主动跑，等于白建。
+ * verify 是发布前必跑的入口，接进来才能真正拦住「改完工作流但没验」。
+ *
+ * 判定：
+ *   - exit 0 → PASS
+ *   - exit 1 → FAIL（有真问题：缺模型 / LoRA 维度不匹配 / 节点未注册 / 槽位错 / 重复 id）
+ *   - ComfyUI 没开时 G3/G4 会跳过，脚本自己会说明，这里不额外判负
+ */
+function checkGuard() {
+  const abs = join(HERE, "guard-workflows.mjs");
+  const row = { group: "工作流防线", name: "guard-workflows.mjs", status: "PASS", detail: "" };
+  if (!existsSync(abs)) {
+    return { ...row, status: "FAIL", detail: "脚本不存在" };
+  }
+  const r = spawnSync(process.execPath, [abs, "--json"], {
+    cwd: HERE,
+    encoding: "utf8",
+    timeout: 180_000,
+  });
+  if (r.error) {
+    return { ...row, status: "FAIL", detail: `spawn 失败：${r.error.message}` };
+  }
+  let parsed = null;
+  try {
+    parsed = JSON.parse(String(r.stdout || "").trim());
+  } catch { /* 解析失败按 exit code 判 */ }
+
+  if (r.status === 0) {
+    const detail = parsed
+      ? `${parsed.total} 条工作流 · 硬错误 0 · 软告警 ${parsed.softWarns}`
+      : "全部通过";
+    return { ...row, status: "PASS", detail };
+  }
+  const detail = parsed
+    ? `硬错误 ${parsed.hardErrors} 条 · 软告警 ${parsed.softWarns} 条`
+    : `exit ${r.status}：${String(r.stderr || r.stdout || "").trim().split(/\r?\n/)[0].slice(0, 160)}`;
+  return { ...row, status: "FAIL", detail };
+}
+
 /** 等宽表格（中文按两格算）。说明列超过 maxDetail 就截断，否则长行会被终端折行，表就散了。 */
 function renderTable(headers, rows, maxDetail = 62) {
   const cellOf = (r, i) => {
@@ -166,8 +208,9 @@ async function main() {
     noNet: ARGS.values.noNet,
   });
   const helps = checkBuildHelps();
+  const guard = checkGuard();
 
-  const rows = [...compat.rows, ...helps];
+  const rows = [...compat.rows, ...helps, guard];
   const failed = rows.filter((r) => r.status === "FAIL");
   const warned = rows.filter((r) => r.status === "WARN");
   const skipped = rows.filter((r) => r.status === "SKIP");

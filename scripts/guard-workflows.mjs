@@ -76,6 +76,10 @@ const BASE_DIMS = {
   "z-image": 3840, // qwen21_hisilk_fishnet 实测 [256, 3840, 10240]
   sd15: 768,
   sdxl: 2048,
+  // MOSS-Image：底模 moss_image_sft 的 ffn_down/o = 3072、qkv = 9216(=3072×3)，
+  // axiom_moss_anime 的 q/k/v/o lora_A 也是 3072，匹配。
+  // 注意它的 ffn_up_gate 是 16384/8192，别把那个当隐层维度。
+  moss: 3072,
 };
 
 /** 从文件名/路径猜底模家族（用于查 BASE_DIMS） */
@@ -83,6 +87,7 @@ function guessFamily(text) {
   const s = String(text || "").toLowerCase();
   if (/qwen-?image-?2\.1|qwen2\.1|qwen21|qwen-image-2/.test(s)) return "qwen-image-2.1";
   if (/qwen-?image-?1\.0|qwen-image(?!-?2)|qwen_image_lora|qwen_mcnl/.test(s)) return "qwen-image-1.0";
+  if (/moss/.test(s)) return "moss";
   if (/krea|aurora/.test(s)) return "krea2";
   if (/z-?image|zimage/.test(s)) return "z-image";
   if (/sd15|sd_1\.5|sd1\.5/.test(s)) return "sd15";
