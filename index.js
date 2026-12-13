@@ -785,6 +785,84 @@ function resolveNodeBin() {
 }
 
 let META_REBUILDING = null; // 同一时刻只跑一个重建
+let GUARD_LAST = null;      // 上一次防线检查结果（缓存，避免每次 boot 都扫）
+
+/**
+ * 跑一次工作流防线（scripts/guard-workflows.mjs），把结果并进 boot 响应。
+ *
+ * 为什么要放进运行时：防线脚本只接进 verify.mjs 时，它只在「有人主动跑 verify」时生效。
+ * 画板才是日常入口——改完工作流点开画板，就该直接看到「这条到底能不能真跑」，
+ * 而不是等某个记得跑脚本的人来发现。
+ *
+ * 设计取舍：
+ *   - 只在快照刚重建过、或缓存超过 60s 时才真跑，不做成每次 boot 都起子进程；
+ *   - **失败绝不阻断 boot**：guard 崩了、node 找不到、ComfyUI 没开，都只是让
+ *     guard 字段变成 unavailable，画板照常出数据。防线是增益，不是闸门。
+ *   - exit 1 不算「运行失败」，那是「查出了真问题」，要把 findings 带回去。
+ */
+async function runGuardOnce() {
+  const nodeBin = resolveNodeBin();
+  const script = join(HERE, "scripts", "guard-workflows.mjs");
+  if (!existsSync(script)) return { available: false, reason: "防线脚本不存在" };
+  if (!nodeBin) return { available: false, reason: "找不到可用的 node" };
+
+  return new Promise((resolve) => {
+    execFile(
+      nodeBin,
+      [script, "--json"],
+      { cwd: HERE, timeout: 180000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 },
+      (err, stdout) => {
+        // exit 1 = 有真问题，属于正常输出；只有拿不到可解析 JSON 才算运行失败
+        let parsed = null;
+        try {
+          parsed = JSON.parse(String(stdout || "").trim());
+        } catch { /* 落到下面 */ }
+        if (!parsed) {
+          resolve({
+            available: false,
+            reason: `防线未产出结果：${String((err && err.message) || err || "无输出")}`,
+          });
+          return;
+        }
+        resolve({
+          available: true,
+          ok: Boolean(parsed.ok),
+          total: parsed.total,
+          hardErrors: parsed.hardErrors,
+          softWarns: parsed.softWarns,
+          dupIds: parsed.dupIds || [],
+          // 只把「有问题的条目」带回前端，全量太肥；每条只留 id/name/issues
+          problems: (parsed.findings || []).map((f) => ({
+            id: f.id,
+            name: f.name,
+            issues: (f.issues || []).map((i) => ({
+              code: i.code,
+              level: i.level,
+              msg: i.msg,
+              hint: i.hint || "",
+            })),
+          })),
+          at: Date.now(),
+        });
+      },
+    );
+  });
+}
+
+/**
+ * 带缓存的防线调用。
+ * force=true 用于「快照刚重建过」的场景——那时工作流刚变，缓存必须失效。
+ */
+async function getGuard(force) {
+  const TTL = 60000;
+  if (!force && GUARD_LAST && Date.now() - (GUARD_LAST.at || 0) < TTL) return GUARD_LAST;
+  try {
+    GUARD_LAST = await runGuardOnce();
+  } catch (e) {
+    GUARD_LAST = { available: false, reason: `防线异常：${String((e && e.message) || e)}` };
+  }
+  return GUARD_LAST;
+}
 
 async function rebuildMetaIfStale() {
   const metaPath = WFMETA_FILE();
@@ -1142,12 +1220,18 @@ function routeSpecs(cfg) {
           });
         }));
 
+        // 防线结果：快照刚重建过就强制重跑（工作流刚变，缓存必须失效）。
+        // 失败/超时都不阻断 boot，只是 guard.available=false。
+        const guard = await getGuard(Boolean(metaRebuild && metaRebuild.rebuilt)).catch((e) => ({
+          available: false,
+          reason: String((e && e.message) || e),
+        }));
+
         sendJson(res, 200, {
           ok: true,
           library,
           workflows,
-          comfy,
-          // 姿势库只带分类，1439 条图走 /prompt-board/poses 分页取，不塞进 boot。
+          comfy,          // 姿势库只带分类，1439 条图走 /prompt-board/poses 分页取，不塞进 boot。
           poses: {
             categories: Array.isArray(poses.categories) ? poses.categories : [],
             total: Number(poses.itemCount || (Array.isArray(poses.items) ? poses.items.length : 0)) || 0,
@@ -1161,6 +1245,10 @@ function routeSpecs(cfg) {
           // 快照重建结果：前端不一定要显示，但排障时能一眼看出
           // 「为什么这次 boot 慢」或「为什么告警没更新」。
           metaRebuild,
+          // 工作流防线结果：12 项硬检查（模型缺失 / LoRA 维度 / 节点未注册 /
+          // 槽位越界 / 参考图 / UI格式 / 重复id / 孤立节点 / 占位提示词 /
+          // cfg负向失效 / 恒等遮罩链）。ok=false 表示有真问题。
+          guard,
           // 配置健康度：路径没配对、URL 写错、数据文件损坏都在这里。
           // 面板顶部用它决定要不要显示一条黄色提示条，而不是让用户对着空列表猜。
           warnings: [...CFG.warnings, ...dataWarnings],

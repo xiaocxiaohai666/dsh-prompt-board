@@ -294,6 +294,34 @@ ComfyUI 未启动时 G3/G4 自动跳过（拿不到 `/object_info`）。`default
 
 **凡是要看参数值的检查（G8~G12），都从工作流源文件读节点，不读 `data/workflows.json`。** 后者里的 `graph` 只有 `{id,type,x,y}` + `edges`，没有 `inputs`——早期版本按 graph 判，这几项检查会静默全部跳过。
 
+#### 防线在运行时也会自动跑
+
+`/prompt-board/boot` 的响应里带一个 `guard` 字段：
+
+```json
+{
+  "guard": {
+    "available": true,
+    "ok": true,
+    "total": 44,
+    "hardErrors": 0,
+    "softWarns": 0,
+    "dupIds": [],
+    "problems": [{ "id": "...", "name": "...", "issues": [{ "code": "G2", "level": "error", "msg": "...", "hint": "..." }] }],
+    "at": 1765638000000
+  }
+}
+```
+
+设计取舍：
+
+- **缓存 60 秒**，不做成每次 boot 都起子进程；快照刚重建过时强制失效（工作流刚变，缓存必须重跑）。
+- **失败绝不阻断 boot**：guard 崩了、node 找不到、ComfyUI 没开，都只让 `guard.available` 变成 `false`，画板照常出数据。防线是增益，不是闸门。
+- **exit 1 不算运行失败**，那是「查出了真问题」，`findings` 会照常带回。
+- `problems` 只带有问题的条目（每条只留 `id`/`name`/`issues`），实测 44 条全通过时约 3.5KB。
+
+这样改完任何工作流，点开画板就能看到「这条到底能不能真跑」，不必等某个记得跑脚本的人来发现。
+
 ### 二、换成自己的词库
 
 词库本体是 `data/library.json`，结构为 `{ groups: [...], terms: [...] }`。三种改法，按工作量递增：
@@ -501,7 +529,8 @@ dsh-prompt-board/
 │  └─ neg-wiring.js      负向接线体检
 ├─ scripts/
 │  ├─ build-library.mjs  build-workflows.mjs  build-poses.mjs  build-workflow-meta.mjs
-│  ├─ guard-workflows.mjs   # 工作流防线：模型/LoRA维度/节点/槽位/id 全量判定，exit 1 = 有真问题
+│  ├─ guard-workflows.mjs   # 工作流防线：模型/LoRA维度/节点/槽位/孤立节点/占位词/恒等遮罩链
+│  │                        # 12 项判定，exit 1 = 有真问题。已接进 verify.mjs 与 boot 运行时
 │  ├─ compat-check.mjs   兼容层 + 语法 + 包元数据 + 物料检查
 │  └─ verify.mjs         一条命令跑完全部检查
 ├─ data/                 数据与示例（见 data/README.md）
