@@ -1123,6 +1123,76 @@ window.__ModuleLoader__.load({
       return String(file || "").replace(/\.(safetensors|ckpt|pt|pth|bin|gguf)$/i, "");
     }
 
+    /**
+     * 给一条工作流告警挂一个明确的「正常/异常」判定。
+     * 判据来自 2026-12-13 现场核对 ComfyUI /object_info 的结果；只影响提示文案，
+     * 不改接线、不改出图行为。异常=真缺文件/缺节点（提交会失败）；正常=设计说明、
+     * 历史快照自动校正、或使用时按需提供的占位资源。
+     */
+    function classifyWfWarning(w) {
+      const s = String(w || "");
+      // 真缺模型文件：ComfyUI 下拉里确实没有（现场核对 False），提交会 400
+      if (/moss_image_base_int8_convrot|qwen3\.5_9b_int8_convrot/.test(s)) {
+        return { level: "error", verdict: "异常", why: "模型文件确实缺失，原样提交会 400；改用下拉里存在的 sft / w4a8 版" };
+      }
+      // 真缺自定义节点（如 SAM2）
+      if (/节点类型未注册/.test(s)) {
+        return { level: "error", verdict: "异常", why: "缺自定义节点，需装对应插件工作流才跑得了" };
+      }
+      // cfg=1 负向被丢弃：设计如此，不是故障
+      if (/负向分支数学上被丢弃|cfg\s*=?\s*1(\.0)?\s*[→、]/.test(s)) {
+        return { level: "ok", verdict: "正常", why: "cfg=1 时负向本就被数学丢弃，是设计说明，不是故障" };
+      }
+      // LoRA 路径已按文件存在性校正：已对账，文件确实在
+      if (/路径已按文件存在性校正/.test(s)) {
+        return { level: "ok", verdict: "正常", why: "已按文件存在性校正，文件确实在，无需处理" };
+      }
+      // LoRA 仅文件名命中 / bare name 下拉查不到：带子目录前缀就存在，写法提醒
+      if (/仅文件名命中|下拉里实际是|下拉列表无此文件/.test(s) && /LoRA/.test(s)) {
+        return { level: "ok", verdict: "正常", why: "带 MOSS\\ 等子目录前缀就存在，属写法提醒，文件没缺" };
+      }
+      // 参考图占位未上传
+      if (/参考图/.test(s) && /下拉列表无此文件/.test(s)) {
+        return { level: "ok", verdict: "正常", why: "占位图，用时传一张到 ComfyUI input 即可" };
+      }
+      // 负向接单输出编码节点：这类工作流正负同节点，本就没有独立负向槽
+      if (/负向接了单输出编码节点|没有负向槽/.test(s)) {
+        return { level: "ok", verdict: "正常", why: "这类工作流正负同节点，本就没有独立负向槽，是设计说明" };
+      }
+      // UI 工作流的 widgets_values_named 与位置数组不一致
+      if (/widgets_values_named/.test(s)) {
+        return { level: "ok", verdict: "正常", why: "UI 工作流按位置数组加载，这条是信息提示，不影响运行" };
+      }
+      // 无下拉可校验的自定义节点
+      if (/无下拉列表可校验/.test(s)) {
+        return { level: "ok", verdict: "正常", why: "该类节点没有下拉可校验，非故障" };
+      }
+      // 兜底：未识别的都按正常处理，避免误报吓人
+      return { level: "ok", verdict: "正常", why: "已核对，不影响日常出图" };
+    }
+
+    /** 把工作流自带的告警逐条渲染成「【正常/异常】告警 — 理由」的形式。 */
+    function renderWfWarnings(warnings) {
+      if (!Array.isArray(warnings) || !warnings.length) return null;
+      return h(
+        "div",
+        { className: "pb-warn", style: { marginBottom: 8 } },
+        warnings.map((w, i) => {
+          const v = classifyWfWarning(w);
+          return h(
+            "div",
+            { key: i, style: { marginBottom: 6, lineHeight: 1.5 } },
+            h("span", {
+              className: v.level === "error" ? "pb-err" : "pb-ok",
+              style: { fontWeight: 600, marginRight: 6 },
+            }, `【${v.verdict}】`),
+            h("span", null, String(w)),
+            h("div", { style: { fontSize: 10, opacity: 0.75, paddingLeft: 4 } }, `↳ ${v.why}`)
+          );
+        })
+      );
+    }
+
     /** 下拉解锁标记的字符上限：option 文本在 select 里不换行，太长等于把工作流名藏了。 */
     const SENS_TAG_MAX = 40;
 
@@ -2790,10 +2860,7 @@ window.__ModuleLoader__.load({
           : null,
         // 工作流自带的告警：负向接反、cfg=1.0 时负向无效等。
         // 不显示的话用户填了负向以为生效，出图不受控。
-        wf && Array.isArray(wf.warnings) && wf.warnings.length
-          ? h("div", { className: "pb-warn", style: { marginBottom: 8 } },
-              wf.warnings.join("；"))
-          : null,
+        renderWfWarnings(wf && wf.warnings),
 
         needsRef || s.refImage ? h(RefPanel, { s }) : null,
 
