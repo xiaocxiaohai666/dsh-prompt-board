@@ -58,10 +58,14 @@ Desktop 的 `desktop` profile 由 App 独占，命令行管不了它——`dsh p
 
 **A-2 其他 profile（web / tui / headless 等）走 CLI**
 
-`dsh plugin` 只是把参数转发给 profile 目录里的 pnpm：
+`dsh plugin` 只是把参数转发给 profile 目录里的 pnpm。把 `<仓库绝对路径>` 换成你 clone 下来那个目录：
 
 ```sh
-dsh plugin --profile web add "link:D:/dsh-plugins-src/dsh-prompt-board"
+# Windows 写法
+dsh plugin --profile web add "link:D:/path/to/dsh-prompt-board"
+
+# macOS / Linux 写法
+dsh plugin --profile web add "link:/Users/you/dsh-prompt-board"
 ```
 
 也可以传普通绝对路径，pnpm 会把它记成 `link:`。给 agent 装的时候，走 `plugin_manager` 的 `install_bundle`，`target` 传绝对目录，让它自己去装包和选中组合包，不要用 shell 复现这两步。
