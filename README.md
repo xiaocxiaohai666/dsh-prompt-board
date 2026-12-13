@@ -48,7 +48,7 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 Desktop 的 `desktop` profile 由 App 独占，命令行管不了它——`dsh plugin --profile desktop ...` 会被直接拒绝，报 `profile "desktop" is managed exclusively by the Electron application`。所以在桌面版里只能在 App 内装：
 
 1. 打开 **Plugins**（插件）面板 → **Add plugin**（添加插件）。
-2. 输入框接受三种写法：npm 包名、GitHub 仓库地址、**本地目录的绝对路径**。这里填你 clone 下来那个仓库目录的绝对路径，例如：
+2. 输入框接受三种写法：npm 包名、GitHub 仓库地址、**本地目录的绝对路径**。填入 clone 后仓库目录的绝对路径，例如：
    ```
    D:\path\to\dsh-prompt-board
    ```
@@ -58,7 +58,7 @@ Desktop 的 `desktop` profile 由 App 独占，命令行管不了它——`dsh p
 
 **A-2 其他 profile（web / tui / headless 等）走 CLI**
 
-`dsh plugin` 只是把参数转发给 profile 目录里的 pnpm。把 `<仓库绝对路径>` 换成你 clone 下来那个目录：
+`dsh plugin` 只是把参数转发给 profile 目录里的 pnpm。将 `<仓库绝对路径>` 替换为实际 clone 目录：
 
 ```sh
 # Windows 写法
@@ -104,7 +104,7 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
           - D:\my-workflows
 ```
 
-**只配 `comfyUrl` 与 `workflowDirs` 两项就能跑。** 其余路径都能推导：`comfyInputDir` 从 ComfyUI 根推、`attachmentsDir` 从 `$DSH_HOME` 推，`poseRoot` 是可选功能。装在非默认位置（`/opt/ComfyUI`、`E:\AI\ComfyUI`）时，把 `workflowDirs` 指对即可，`/prompt-board/env` 会反推出真正的安装根并显示在提示条里。上面两个路径只是示意，换成你自己的。
+**只配 `comfyUrl` 与 `workflowDirs` 两项就能跑。** 其余路径都能推导：`comfyInputDir` 从 ComfyUI 根推、`attachmentsDir` 从 `$DSH_HOME` 推，`poseRoot` 是可选功能。装在非默认位置（`/opt/ComfyUI`、`E:\AI\ComfyUI`）时，把 `workflowDirs` 指对即可，`/prompt-board/env` 会反推出真正的安装根并显示在提示条里。上面两个路径仅为示意，按实际环境替换。
 
 九个字段（默认值取自 `index.js` 顶部的 `default*` 函数与 `resolveConfig`）：
 
@@ -113,7 +113,7 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
 | `comfyUrl` | string | `http://127.0.0.1:8188`（环境变量 `PROMPT_BOARD_COMFY_URL` 优先） | ComfyUI 的 API 基地址。末尾斜杠会被去掉；非 http/https 或解析不了会在 boot 的 `warnings` 里报 error，所有请求都会失败 |
 | `workflowDirs` | string[] | 由 ComfyUI 根候选推导：`<root>` 与 `<root>/user/default/workflows` 成对展开。环境变量 `PROMPT_BOARD_WORKFLOW_DIRS`（`;` 或换行分隔）给了就完全替代推导结果；`PROMPT_BOARD_EXTRA_WORKFLOW_DIRS` 在其后追加 | 要扫描工作流 JSON 的目录。同步模块监听这些目录，新增/删除工作流后列表自动更新。**不存在的目录逐条进 `warnings`** |
 | `comfyInputDir` | string | 按根候选逐个试 `<root>/input`，取第一个存在的；都没有就留空（`PROMPT_BOARD_COMFY_INPUT`） | ComfyUI 的 `input` 目录。参考图列表从这里读，导入的参考图也写到这里；`/prompt-board/ref-img` 只能读这个目录里的纯文件名 |
-| `poseRoot` | string | 空；本机存在作者约定目录时自动用它（`PROMPT_BOARD_POSE_ROOT`） | 姿势库根目录（含 `poses.json`、`img/`、`thumbs/`）。未配置或不存在时：`/prompt-board/boot` 里姿势分类为空，`/prompt-board/poses` 回 `500 dir_unset` / `dir_missing`，**其余功能不受影响** |
+| `poseRoot` | string | 空；存在预置目录时自动采用（`PROMPT_BOARD_POSE_ROOT`） | 姿势库根目录（含 `poses.json`、`img/`、`thumbs/`）。未配置或不存在时：`/prompt-board/boot` 里姿势分类为空，`/prompt-board/poses` 回 `500 dir_unset` / `dir_missing`，**其余功能不受影响** |
 | `attachmentsDir` | string | `$DSH_HOME/attachments`（没有 `DSH_HOME` 时退回 `~/.dsh/attachments`；`PROMPT_BOARD_ATTACHMENTS`） | 对话附件目录。参考图可以从这里挑，`/prompt-board/attachments` 列出其中的图片 |
 | `maxBodyBytes` | number | `2097152`（2 MiB） | 单个请求体上限。`Content-Length` 超限直接 413，读流过程中超限也 413 |
 | `jobTtlMs` | number | `21600000`（6 小时） | 内存里任务记录的保留时长，超时清理 |
@@ -156,13 +156,15 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
 | `vocab-local.json` | 本地素材库提取的词表（9 组 / 838 条），每条带 `src` 可溯源 | **随包发布**；`build-library.mjs` 会读它 |
 | `library.example.json`、`workflows.example.json` | 小规模示例（14 组 / 74 条词 + 2 条工作流条目） | 手写，随仓库提交 |
 
-四个构建脚本只读源目录、只覆盖写自己的输出，不改任何既有词库或工作流。**唯一要注意的是 `build-library.mjs` 的输出名就是 `data/library.json`，会把随包默认词库换成本机素材生成的那份**——重生成前先 `cp data/library.json data/library.local-bak.json` 留一份（`.gitignore` 已覆盖这个名字）。
+四个构建脚本只读源目录、只覆盖写自己的输出，不改任何既有词库或工作流。**唯一要注意的是 `build-library.mjs` 的输出名就是 `data/library.json`，会把随包默认词库换成按本地素材生成的那份**——重生成前先 `cp data/library.json data/library.local-bak.json` 留一份（`.gitignore` 已覆盖这个名字）。
 
 `zh-map` / `nsfw-map` / `vocab-local` 三个映射文件是 `build-library.mjs` 的输入。随包发布它们的意义是：**不跑构建脚本也能读懂词库是怎么来的、中文译名依据什么**；跑了则能在自己机器上重新生成一份完整词库。缺任何一个时 `build-library.mjs` 都会跳过对应来源并打 `[WARN]`，不会崩。
 
 ---
 
 ## 解禁机制（敏感词为什么能出图）
+
+> **适用范围声明**：以下工作流、模型组合、`skills/` 手册与权重数值，全部来自某套特定环境（ComfyUI 0.43.0、8G 显存、指定底座与 LoRA）的实测记录，**仅作为配置思路的参考**。每台主机的显卡、显存、ComfyUI 版本、已装底座与工作流都不相同，直接照搬参数未必能得到相同结果。应按本机实际环境替换底座、模型、工作流与词库。
 
 一句话：**安全对齐让底座「学会了不画」，解禁 LoRA 是把它往「敢画」的方向拉回来的一层低秩补丁，代价是画质。**
 
@@ -185,7 +187,7 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
 
 ## 首次使用
 
-> **使用前提（必读）**：敏感词默认不在画板上列出，需要点词库顶部的「敏感词·未解锁」才会展开；而这些词要出正常结果，**必须配 NSFW 相关的工作流**（本机是 Qwen-Image-2.1 越狱版、MOSS 系列这类），用普通的、经过安全对齐的底座去跑敏感词，会被过滤或直接出废图。
+> **使用前提（必读）**：敏感词默认不在画板上列出，需要点词库顶部的「敏感词·未解锁」才会展开；而这些词要出正常结果，**必须配 NSFW 相关的工作流**（示例环境采用 Qwen-Image-2.1 越狱版与 MOSS 系列），用普通的、经过安全对齐的底座去跑敏感词，会被过滤或直接出废图。
 >
 > **Prerequisite**: Sensitive terms stay collapsed until you click **"Sensitive terms · locked"** at the top of the library tab, and they only produce usable output with an NSFW-capable workflow (here: the uncensored Qwen-Image-2.1 build, or the MOSS family). Running them through a safety-aligned base model gets filtered, or yields garbage.
 
@@ -195,15 +197,15 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
 
 - `/prompt-board/boot` 能读到默认词库，但 `workflows.json` 不存在，回的是空骨架 `{workflows: []}`，`warnings` 里列出「数据文件不存在：…」。
 - 面板表现是**词库有词、工作流 0 个**，点「运行工作流」会拿到 `409 no_workflows`，提示先跑 `scripts/build-workflows.mjs`。
-- 这是「还没扫描过本机工作流」，不是装坏了。两种走法：
+- 这是「尚未扫描本地工作流」，不是装坏了。两种走法：
   1. 直接生成真实索引：`node scripts/build-workflows.mjs`（`workflowDirs` 指对之后，它会把磁盘上的工作流 JSON 扫进来）。要连体检结论一起有，再跑 `node scripts/build-workflow-meta.mjs`。
   2. 只想先验证界面：把 `data/workflows.example.json` 复制成 `data/workflows.json`。那两条 `path` 是占位路径，提交会得到 `workflow_file_missing`，只能用来验证界面。
 
 示例条目不会被构建覆盖（写的是正式文件名），可以留着当参考。
 
-### 和作者本机的功能差异只有一处
+### 与示例环境的唯一差异
 
-作者本机跑过 `node scripts/build-workflow-meta.mjs`，所以多了一份 `data/workflow-meta.json`。它提供三样东西：
+示例环境执行过 `node scripts/build-workflow-meta.mjs`，因而附带一份 `data/workflow-meta.json`。它提供三样东西：
 
 | 少了它会怎样 | 补上后 |
 |---|---|
@@ -223,14 +225,117 @@ node scripts/build-workflow-meta.mjs
 
 ---
 
+## 私人特色化：换成自己的词库与工作流
+
+随包附带的词库、工作流、模型标注与 `skills/` 手册都是**示例配置**，可以直接用，也可以整体替换。由于每台主机的底座、模型、工作流与素材都不同，替换成自己的配置才能发挥这个插件的实际价值。下面按「改什么 → 怎么改 → 注意什么」给完整步骤。
+
+### 一、换成自己的工作流
+
+工作流索引由 `scripts/build-workflows.mjs` 从磁盘上的工作流 JSON 生成，索引里记录的是**绝对路径**，所以必须在本机生成，不能直接复制示例。
+
+1. 把 ComfyUI 的工作流 `.json` 文件放到一个固定目录（例如 `<ComfyUI>/user/default/workflows`）。
+2. 在 profile 的 `cordis.patch.yml` 里把 `workflowDirs` 指向该目录，或用环境变量 `PROMPT_BOARD_WORKFLOW_DIRS` 指定（多个目录用 `;` 分隔）。
+3. 生成索引：
+   ```
+   node scripts/build-workflows.mjs --dirs=<工作流目录> --out=data/workflows.json
+   ```
+   不传 `--dirs` 时用内置推导规则；跑 `node scripts/build-workflows.mjs --help` 可查看全部参数与当前生效值。
+4. 打开面板，工作流分页会自动列出扫描到的条目。只接受 **API 格式**工作流；UI 格式需要在 ComfyUI 界面里导出为 API 格式。
+
+可选：再跑 `node scripts/build-workflow-meta.mjs` 生成体检数据，得到中文标注、敏感度分级与不可用原因。ComfyUI 未启动时用 `--oi <object_info.json>` 离线跑。
+
+### 二、换成自己的词库
+
+词库本体是 `data/library.json`，结构为 `{ groups: [...], terms: [...] }`。三种改法，按工作量递增：
+
+**方式 1 — 直接编辑（最快）**
+
+按现有结构增删词条即可，字段含义见 [`data/README.md`](data/README.md)：
+
+```json
+{
+  "id": "分组标识",
+  "name": "分组显示名",
+  "nameEn": "group-name",
+  "order": 1,
+  "join": ", ",
+  "multi": false,
+  "sensitive": false,
+  "polarity": "positive"
+}
+```
+
+```json
+{
+  "id": "分组.词条标识",
+  "group": "分组标识",
+  "en": "english term",
+  "zh": "中文译名",
+  "sensitive": false,
+  "source": "来源说明"
+}
+```
+
+要点：`group` 必须指向一个存在的分组；`multi: false` 的分组内点第二个词会替换第一个（单选）；`sensitive: true` 的词条默认不显示，需点「敏感词·未解锁」。`en` 是提交给 ComfyUI 的实际文本，`zh` 只用于显示。
+
+**方式 2 — 通过构建脚本从素材重建**
+
+`scripts/build-library.mjs` 从四类来源合成词库：`ComfyUI_RandomPerson` 数据目录、`zh-map*.json` 中文对照、`nsfw-map.json` 成人向补充、`vocab-local.json` 本地词表。合并后写入 `data/library.json`。
+
+```
+node scripts/build-library.mjs --help     # 查看全部输入路径与当前生效值
+node scripts/build-library.mjs
+```
+
+**此脚本会覆盖 `data/library.json`**，执行前先备份：`cp data/library.json data/library.local-bak.json`（该文件名已被 `.gitignore` 忽略）。缺任一输入源时脚本跳过该来源并打 `[WARN]`，不会中断。
+
+**方式 3 — 从空壳起盘**
+
+只想验证界面时，把 `data/library.example.json` 复制成 `data/library.json`，得到一份 14 组 / 74 条的普通词库，再逐条替换。
+
+### 三、词条中文译名的维护
+
+`en → zh` 对照放在 `data/zh-map.json` 与 `data/zh-map-extra.json`，键必须与词条的 `en` **逐字节一致**。未收录的词条会标 `zh_missing: true`，界面显示纯英文加 `EN` 角标，不做机翻。新增译名时追加到这两个文件，再跑一次 `build-library.mjs` 或直接改 `library.json` 里对应词条的 `zh` 字段。
+
+### 四、私密词库与公开仓库的分离
+
+`data/library.json` 会随插件发布。若词库含不希望公开的内容，不要把改动提交进仓库：
+
+1. 在 `.gitignore` 中确认 `data/library.json` 已被忽略（公开仓库默认不忽略它，因为随包发布）。
+2. 用本地副本 `data/library.local-bak.json` 保存私有词库，该文件已被忽略。
+3. 每次启动前把私有副本覆盖回 `data/library.json`，或用环境变量指向自定义数据目录（见下）。
+
+### 五、路径与端口的个性化
+
+全部路径都支持三层覆盖，优先级为 **`config` > 环境变量 > 内置推导**：
+
+```
+comfyUrl          ComfyUI API 地址，默认 http://127.0.0.1:8188
+workflowDirs      工作流 JSON 所在目录
+comfyInputDir     ComfyUI 的 input 目录（参考图来源）
+poseRoot          姿势库根目录（可选）
+attachmentsDir    对话附件目录，默认 $DSH_HOME/attachments
+```
+
+ComfyUI 不在默认位置时，只需把 `workflowDirs` 指对，`/prompt-board/env` 会自动反推安装根目录并显示在面板提示条里。改变 `comfyUrl` 端口后，面板顶部指示灯与离线提示会同步显示新地址。
+
+### 六、改完之后的验证
+
+1. 面板顶部提示条：应显示工作流数量、可跑数量与识别到的底座家族；有缺失项会逐条写明。
+2. `GET /prompt-board/boot`：检查 `workflows.workflows` 条数、`library.terms` 条数、`warnings` 是否为空。
+3. `GET /prompt-board/env`：检查 `models.families` 是否列出本机已装底座，`root.path` 是否正确反推。
+4. 完整自检：`node scripts/verify.mjs`，无 FAIL 项即可。
+
+---
+
 ## 自动探测
 
-插件启动时会把「这台机器上到底有什么」探一遍（`lib/env-probe.js`，只 `stat` / `readdir` / 发 `GET`），结果汇总成**面板顶部的一条提示条**，缺什么就写什么，不用你自己去翻配置文件与 ComfyUI 目录。每条提示带三样东西：`level`（`error` 挡住操作 / `warn` 提醒 / `info` 陈述）、`field`（对应哪个配置项，好让你知道去改哪里）、`code`（机器可读的原因）。
+插件启动时会把「这台机器上到底有什么」探一遍（`lib/env-probe.js`，只 `stat` / `readdir` / 发 `GET`），结果汇总成**面板顶部的一条提示条**，缺什么就写什么，无需手动翻查配置文件与 ComfyUI 目录。每条提示带三样东西：`level`（`error` 挡住操作 / `warn` 提醒 / `info` 陈述）、`field`（对应哪个配置项，便于定位需要修改的配置项）、`code`（机器可读的原因）。
 
 | 探测项 | 怎么探 | 探不到时的表现 |
 |---|---|---|
 | ComfyUI 是否在本机运行 | `GET {comfyUrl}/system_stats`，4 秒超时 | 面板顶部指示灯变红，「运行工作流」按钮禁用，提示条写明「连不上 ComfyUI（`http://127.0.0.1:8188`）：… 启动 ComfyUI 后刷新，或改配置里的 comfyUrl」 |
-| ComfyUI 安装根目录 | 先按 `comfyInputDir` 的上级目录反推，不成再按 `workflowDirs` 的上级反推，最后试常见安装路径候选 | 三种都没命中时报「没找到 ComfyUI 安装目录……参考图与模型探测会失效，请手动配置 comfyInputDir」；只是猜出来而没确认时，提示条会说明它是按哪条线索猜的，让你能核对 |
+| ComfyUI 安装根目录 | 先按 `comfyInputDir` 的上级目录反推，不成再按 `workflowDirs` 的上级反推，最后试常见安装路径候选 | 三种都没命中时报「没找到 ComfyUI 安装目录……参考图与模型探测会失效，请手动配置 comfyInputDir」；只是猜出来而没确认时，提示条会说明它是按哪条线索猜的，便于核对 |
 | 已装的工作流 JSON | 读 `workflows.json` 索引做统计（目录扫描由 `scripts/build-workflows.mjs` 与 `lib/sync.js` 负责） | 索引为空报「工作流索引是空的，先跑 `scripts/build-workflows.mjs`」；有索引但没有一条能跑时，报出 UI 格式 / 已失效 / 文件缺失各多少条；正常时给一条 info：「工作流 N 条，可跑 M 条，覆盖底座：…」 |
 | 已装的模型底座 | 扫 ComfyUI 安装目录下的 `models/`：`checkpoints`、`diffusion_models`、`unet`、`loras`、`vae`、`clip`、`text_encoders`（顺带也数 `controlnet`、`upscale_models`、`embeddings`） | 报告每个目录的文件数与从文件名识别出的底座家族：Qwen-Image-2.1 / Qwen-Image / MOSS-Image（含 dirtyMoss 微调）/ Krea2 / Krea / Illustrious、Pony、SDXL / FLUX / SD1.5。`models/` 里一个权重都没有时直接报「没有模型的工作流一提交就会被 ComfyUI 判 `value_not_in_list`」 |
 
@@ -279,7 +384,7 @@ Host 侧注册 `webServer.register`，全部走同源校验：带 `Origin` 且�
 
 | 症状 | 原因 | 怎么办 |
 |---|---|---|
-| 面板顶部黄色提示条说某个目录不存在（同一份内容也在 `/prompt-board/boot` 的 `warnings` 里） | `workflowDirs` / `comfyInputDir` / `poseRoot` / `attachmentsDir` 里有路径在本机不存在。插件刻意不因此加载失败，改把每条收进 `warnings`，字段名直接写在消息里 | 先 `GET /prompt-board/ping` 看 `config` 里哪一项为 `false`（它按目录是否存在回报布尔值），再把 `config` 里那一项改成真实路径。工作流目录指向你 ComfyUI 存放 `*.json` 的目录；`comfyInputDir` 指向 ComfyUI 安装下的 `input` |
+| 面板顶部黄色提示条说某个目录不存在（同一份内容也在 `/prompt-board/boot` 的 `warnings` 里） | `workflowDirs` / `comfyInputDir` / `poseRoot` / `attachmentsDir` 里有路径在本机不存在。插件刻意不因此加载失败，改把每条收进 `warnings`，字段名直接写在消息里 | 先 `GET /prompt-board/ping` 看 `config` 里哪一项为 `false`（它按目录是否存在回报布尔值），再将 `config` 中该项改为实际路径。工作流目录指向 ComfyUI 存放 `*.json` 的目录；`comfyInputDir` 指向 ComfyUI 安装下的 `input` |
 | 头部指示灯变红，显示「连不上 ComfyUI」/「127.0.0.1:8188 连不上」 | ComfyUI 没开，或端口不是 8188，或 `comfyUrl` 写错 | 先在浏览器打开 `http://127.0.0.1:8188/system_stats` 确认能出 JSON；用 `--port` 换过端口就改 `comfyUrl`。提交时会得到 `503 comfy_offline` |
 | 提交被拒，提示 `value_not_in_list` | 工作流里写的模型文件在本机没有：UNet / CLIP / VAE / checkpoint / LoRA 哪个不在就对应该类提示（`hint` 会说明是 LoRA 还是主模型） | 把对应文件放进 ComfyUI 的 `models\unet`、`models\clip`、`models\vae`、`models\checkpoints`、`models\loras`，文件名与工作流里的字符串逐字一致（LoRA 用的是反斜杠 `Qwen-Image\xxx.safetensors`）。放好后重开面板，`workflow-meta.json` 也要重跑才更新体检结论 |
 | 提交被拒或运行报错 `Invalid image file` | 工作流 `LoadImage` 节点的默认文件名（`src.png` / `body.png` 之类）在本机 `input` 目录里不存在 | 在「参考图」里选一张，或用 `/prompt-board/ref-import` 导入。`/prompt-board/boot` 的 `refSlots` 已经标了每个槽位 `missing: true`，选好后变 `false` |
@@ -312,7 +417,9 @@ Host 侧注册 `webServer.register`，全部走同源校验：带 `Origin` 且�
 
 ## 附带的实战经验（skills/）
 
-仓库里另有 `skills/` 目录，放着 6 份作者在实际跑图中沉淀的操作手册：ComfyUI 出图全链路、节点接线速查、提示词锻造、成人向构图与镜头语言、SD WebUI 链路、人物素材检索。**它们不是插件运行所需的东西**——删掉 `skills/` 插件照常工作，所以 `package.json` 的 `files` 里也没有它。可以单独取用。
+仓库里另有 `skills/` 目录，放着 6 份出图实战中沉淀的操作手册：ComfyUI 出图全链路、节点接线速查、提示词锻造、成人向构图与镜头语言、SD WebUI 链路、人物素材检索。
+
+**这些手册与随包的工作流、词库一样，仅起借鉴作用。** 它们记录的是特定环境下的实测判据，不是通用配置；删除 `skills/` 不影响插件运行，`package.json` 的 `files` 中也不包含它。可按需单独取用或修改。
 
 - 总索引与占位符对照表：[`skills/README.md`](skills/README.md)
 - 每份 skill 一个目录，目录内 `README.md` 说明它解决什么问题、什么时候读、公开化时改了哪些地方
