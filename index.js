@@ -19,9 +19,9 @@ import { createRefImageService } from "./lib/refimage.js";
 import { probeEnvironment } from "./lib/env-probe.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = join(HERE, "data");
+import {stateDir as DATA_DIR,userDir,saveLibrary} from "./lib/storage.js";
 
-const LIB_FILE = () => join(DATA_DIR, "library.json");
+const LIB_FILE = () => join(userDir, "library.json");
 const WF_FILE = () => join(DATA_DIR, "workflows.json");
 const POSES_FILE = () => join(DATA_DIR, "poses.json");
 const WFMETA_FILE = () => join(DATA_DIR, "workflow-meta.json");
@@ -785,6 +785,13 @@ function resolveNodeBin() {
 }
 
 let META_REBUILDING = null; // 同一时刻只跑一个重建
+let lastMeta=null, checking=null, checkedAt=0;
+function refreshChecks(){
+  if(checking || Date.now()-checkedAt<60000) return;
+  checking=rebuildMetaIfStale().then(result=>{lastMeta=result;return getGuard(result.rebuilt)})
+    .catch(e=>{GUARD_LAST={available:false,reason:String(e)}})
+    .finally(()=>{checkedAt=Date.now();checking=null});
+}
 let GUARD_LAST = null;      // 上一次防线检查结果（缓存，避免每次 boot 都扫）
 
 /**
@@ -1151,12 +1158,8 @@ function routeSpecs(cfg) {
       path: "/prompt-board/boot",
       handler: async (req, res) => {
         if (req.method !== "GET") return fail(res, 405, "method_not_allowed", "GET only");
-        // C 方案：快照过期就先现场重建，保证「改完工作流，告警自动消失」。
-        // 失败不阻断 boot —— 拿旧快照照常返回，把失败原因随 dataWarnings 报出去。
-        const metaRebuild = await rebuildMetaIfStale().catch((e) => ({
-          rebuilt: false,
-          reason: String((e && e.message) || e),
-        }));
+        refreshChecks();
+        const metaRebuild = lastMeta;
         const [library, workflows, comfy, libV, wfV, poses, wfMeta] = await Promise.all([
           readJsonFile(LIB_FILE(), { groups: [], terms: [] }),
           readJsonFile(WF_FILE(), { workflows: [] }),
@@ -1220,13 +1223,7 @@ function routeSpecs(cfg) {
           });
         }));
 
-        // 防线结果：快照刚重建过就强制重跑（工作流刚变，缓存必须失效）。
-        // 失败/超时都不阻断 boot，只是 guard.available=false。
-        const guard = await getGuard(Boolean(metaRebuild && metaRebuild.rebuilt)).catch((e) => ({
-          available: false,
-          reason: String((e && e.message) || e),
-        }));
-
+        const guard = GUARD_LAST;
         sendJson(res, 200, {
           ok: true,
           library,
@@ -1264,6 +1261,16 @@ function routeSpecs(cfg) {
     },
     {
       kind: "exact",
+      path: "/prompt-board/checks",
+      handler: async(req,res)=>{
+        if(req.method!=="GET")return fail(res,405,"method_not_allowed","GET only");
+        const meta=await readJsonFile(WFMETA_FILE(),{items:[]});
+        sendJson(res,200,{ok:true,pending:!!checking,guard:GUARD_LAST,meta:lastMeta,checkedAt,
+          workflowMeta:Object.fromEntries((meta.items||[]).map(i=>[i.name||i.id,i]))});
+      },
+    },
+    {
+      kind:"exact",
       path: "/prompt-board/state",
       handler: async (req, res) => {
         if (req.method !== "GET") return fail(res, 405, "method_not_allowed", "GET only");
@@ -1322,6 +1329,22 @@ function routeSpecs(cfg) {
     },
     {
       kind: "exact",
+      path: "/prompt-board/personal",
+      handler:async(req,res)=>{
+        const f=join(userDir,"personal.json");
+        if(req.method==="GET")return sendJson(res,200,{ok:true,personal:existsSync(f)?JSON.parse(await readFile(f,"utf8")):{}});
+        if(req.method!=="POST")return fail(res,405,"method_not_allowed","POST only");
+        let data;
+        try{data=await readJsonBody(req)}catch(e){return replyBodyError(res,e)}
+        if(!data||typeof data!=="object"||Array.isArray(data)||Object.entries(data).some(([k,v])=>!["runs","presets","recent","favorites"].includes(k)||!Array.isArray(v)))return fail(res,400,"bad_request","个人数据格式错误");
+        const tmp=f+"."+randomUUID()+".tmp";
+        await writeFile(tmp,JSON.stringify(data),{flag:"wx"});
+        await rename(tmp,f);
+        return sendJson(res,200,{ok:true});
+      },
+    },
+    {
+      kind:"exact",
       path: "/prompt-board/library",
       handler: async (req, res) => {
         if (req.method === "GET") {
@@ -1347,16 +1370,7 @@ function routeSpecs(cfg) {
           return fail(res, 400, "orphan_group", `terms[${orphan}] 指向不存在的分组：${body.terms[orphan].group}`, { index: orphan });
         }
         try {
-          await mkdir(DATA_DIR, { recursive: true });
-          // 备份一份再写
-          if (existsSync(LIB_FILE())) {
-            const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-            await writeFile(join(DATA_DIR, `library.bak-${stamp}.json`), await readFile(LIB_FILE()), "utf8").catch(() => {});
-          }
-          // 先写临时文件再 rename：写到一半断电/被杀进程，词库不会变成半截 JSON。
-          const tmp = join(DATA_DIR, `.library.${process.pid}.tmp`);
-          await writeFile(tmp, JSON.stringify(body, null, 2), "utf8");
-          await rename(tmp, LIB_FILE());
+          await saveLibrary(body);
         } catch (e) {
           return fail(res, 500, "write_failed", `词库写入失败：${e.message}`);
         }
@@ -1416,11 +1430,6 @@ function routeSpecs(cfg) {
           return fail(res, 404, "workflow_file_missing", `工作流文件不存在：${entry.path}`, { path: entry.path });
         }
 
-        const alive = await comfyAlive();
-        if (!alive.ok) {
-          return fail(res, 503, "comfy_offline", `ComfyUI 未就绪：${alive.error}`, { comfyUrl: CFG.comfyUrl });
-        }
-
         let wf;
         try {
           wf = JSON.parse(await readFile(entry.path, "utf8"));
@@ -1458,6 +1467,12 @@ function routeSpecs(cfg) {
         };
         const patched = patchWorkflow(wf, entry, payload);
         fixLoraSlashes(wf);
+        if(body.preview===true)return sendJson(res,200,{ok:true,workflow:wf,skipped:patched.skipped});
+
+        const alive = await comfyAlive();
+        if (!alive.ok) {
+          return fail(res, 503, "comfy_offline", `ComfyUI 未就绪：${alive.error}`, { comfyUrl: CFG.comfyUrl });
+        }
 
         // ComfyUI 的执行事件是「定向投递」给提交时那个 client_id 的，不是广播。
         // 必须用跟踪器身上那条 ws 连接的 id，否则 executing/progress 全丢，

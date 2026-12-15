@@ -1,6 +1,6 @@
 {
   "name": "dsh-prompt-board",
-  "version": "0.1.0",
+  "version": "0.1.0+local.030.1",
   "description": "Prompt board — pick prompt terms inside the DSH page and run local ComfyUI workflows without leaving the app",
   "type": "module",
   "license": "MIT",
@@ -54,7 +54,7 @@
       "patch": "./cordis.patch.yml"
     },
     "engines": {
-      "dsh": ">=0.2.1-rc.1 <0.3.0"
+      "dsh": ">=0.2.1-rc.1 <0.3.0 || 0.3.0-rc.2"
     },
     "client": {
       "platform": "web",

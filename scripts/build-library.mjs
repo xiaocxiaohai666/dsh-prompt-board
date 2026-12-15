@@ -15,6 +15,7 @@
  *
  * 路径不在源码里写死：环境变量 > 命令行 > 默认值，见 scripts/_args.mjs。
  */
+import {userDir,saveLibrary} from "../lib/storage.js";
 import { readFile, readdir, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
@@ -58,7 +59,7 @@ const SPEC = [
     flag: "out",
     env: "PROMPT_BOARD_LIBRARY_OUT",
     kind: "path",
-    default: join(DATA, "library.json"),
+    default: join(userDir, "library.json"),
     label: "输出文件",
     desc: "写到这里",
   },
@@ -66,7 +67,7 @@ const SPEC = [
 
 const ARGS = parseArgs(SPEC, process.argv.slice(2), {
   script: "build-library.mjs",
-  description: "把本机现成词库归一成 data/library.json（只读源，不发明词）。",
+  description: "把本机现成词库归一成用户词库（只读源，不发明词）。",
 });
 if (ARGS.help) {
   printHelp(ARGS);
@@ -625,8 +626,12 @@ async function main() {
     terms: uniq,
   };
 
-  await mkdir(dirname(OUT_FILE), { recursive: true });
-  await writeFile(OUT_FILE, JSON.stringify(out, null, 1), "utf8");
+  if (OUT_FILE === join(userDir, "library.json")) {
+    await saveLibrary(out);
+  } else {
+    await mkdir(dirname(OUT_FILE), { recursive: true });
+    await writeFile(OUT_FILE, JSON.stringify(out, null, 1), "utf8");
+  }
   console.log(JSON.stringify(out.stats, null, 2));
   console.log("写出:", OUT_FILE);
 }

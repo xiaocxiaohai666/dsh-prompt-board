@@ -28,6 +28,7 @@
  * 路径不在源码里写死：环境变量 > 命令行 > 默认值，见 scripts/_args.mjs。
  */
 
+import {stateDir} from "../lib/storage.js";
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,7 +52,7 @@ const SPEC = [
     flag: 'out',
     env: 'PROMPT_BOARD_POSES_OUT',
     kind: 'path',
-    default: path.join(PLUGIN_ROOT, 'data', 'poses.json'),
+    default: path.join(stateDir, 'poses.json'),
     label: '输出文件',
     desc: '写到这里',
   },

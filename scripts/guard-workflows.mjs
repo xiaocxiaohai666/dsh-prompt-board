@@ -37,13 +37,14 @@
  *   node scripts/guard-workflows.mjs --strict     # 把 fixable 也算失败（提交前用）
  */
 
+import {stateDir} from "../lib/storage.js";
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
-const WF_FILE = join(ROOT, "data", "workflows.json");
+const WF_FILE = join(stateDir, "workflows.json");
 
 const args = process.argv.slice(2);
 const AS_JSON = args.includes("--json");

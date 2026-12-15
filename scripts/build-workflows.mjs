@@ -16,6 +16,7 @@
  *
  * 扫描目录不在源码里写死：环境变量 > 命令行 > lib/scan-workflows.js 的 DEFAULT_DIRS。
  */
+import {stateDir} from "../lib/storage.js";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -25,7 +26,7 @@ import { parseArgs, printHelp, printEffective } from "./_args.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
-const DATA = join(ROOT, "data");
+const DATA = stateDir;
 const OUT = join(DATA, "workflows.json");
 
 const SPEC = [

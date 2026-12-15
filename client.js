@@ -729,7 +729,7 @@ window.__ModuleLoader__.load({
 
       library: null,
       workflows: [],
-      workflowMeta: {},
+      workflowMeta: {}, personal:{}, personalReady:false, quick:"",preview:"",
       refSlots: {},
       poses: null,
       comfy: null,
@@ -953,7 +953,7 @@ window.__ModuleLoader__.load({
         const patch = {
           library: d.library || { groups: [], terms: [] },
           workflows: list,
-          workflowMeta: d.workflowMeta || {},
+          workflowMeta: d.workflowMeta || {}, bootWarnings:d.warnings||[],
           // 参考图槽位表：Host 读工作流文件得到的真实默认值，带 current 文件名。
           // 不接进来 refNodes() 就只能走 graph 回退，槽位角色全变「参考图」。
           refSlots: d.refSlots || {},
@@ -970,6 +970,7 @@ window.__ModuleLoader__.load({
           Object.assign(patch, applyDefaults(pick));
         }
         set(patch);
+        api("/prompt-board/personal").then(d=>set({personal:d.personal,personalReady:true})).catch(e=>set({error:e.message}));
       } catch (e) {
         set({ booting: false, bootError: String(e.message || e) });
       }
@@ -1167,8 +1168,9 @@ window.__ModuleLoader__.load({
       if (/无下拉列表可校验/.test(s)) {
         return { level: "ok", verdict: "正常", why: "该类节点没有下拉可校验，非故障" };
       }
-      // 兜底：未识别的都按正常处理，避免误报吓人
-      return { level: "ok", verdict: "正常", why: "已核对，不影响日常出图" };
+      // 缺正向接线单独提示，其他未知告警保留待核实状态
+      if (/没找到被 KSampler positive/.test(s))return {level:"error",verdict:"异常",why:"正向提示词可能无法写入，请检查节点接线"};
+      return { level: "unknown", verdict: "待核实", why: "未识别此告警，请核对工作流" };
     }
 
     /** 把工作流自带的告警逐条渲染成「【正常/异常】告警 — 理由」的形式。 */
@@ -1183,7 +1185,7 @@ window.__ModuleLoader__.load({
             "div",
             { key: i, style: { marginBottom: 6, lineHeight: 1.5 } },
             h("span", {
-              className: v.level === "error" ? "pb-err" : "pb-ok",
+              className: v.level === "error" ? "pb-err" : v.level === "ok" ? "pb-ok" : "pb-warn",
               style: { fontWeight: 600, marginRight: 6 },
             }, `【${v.verdict}】`),
             h("span", null, String(w)),
@@ -1303,7 +1305,42 @@ window.__ModuleLoader__.load({
       return en || zh;
     }
 
+    const termId=t=>JSON.stringify([t.group,t.en]);
+    let saving=Promise.resolve();
+    function remember(patch){
+      if(!S.personalReady){set({error:"个人数据尚未加载，暂不保存"});return}
+      const personal={...S.personal,...patch};
+      set({personal});
+      saving=saving.then(()=>api("/prompt-board/personal",{method:"POST",body:personal}))
+        .catch(e=>set({error:"个人数据未保存："+e.message}));
+    }
+    function optionsNow(){
+      return Object.fromEntries(["workflowId","positive","negative","seed","steps","cfg","width","height","lora","refImage","refImages"].map(k=>[k,S[k]]));
+    }
+    function Inspector({s}){
+      const [left,a]=useState(1),[right,b]=useState(0),[name,label]=useState("");
+      const {runs=[],presets=[]}=s.personal;
+      const checks=s.checks||{},g=checks.guard;
+      const button=(text,onClick)=>h("button",{type:"button",className:"pb-chip",onClick},text);
+      const compare=(v,setV)=>h("select",{value:v,onChange:e=>setV(+e.target.value)},runs.map((run,i)=>h("option",{key:i,value:i},run.at+" "+run.options.workflowId)));
+      const x=runs[left]?.options||{},y=runs[right]?.options||{};
+      const diff=Object.keys(y).filter(k=>JSON.stringify(x[k])!==JSON.stringify(y[k]));
+      return h("details",{style:{padding:"5px 0",overflowWrap:"anywhere"}},
+        h("summary",{style:{cursor:"pointer"}},"诊断 · 参数预览 · 预设与对比"),
+        h("div",null,s.workflows.length+" 个工作流 · "+(checks.pending?"后台检查中":g?.available?(g.ok?"检查通过":"发现异常"):(g?.reason||"尚未检查"))),
+        checks.meta?.reason&&h("div",null,checks.meta.reason),
+        ...(s.bootWarnings||[]).map((w,i)=>h("div",{key:i},w.message)),
+        ...(g?.problems||[]).filter(p=>p.issues.length).map((p,i)=>h("div",{key:i},p.name+" · "+p.issues.map(j=>j.msg).join(" / "))),
+        button("预览实际节点参数",()=>runWorkflow(true)),
+        s.preview&&h("pre",{style:{maxHeight:200,overflow:"auto",whiteSpace:"pre-wrap"}},s.preview),
+        h("div",null,h("input",{value:name,placeholder:"预设名称",maxLength:60,onChange:e=>label(e.target.value)}),
+          button("保存预设",()=>{if(name.trim()&&!presets.some(p=>p.name===name.trim())){remember({presets:[{name:name.trim(),options:optionsNow()},...presets]});label("")}else set({error:"请输入未使用的预设名称"})})),
+        ...presets.map((p,i)=>h("div",{key:p.name},button(p.name,()=>{if(!s.workflows.some(w=>wfKey(w)===p.options.workflowId))return set({error:"预设对应的工作流不存在"});set({...p.options,preview:""})}),button("移除",()=>remember({presets:presets.filter((_,j)=>i!==j)})))),
+        runs.length>=2?h("div",null,compare(left,a)," → ",compare(right,b),...diff.map(k=>h("div",{key:k},k+" · "+JSON.stringify(x[k])+" → "+JSON.stringify(y[k]))),!diff.length?"参数一致":null):"提交两次后可对比最近 20 次参数",
+        runs.length?button("清空对比记录",()=>remember({runs:[]})):null)
+    }
     function appendTerm(term, group) {
+      remember({recent:[termId(term),...(S.personal.recent||[]).filter(k=>k!==termId(term))].slice(0,40)});
       const box = S.target === "negative" ? "negative" : "positive";
       const text = displayText(term);
       const join = (group && group.join) || ", ";
@@ -1330,11 +1367,12 @@ window.__ModuleLoader__.load({
 
     /* ------------------------------------------------------------ 运行 */
 
-    async function runWorkflow() {
+    async function runWorkflow(preview=false) {
+      preview=preview===true;
       const wf = currentWorkflow();
       // ComfyUI 没起来时直接说清原因，别让请求走到后端再吃一个 503
       // （那要多等一轮网络，而且用户点完到报错之间没有任何反馈）。
-      if (comfyDown()) {
+      if (!preview && comfyDown()) {
         set({ error: comfyDownText(), state: "error", tab: "workflow" });
         return;
       }
@@ -1383,7 +1421,7 @@ window.__ModuleLoader__.load({
           return;
         }
       }
-      set({ running: true, error: "", notice: "", images: [], state: "running", elapsed: 0, promptId: "", progress: null });
+      if(!preview)set({ running: true, error: "", notice: "", images: [], state: "running", elapsed: 0, promptId: "", progress: null });
       try {
         const body = {
           workflowId: wfKey(wf),
@@ -1405,7 +1443,13 @@ window.__ModuleLoader__.load({
           body.refImages = S.refImages;
           delete body.refImage;
         }
+        if(preview){
+          const d=await api("/prompt-board/run",{method:"POST",body:{...body,preview:true}});
+          set({preview:JSON.stringify({skipped:d.skipped,nodes:d.workflow},null,2),error:""});return;
+        }
+        const options=optionsNow();
         const d = await api("/prompt-board/run", { method: "POST", body });
+        remember({runs:[{at:new Date().toLocaleString(),id:d.promptId,options},...(S.personal.runs||[])].slice(0,20)});
         // 后端把越界钳制写进 skipped，必须显示出来。
         // 不显示的话用户手打 width=0 会拿到一张 16x512 的废图却以为参数生效了
         // （0 不是空串，前端空值守卫拦不住）。
@@ -1954,9 +1998,10 @@ window.__ModuleLoader__.load({
           className: "pb-term",
           "data-risk": term.sensitive ? "sensitive" : "neutral",
           title: [term.note, term.zh_missing ? "无中文译名" : ""].filter(Boolean).join(" · ") || displayText(term),
+          onContextMenu:e=>{e.preventDefault();const id=termId(term),f=S.personal.favorites||[];remember({favorites:f.includes(id)?f.filter(k=>k!==id):[id,...f]})},
           onClick: () => appendTerm(term, group),
         },
-        en || zh,
+        (S.personal.favorites||[]).includes(termId(term))?"★ "+(en||zh):en||zh,
         en && zh ? h("em", null, `(${zh})`) : null,
         en && !zh ? h("em", { className: "pb-miss" }, "EN") : null,
       );
@@ -2006,6 +2051,7 @@ window.__ModuleLoader__.load({
       const neutralCount = scopedTerms.length - sensitiveCount;
 
       const shown = scopedTerms.filter((term) => {
+        if(s.quick&&!(s.personal[s.quick]||[]).includes(termId(term)))return false;
         if (s.group && term.group !== s.group) return false;
         if (s.risk === "sensitive" && !term.sensitive) return false;
         if (s.risk === "neutral" && term.sensitive) return false;
@@ -2085,6 +2131,7 @@ window.__ModuleLoader__.load({
             onClick: () => set({ target: "negative", group: "" }),
           }, t("board.target.negative")),
         ),
+        h("div",{className:"pb-row"},...["favorites","recent"].map((key,i)=>h("button",{key,type:"button",className:"pb-chip","data-on":s.quick===key?"1":"0",onClick:()=>set({quick:s.quick===key?"":key,group:""})},i?"最近使用":"收藏")),h("small",null,"右键词条切换收藏")),
         // 分组栏与筛选栏之间加一道分隔线，两块位置一眼能分开
         h("div", { className: "pb-divider" }),
         h(
@@ -3226,6 +3273,19 @@ window.__ModuleLoader__.load({
     function Board() {
       const s = useStore();
       useStatePoller();
+      useEffect(()=>{
+        if(!s.open||s.booting||!s.library)return;
+        let stop=false,timer;
+        async function poll(){
+          try{
+            const checks=await api("/prompt-board/checks");
+            if(stop)return;
+            set({checks,workflowMeta:checks.workflowMeta});
+            if(checks.pending)timer=setTimeout(poll,2000);
+          }catch(e){if(!stop)set({error:e.message})}
+        }
+        poll();return ()=>{stop=true;clearTimeout(timer)}
+      },[s.open,s.booting,s.library]);
 
       const dragging = useRef(null);
 
@@ -3373,6 +3433,7 @@ window.__ModuleLoader__.load({
             "div",
             { className: "pb-body" },
             s.bootError ? h("div", { className: "pb-err" }, s.bootError) : null,
+            s.library ? h(Inspector,{s}) : null,
             s.tab === "library" ? h(LibraryTab, { s }) : null,
             s.tab === "workflow" ? h(WorkflowTab, { s }) : null,
             s.tab === "live" ? h(LiveTab) : null,

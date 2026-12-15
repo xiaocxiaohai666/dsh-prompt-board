@@ -23,6 +23,7 @@
  *   - `definitions.subgraphs` 里的 uuid 是**子图定义**，不是缺失节点，必须展开后再体检。
  *   - index.js 对 format!=="api" 直接 400，对 disabled 直接 400。
  */
+import {stateDir} from "../lib/storage.js";
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,8 +31,8 @@ import { parseArgs, printHelp, printEffective, comfyInner } from "./_args.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
-const WF_FILE = join(ROOT, "data", "workflows.json");
-const OUT_FILE = join(ROOT, "data", "workflow-meta.json");
+const WF_FILE = join(stateDir, "workflows.json");
+const OUT_FILE = join(stateDir, "workflow-meta.json");
 
 const SPEC = [
   {
