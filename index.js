@@ -19,7 +19,7 @@ import { createRefImageService } from "./lib/refimage.js";
 import { probeEnvironment } from "./lib/env-probe.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-import {stateDir as DATA_DIR,userDir,saveLibrary} from "./lib/storage.js";
+import {stateDir as DATA_DIR,userDir,saveLibrary,usingBundled} from "./lib/storage.js";
 
 const LIB_FILE = () => join(userDir, "library.json");
 const WF_FILE = () => join(DATA_DIR, "workflows.json");
@@ -1173,6 +1173,13 @@ function routeSpecs(cfg) {
         // 数据文件坏了必须报出来。readJsonFile 失败时返回的是空骨架，
         // 面板会显示「0 个词条、0 个工作流」——和「还没生成过」长得一模一样，
         // 用户只会以为插件没装好，实际是 JSON 少了一个括号。
+        // 本地生成、不随包发布的数据：缺就告诉用户跑哪条命令，而不是让他对着空列表猜。
+        const GEN_CMD = {
+          "library.json": "node scripts/build-library.mjs",
+          "workflows.json": "node scripts/build-workflows.mjs",
+          "poses.json": "node scripts/build-poses.mjs",
+          "workflow-meta.json": "node scripts/build-workflow-meta.mjs",
+        };
         const dataWarnings = [];
         for (const [label, file, val] of [
           ["library.json", LIB_FILE(), library],
@@ -1181,7 +1188,7 @@ function routeSpecs(cfg) {
           ["workflow-meta.json", WFMETA_FILE(), wfMeta],
         ]) {
           if (!existsSync(file)) {
-            dataWarnings.push({ field: label, level: "warn", message: `数据文件不存在：${file}` });
+            dataWarnings.push({ field: label, level: "warn", message: `数据文件不存在：${file}（可跑 ${GEN_CMD[label]} 生成；不跑也能出图，只是少了这块数据）` });
             continue;
           }
           // 读出来是空骨架且文件非空 → 解析失败被兜底了
@@ -1189,6 +1196,14 @@ function routeSpecs(cfg) {
           if (size > 2 && !val) {
             dataWarnings.push({ field: label, level: "error", message: `数据文件解析失败：${file}` });
           }
+        }
+        // 落点退回随包目录 = 用户数据写进插件安装目录，升级/重装会被覆盖。
+        // 静默降级是公开发布的大忌，必须在这里明说。
+        if (usingBundled) {
+          dataWarnings.push({
+            field: "storage", level: "warn",
+            message: "用户数据落点退回插件安装目录，升级/重装会覆盖自定义词库与个人数据。设 PROMPT_BOARD_DATA_DIR（或 PROMPT_BOARD_USER_DIR / PROMPT_BOARD_STATE_DIR）指向用户目录后重启即可。",
+          });
         }
         if (!Array.isArray(workflows.workflows) && !Array.isArray(workflows)) {
           dataWarnings.push({ field: "workflows.json", level: "error", message: "workflows 字段既不是数组也不是 { workflows: [] }" });
@@ -1266,6 +1281,7 @@ function routeSpecs(cfg) {
         if(req.method!=="GET")return fail(res,405,"method_not_allowed","GET only");
         const meta=await readJsonFile(WFMETA_FILE(),{items:[]});
         sendJson(res,200,{ok:true,pending:!!checking,guard:GUARD_LAST,meta:lastMeta,checkedAt,
+          storage:{stateDir:DATA_DIR,userDir,usingBundled},
           workflowMeta:Object.fromEntries((meta.items||[]).map(i=>[i.name||i.id,i]))});
       },
     },

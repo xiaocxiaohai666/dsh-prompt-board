@@ -23,6 +23,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { existsSync } from "node:fs";
 import { runChecks, printRows, resolveDshRoot } from "./compat-check.mjs";
+import { runStorageChecks } from "./check-storage.mjs";
 import { parseArgs, printHelp, printEffective, textWidth } from "./_args.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -210,8 +211,9 @@ async function main() {
   });
   const helps = checkBuildHelps();
   const guard = checkGuard();
+  const storage = await runStorageChecks();
 
-  const rows = [...compat.rows, ...helps, guard];
+  const rows = [...compat.rows, ...helps, ...storage, guard];
   const failed = rows.filter((r) => r.status === "FAIL");
   const warned = rows.filter((r) => r.status === "WARN");
   const skipped = rows.filter((r) => r.status === "SKIP");
