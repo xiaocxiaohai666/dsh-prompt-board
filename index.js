@@ -629,6 +629,13 @@ let TRACKER = null;
 let SYNCER = null;
 /** comfy 探测缓存，避免每 2 秒轮询都打一次 8188。 */
 let comfyCache = { at: 0, value: null };
+/** 自动发现失败的负缓存时间戳：15 秒内不重复跑 netstat。 */
+let comfyDiscoverMissAt = 0;
+const COMFY_DISCOVER_NEG_MS = 15000;
+/** lib/comfy-discover.js 的懒加载 promise；模块缺失时为 null，探测退回原路径。 */
+let comfyDiscoverMod = null;
+/** comfyAlive 并发去重：/boot /state /ping 同时来时只跑一次探测/发现。 */
+let comfyAliveInFlight = null;
 
 /**
  * 统一的错误响应体。
@@ -933,24 +940,106 @@ function comfyUrl(path, params) {
   return u.toString();
 }
 
-/** 探测 ComfyUI 是否在线（3 秒缓存） */
+/** 懒加载自动发现模块；缺失或形状不对时返回 null（主流程退回原 8188 探测）。 */
+function loadComfyDiscover() {
+  if (!comfyDiscoverMod) {
+    comfyDiscoverMod = import("./lib/comfy-discover.js")
+      .then((m) => (m
+        && typeof m.probeComfySystemStats === "function"
+        && typeof m.discoverComfy === "function"
+        ? m : null))
+      .catch(() => null);
+  }
+  return comfyDiscoverMod;
+}
+
+/**
+ * 探测 ComfyUI 是否在线（3 秒缓存）。
+ *
+ * 先探当前 CFG.comfyUrl；不通时自动发现本机 ComfyUI 端口，找到就把运行时
+ * CFG.comfyUrl 切到新地址（不写回配置文件/环境变量），并返回 auto:true。
+ * 发现失败做 15 秒负缓存，避免每 3 秒轮询都跑 netstat。
+ * 所有分支返回对象都带 url 字段，前端据此显示当前实际地址。
+ */
 async function comfyAlive() {
   const now = Date.now();
   if (comfyCache.value && now - comfyCache.at < 3000) return comfyCache.value;
-  let value;
-  try {
-    const r = await fetch(comfyUrl("/system_stats"), { signal: AbortSignal.timeout(3000) });
-    if (!r.ok) {
-      value = { ok: false, error: `HTTP ${r.status}` };
+  if (comfyAliveInFlight) return comfyAliveInFlight;
+  const task = (async () => {
+    let value;
+    const mod = await loadComfyDiscover();
+
+    // 1) 探当前配置的地址（模块缺失时用内联旧逻辑，保持原行为）
+    let direct;
+    if (!mod) {
+      try {
+        const r = await fetch(comfyUrl("/system_stats"), { signal: AbortSignal.timeout(3000) });
+        if (!r.ok) {
+          direct = { ok: false, url: CFG.comfyUrl, error: `HTTP ${r.status}` };
+        } else {
+          const d = await r.json();
+          const sys = d && typeof d === "object" && !Array.isArray(d) ? d.system : null;
+          if (!sys || typeof sys !== "object" || Array.isArray(sys)) {
+            direct = { ok: false, url: CFG.comfyUrl, error: "响应不是 ComfyUI" };
+          } else {
+            direct = {
+              ok: true,
+              url: CFG.comfyUrl,
+              version: sys.comfyui_version || "",
+              ramFree: sys.ram_free || 0,
+            };
+          }
+        }
+      } catch (e) {
+        direct = { ok: false, url: CFG.comfyUrl, error: String(e?.message || e) };
+      }
     } else {
-      const d = await r.json();
-      value = { ok: true, version: d?.system?.comfyui_version || "", ramFree: d?.system?.ram_free || 0 };
+      const r = await mod.probeComfySystemStats(CFG.comfyUrl, 3000);
+      direct = r.ok
+        ? { ok: true, url: CFG.comfyUrl, version: r.version || "", ramFree: r.ramFree || 0 }
+        : { ok: false, url: CFG.comfyUrl, error: r.error || "comfy unreachable" };
     }
-  } catch (e) {
-    value = { ok: false, error: String(e?.message || e) };
+
+    // 2) 当前地址不通 → 自动发现本机端口（带 15 秒负缓存）
+    if (direct.ok || !mod) {
+      value = direct;
+    } else if (comfyDiscoverMissAt && Date.now() - comfyDiscoverMissAt < COMFY_DISCOVER_NEG_MS) {
+      value = direct;
+    } else {
+      let found = { ok: false };
+      try {
+        found = await mod.discoverComfy({ timeoutMs: 600 });
+      } catch {
+        found = { ok: false };
+      }
+      if (found && found.ok && found.url) {
+        CFG.comfyUrl = found.url;
+        comfyDiscoverMissAt = 0;
+        if (TRACKER && typeof TRACKER.setBaseUrl === "function") {
+          try { TRACKER.setBaseUrl(CFG.comfyUrl); } catch { /* 进度跟踪器刷新失败不影响探测 */ }
+        }
+        value = {
+          ok: true,
+          url: CFG.comfyUrl,
+          auto: true,
+          version: found.version || "",
+          ramFree: found.ramFree || 0,
+        };
+      } else {
+        comfyDiscoverMissAt = Date.now();
+        value = { ok: false, url: CFG.comfyUrl, error: direct.error || "ComfyUI 未启动" };
+      }
+    }
+
+    comfyCache = { at: Date.now(), value };
+    return value;
+  })();
+  comfyAliveInFlight = task;
+  try {
+    return await task;
+  } finally {
+    if (comfyAliveInFlight === task) comfyAliveInFlight = null;
   }
-  comfyCache = { at: now, value };
-  return value;
 }
 
 /**
@@ -1913,6 +2002,9 @@ function routeSpecs(cfg) {
         const skipModels = u.searchParams.get("models") === "0";
 
         if (fresh) {
+          // 重新探测：清 comfy 在线缓存与自动发现负缓存，让 comfyAlive 能重跑端口发现。
+          comfyCache = { at: 0, value: null };
+          comfyDiscoverMissAt = 0;
           // 动态 import 一次拿到 clearProbeCache，避免顶部再引一个符号。
           try {
             const m = await import("./lib/env-probe.js");
@@ -1920,6 +2012,8 @@ function routeSpecs(cfg) {
           } catch { /* 清缓存失败不影响本次重扫 */ }
         }
 
+        // 先探一次：不通时自动发现本机端口并更新 CFG.comfyUrl，再交给 probeEnvironment。
+        await comfyAlive();
         const wfDoc = await readJsonFile(WF_FILE(), { workflows: [] });
         let env;
         try {

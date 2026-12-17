@@ -3,6 +3,7 @@
  *
  * 界面入口：
  *   - conversation.session.header.utilities → 会话标题栏右上角、… 菜单左边的图标按钮
+ *   - conversation.hero.frame（hero=true）→ 新对话空态页右下角的画板入口（无会话/空白草稿会话）
  *   - shell.overlay → 点击后展开的画板浮层（帧级，不新开窗口、不新开网址）
  *
  * 数据与动作全部经 Host 的 /prompt-board/* 路由，前端不直连 ComfyUI。
@@ -1644,6 +1645,7 @@ window.__ModuleLoader__.load({
             const patch = {};
             if (d.progress) patch.progress = d.progress;
             if (d.comfy) patch.comfy = d.comfy;
+            if (d.comfy && d.comfy.url) patch.comfyUrl = d.comfy.url;
 
             const v = d.versions || {};
             const libChanged = v.library !== undefined && v.library !== S.versions.library && S.versions.library !== 0;
@@ -1724,10 +1726,18 @@ window.__ModuleLoader__.load({
 .pb-head-btn[data-on="1"]{background:var(--dsw-alias-button-ghost-active-fill,rgba(127,127,127,.18));color:var(--dsw-alias-brand-primary,inherit)}
 .pb-head-btn svg{display:block;flex:none}
 
+/* 新对话空态入口（conversation.hero.frame hook 层）：右下角悬浮胶囊按钮。
+   z-index 取 2147483550：高于本机的 dsh-completed-ding(2147483200) 与 dsh-purge dock(2147483000)，
+   低于画板浮层 .pb-overlay(2147483600)，打开画板后被遮罩盖住。 */
+.pb-hero-entry{position:fixed;right:24px;bottom:24px;z-index:2147483550;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.28));border-radius:999px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.12));color:var(--dsw-alias-label-primary,inherit);box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer;font:inherit;font-size:13px;line-height:1;white-space:nowrap}
+.pb-hero-entry:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14))}
+.pb-hero-entry[data-on="1"]{background:var(--dsw-alias-button-ghost-active-fill,rgba(127,127,127,.18));color:var(--dsw-alias-brand-primary,inherit)}
+.pb-hero-entry svg{display:block;flex:none}
+
 /* 层级说明：本机 dsh-completed-ding 用 2147483200，dsh-purge 的 dshp-dock 用 2147483000。
    画板是抽屉式浮层，必须压在它们之上，否则连关闭按钮都会被盖住——实测发生过。
    取 2147483600，离 CSS 上限 2147483647 只留 47，给宿主自己的极端层留一口气。 */
-.pb-overlay{position:fixed;inset:0;z-index:2147483600;display:flex;justify-content:flex-end;pointer-events:none;font-size:13px;color:var(--dsw-alias-label-primary,inherit)}
+.pb-overlay{position:fixed;inset:0;z-index:2147483600;display:flex;justify-content:flex-end;pointer-events:none;font-size:13px;color:var(--dsw-alias-label-primary,var(--pb-fb-fg,#eaeaea))}
 /* 点击遮罩关面板用的透明热区。
    不加任何底色——之前铺了半透明底，结果整个页面蒙上一层粉色，很丑。
    z-index 必须低于 .pb-panel，否则会盖住面板吃掉点击（关闭按钮曾经因此点不动）。 */
@@ -1736,7 +1746,7 @@ window.__ModuleLoader__.load({
   /* 面板本体带一点品牌色，和右侧页面区分开；页面本身不受影响。
      透明度只作用于背景色，文字始终不透明。 */
   background:color-mix(in srgb,
-    color-mix(in srgb, var(--dsw-alias-brand-primary,#5b8fd6) 7%, var(--dsw-alias-bg-layer-1,#1b1b20))
+    color-mix(in srgb, var(--dsw-alias-brand-primary,var(--pb-fb-fg,#eaeaea)) 7%, var(--dsw-alias-bg-layer-1,var(--pb-fb-bg,#1b1b20)))
     calc(var(--pb-alpha, 100) * 1%), transparent);
   border-left:1px solid color-mix(in srgb, var(--dsw-alias-brand-primary,#5b8fd6) 32%, var(--dsw-alias-border-l2,rgba(127,127,127,.3)));
   box-shadow:-10px 0 40px rgba(0,0,0,.22);backdrop-filter:blur(6px)}
@@ -1838,7 +1848,7 @@ window.__ModuleLoader__.load({
 .pb-foot{border-top:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));padding:10px 14px 12px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-2,transparent) 70%,transparent)}
 .pb-tagrow{display:flex;align-items:center;gap:6px;margin-bottom:4px}
 .pb-tag{font-size:11px;color:var(--dsw-alias-label-tertiary,inherit);min-width:52px}
-.pb-area{width:100%;box-sizing:border-box;resize:vertical;min-height:48px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3));background:var(--dsw-alias-bg-layer-1,Canvas);color:inherit;border-radius:6px;padding:6px 8px;font:inherit;font-size:12px;line-height:1.55}
+.pb-area{width:100%;box-sizing:border-box;resize:vertical;min-height:48px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3));background:var(--dsw-alias-bg-layer-1,var(--pb-fb-bg,Canvas));color:inherit;border-radius:6px;padding:6px 8px;font:inherit;font-size:12px;line-height:1.55}
 .pb-area.neg:disabled{opacity:.45;cursor:not-allowed}
 .pb-area.neg{min-height:34px}
 .pb-actions{display:flex;gap:8px;align-items:center;margin-top:10px}
@@ -1963,6 +1973,17 @@ window.__ModuleLoader__.load({
 
     /* ------------------------------------------------------------ 组件 */
 
+    // 会话头入口与新对话空态入口共用同一套开关逻辑，保证行为一致。
+    function toggleBoardEntry() {
+      const next = !S.open;
+      set({ open: next });
+      if (next && !S.library) boot();
+      // 打开面板时探一次环境（跳过模型目录扫描，首屏要快）。
+      // 每次打开都探：用户很可能是「刚启动了 ComfyUI 再打开面板」，
+      // 缓存住上一次的「连不上」会让他以为还是坏的。
+      if (next) probeEnv({ skipModels: true });
+    }
+
     function HeaderButton() {
       const s = useStore();
       return h(
@@ -1974,18 +1995,34 @@ window.__ModuleLoader__.load({
           "aria-label": t("board.open"),
           "aria-pressed": s.open ? "true" : "false",
           "data-on": s.open ? "1" : "0",
-          onClick: () => {
-            const next = !S.open;
-            set({ open: next });
-            if (next && !S.library) boot();
-            // 打开面板时探一次环境（跳过模型目录扫描，首屏要快）。
-            // 每次打开都探：用户很可能是「刚启动了 ComfyUI 再打开面板」，
-            // 缓存住上一次的「连不上」会让他以为还是坏的。
-            if (next) probeEnv({ skipModels: true });
-          },
+          onClick: toggleBoardEntry,
         },
         ICON,
       );
+    }
+
+    function HeroButton() {
+      const s = useStore();
+      return h(
+        "button",
+        {
+          type: "button",
+          className: "pb-hero-entry",
+          title: t("board.open"),
+          "aria-label": t("board.open"),
+          "aria-pressed": s.open ? "true" : "false",
+          "data-on": s.open ? "1" : "0",
+          onClick: toggleBoardEntry,
+        },
+        ICON,
+        h("span", null, t("board.title")),
+      );
+    }
+
+    // conversation.hero.frame 是 hoc 包裹槽：ownerProps.hero=true 表示空白独立首页
+    //（无会话，或空白草稿会话）；非 hero 只透传 children，children 最多渲染一次。
+    function HeroFrameEntry({ hero, children }) {
+      return h(React.Fragment, null, children, hero ? h(HeroButton) : null);
     }
 
     function TermChip({ term, group }) {
@@ -3558,6 +3595,71 @@ window.__ModuleLoader__.load({
       );
     }
 
+    /* ------------------------------------------------------------ 主题兜底 */
+    // 宿主主题令牌（--dsw-alias-*）缺失时不能掉进写死的深色：浅色主题下会冒出
+    // 一块深色面板。这里读宿主实际背景/文字亮度，把 --pb-fb-bg / --pb-fb-fg
+    // 写到 documentElement 上，CSS 里的兜底色一律引这两个变量；主题切换时重算。
+    const PB_THEME_FALLBACK = {
+      dark: { bg: "#1b1b20", fg: "#eaeaea" },
+      light: { bg: "#ffffff", fg: "#1b1b1c" },
+    };
+
+    /** "rgb(r, g, b)" / "rgba(...)" → 0..255 亮度；透明或无颜色返回 null。 */
+    function luminanceFromCss(str) {
+      const m = String(str || "").match(/rgba?\(([^)]+)\)/i);
+      if (!m) return null;
+      const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);
+      if (p.length < 3 || p.slice(0, 3).some((x) => !Number.isFinite(x))) return null;
+      const a = p.length >= 4 ? p[3] : 1;
+      if (!(a > 0.25)) return null;
+      return 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+    }
+
+    /** 用哨兵色探令牌是否真的解析成了颜色；令牌缺失时落到哨兵色 → 返回 ""。 */
+    function probeThemeToken(token, prop) {
+      const SENTINEL = "rgb(1, 2, 3)";
+      try {
+        const el = document.createElement("div");
+        el.style.cssText = `position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;visibility:hidden;pointer-events:none;${prop}:var(${token},${SENTINEL})`;
+        document.body.appendChild(el);
+        const v = String(getComputedStyle(el).getPropertyValue(prop) || "");
+        el.remove();
+        return v.replace(/\s+/g, "").toLowerCase() === "rgb(1,2,3)" ? "" : v;
+      } catch {
+        return "";
+      }
+    }
+
+    /** 据宿主真实观感判亮/暗：主题令牌 → 页面背景 → 文字色 → 兜底暗色。 */
+    function detectHostScheme() {
+      const MID = 140; // 0..255 亮度分界，之上算浅色
+      try {
+        let lum = luminanceFromCss(probeThemeToken("--dsw-alias-bg-layer-1", "background-color"));
+        if (lum !== null) return lum >= MID ? "light" : "dark";
+        lum = luminanceFromCss(probeThemeToken("--dsw-alias-label-primary", "color"));
+        if (lum !== null) return lum >= MID ? "dark" : "light";
+        for (const el of [document.body, document.documentElement, document.querySelector("#root")]) {
+          if (!el) continue;
+          lum = luminanceFromCss(getComputedStyle(el).backgroundColor);
+          if (lum !== null) return lum >= MID ? "light" : "dark";
+        }
+        if (document.body) {
+          lum = luminanceFromCss(getComputedStyle(document.body).color);
+          if (lum !== null) return lum >= MID ? "dark" : "light";
+        }
+      } catch { /* 读不到就按暗色兜底 */ }
+      return "dark";
+    }
+
+    function applyThemeFallback() {
+      try {
+        const fb = PB_THEME_FALLBACK[detectHostScheme()] || PB_THEME_FALLBACK.dark;
+        const rootStyle = document.documentElement.style;
+        rootStyle.setProperty("--pb-fb-bg", fb.bg);
+        rootStyle.setProperty("--pb-fb-fg", fb.fg);
+      } catch { /* 读不到样式就留给 CSS 自己的深色默认值 */ }
+    }
+
     /* ------------------------------------------------------------ 入口 */
 
     function apply(ctx) {
@@ -3570,6 +3672,63 @@ window.__ModuleLoader__.load({
       document.head.append(styleTag);
       ctx.effect(() => () => styleTag.remove(), "prompt-board:styles");
 
+      // 主题兜底：初始化 --pb-fb-*，并跟随宿主主题变化（属性/样式表/系统深浅）重算。
+      ctx.effect(() => {
+        const root = document.documentElement;
+        let lastSig = "";
+        let timer = 0;
+        const refresh = () => {
+          let sig;
+          try {
+            const rs = getComputedStyle(root);
+            const bs = document.body ? getComputedStyle(document.body) : null;
+            sig = [
+              rs.getPropertyValue("--dsw-alias-bg-layer-1"),
+              rs.getPropertyValue("--dsw-alias-label-primary"),
+              // DSH 的令牌定义在 body（body[data-ds-dark-theme] 切深浅），这里一并收进签名。
+              bs ? bs.getPropertyValue("--dsw-alias-bg-layer-1") : "",
+              bs ? bs.getPropertyValue("--dsw-alias-label-primary") : "",
+              root.className || "", root.getAttribute("data-theme") || "",
+              document.body ? (document.body.className || "") : "",
+              bs ? bs.backgroundColor : "", bs ? bs.color : "",
+            ].join("|");
+          } catch { sig = ""; }
+          if (sig === lastSig && lastSig !== "") return;
+          lastSig = sig;
+          applyThemeFallback();
+        };
+        refresh();
+        const schedule = () => {
+          if (timer) return;
+          timer = setTimeout(() => { timer = 0; refresh(); }, 60);
+        };
+        let mo = null;
+        if (typeof MutationObserver !== "undefined") {
+          mo = new MutationObserver(schedule);
+          // 不设 attributeFilter：DSH 的深浅主题挂在 body 的 data-ds-dark-theme 上，
+          // 皮肤也可能用任意自定义属性；html/body 属性变化本就稀少，全收即可。
+          const attrs = { attributes: true };
+          mo.observe(root, attrs);
+          if (document.body) mo.observe(document.body, attrs);
+          if (document.head) mo.observe(document.head, { childList: true });
+        }
+        let mq = null;
+        if (typeof matchMedia === "function") {
+          mq = matchMedia("(prefers-color-scheme: dark)");
+          if (mq.addEventListener) mq.addEventListener("change", schedule);
+        }
+        // 皮肤可能只改 CSS 规则不改节点属性，MutationObserver 看不见 → 低频重查兜底。
+        const poll = setInterval(refresh, 2000);
+        return () => {
+          if (timer) clearTimeout(timer);
+          if (mo) mo.disconnect();
+          if (mq && mq.removeEventListener) mq.removeEventListener("change", schedule);
+          clearInterval(poll);
+          root.style.removeProperty("--pb-fb-bg");
+          root.style.removeProperty("--pb-fb-fg");
+        };
+      }, "prompt-board:theme-fallback");
+
       ctx.slots.inject("conversation.session.header.utilities", () =>
         ctx.slots.register(
           {
@@ -3579,6 +3738,16 @@ window.__ModuleLoader__.load({
             label: () => t("board.title"),
           },
           () => h(HeaderButton),
+        ),
+      );
+      ctx.slots.inject("conversation.hero.frame", () =>
+        ctx.slots.register(
+          {
+            name: "conversation.hero.frame",
+            id: "prompt-board.hero-entry",
+            order: 10,
+          },
+          HeroFrameEntry,
         ),
       );
       ctx.slots.inject("shell.overlay", () =>
