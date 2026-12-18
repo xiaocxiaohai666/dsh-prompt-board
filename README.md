@@ -41,9 +41,21 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 
 ## 安装
 
-### 方式 A：从本地目录安装（开发、内测）
+### 方式 A：从 npm 安装（推荐，支持自动更新提示）
 
-**A-1 桌面版（推荐路径）**
+插件管理器只对通过 npm 包名安装的副本检查 registry 版本。要接收"可更新"提示，用它安装：
+
+- **桌面版**：打开 **Plugins**（插件）面板 → **Add plugin**，输入 `dsh-prompt-board`，点「安装」。
+- **其他 profile（web / tui / headless 等）**：
+  ```sh
+  dsh plugin --profile web add dsh-prompt-board
+  ```
+
+之前用本地目录或 GitHub 地址装成 `link:` / git 来源的副本不会自动检查版本；先卸载，再用 npm 包名装一次即可进入更新通道。之后每次发布新版本，插件管理器会显示「可更新」和「更新到 x.y.z」。
+
+### 方式 B：从本地目录安装（开发、内测）
+
+**B-1 桌面版**
 
 Desktop 的 `desktop` profile 由 App 独占，命令行管不了它——`dsh plugin --profile desktop ...` 会被直接拒绝，报 `profile "desktop" is managed exclusively by the Electron application`。所以在桌面版里只能在 App 内装：
 
@@ -56,7 +68,7 @@ Desktop 的 `desktop` profile 由 App 独占，命令行管不了它——`dsh p
 3. 点「安装」，等它把依赖装好并选中这个组合包。新装的 bundle 会通过 HMR 激活；**替换已装版本需要重启**才会加载新的 JavaScript 模块。
 4. 回到任意会话，标题栏右上角出现图标按钮即装好。
 
-**A-2 其他 profile（web / tui / headless 等）走 CLI**
+**B-2 其他 profile（web / tui / headless 等）走 CLI**
 
 `dsh plugin` 只是把参数转发给 profile 目录里的 pnpm。将 `<仓库绝对路径>` 替换为实际 clone 目录：
 
@@ -70,13 +82,13 @@ dsh plugin --profile web add "link:/Users/you/dsh-prompt-board"
 
 也可以传普通绝对路径，pnpm 会把它记成 `link:`。给 agent 装的时候，走 `plugin_manager` 的 `install_bundle`，`target` 传绝对目录，让它自己去装包和选中组合包，不要用 shell 复现这两步。
 
-### 方式 B：从 GitHub clone 后安装
+### 方式 C：从 GitHub clone 后安装
 
 ```sh
 git clone https://github.com/xiaocxiaohai666/dsh-prompt-board.git
 ```
 
-然后按方式 A 装 clone 下来的那个目录：桌面版在 **Plugins → Add plugin** 里填该目录的绝对路径；其他 profile 用
+然后按方式 B 装 clone 下来的那个目录：桌面版在 **Plugins → Add plugin** 里填该目录的绝对路径；其他 profile 用
 
 ```sh
 dsh plugin --profile web add "link:<clone 下来的绝对路径>"
