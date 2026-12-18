@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { createRefImageService } from "./lib/refimage.js";
 import { probeEnvironment } from "./lib/env-probe.js";
+import { createUpdateChecker } from "./lib/update-check.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 import {stateDir as DATA_DIR,userDir,saveLibrary,usingBundled} from "./lib/storage.js";
@@ -41,6 +42,12 @@ function envFirst(name, fallback) {
   const v = process.env[name];
   return typeof v === "string" && v.trim() ? v.trim() : fallback;
 }
+
+/** 只对 npm registry 安装的副本查更新；本地 link/git 安装返回 applicable:false。 */
+const UPDATE_CHECKER = createUpdateChecker({
+  here: HERE,
+  registry: envFirst("PROMPT_BOARD_NPM_REGISTRY", "https://registry.npmjs.org"),
+});
 
 /** ComfyUI 的 API 基地址。 */
 function defaultComfyUrl() {
@@ -1372,6 +1379,19 @@ function routeSpecs(cfg) {
         sendJson(res,200,{ok:true,pending:!!checking,guard:GUARD_LAST,meta:lastMeta,checkedAt,
           storage:{stateDir:DATA_DIR,userDir,usingBundled},
           workflowMeta:Object.fromEntries((meta.items||[]).map(i=>[i.name||i.id,i]))});
+      },
+    },
+    {
+      kind: "exact",
+      path: "/prompt-board/update",
+      handler: async (req, res) => {
+        if (req.method !== "GET") return fail(res, 405, "method_not_allowed", "GET only");
+        try {
+          sendJson(res, 200, await UPDATE_CHECKER.check());
+        } catch {
+          // 更新检查失败完全静默：面板只拿 updateAvailable:false，不显示错误。
+          sendJson(res, 200, { ok: true, applicable: false, installed: UPDATE_CHECKER.version, latest: "", updateAvailable: false });
+        }
       },
     },
     {

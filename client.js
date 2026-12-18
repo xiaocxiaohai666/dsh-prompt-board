@@ -457,6 +457,9 @@ window.__ModuleLoader__.load({
       "board.img.broken": "图加载失败",
       "board.pref.unavailable": "浏览器存储不可用，面板宽度与透明度这次不会记住",
       "board.draft.wfmissing": "草稿指定的工作流不存在：{name}，已保留当前工作流",
+      "board.update.available": "有新版本 {version} · 去插件管理器更新",
+      "board.update.hint": "打开 DSH 插件管理器（Plugins）→ 找到提示词画板 → 更新到 {version}",
+      "board.update.copied": "已复制更新提示：更新到 {version}",
     };
     const EN = {
       "meta.title": "Prompt board",
@@ -600,6 +603,9 @@ window.__ModuleLoader__.load({
       "board.img.broken": "Image failed to load",
       "board.pref.unavailable": "Browser storage is unavailable — panel width and opacity will not be remembered this session",
       "board.draft.wfmissing": "Draft named a workflow that does not exist: {name} — kept the current workflow",
+      "board.update.available": "New version {version} available · update in Plugins",
+      "board.update.hint": "Open DSH Plugins → find Prompt board → update to {version}",
+      "board.update.copied": "Update hint copied: update to {version}",
     };
 
     // 错误码文案灌进两份字典：ERR_TEXT 是唯一源，手抄一遍必然漂移。
@@ -779,6 +785,7 @@ window.__ModuleLoader__.load({
       envError: "",
       envOpen: false,   // 提示条是否展开（默认收起，只显示最高一级那条）
       envAt: 0,
+      updateInfo: null,
 
       panelWidth: readPref(PREF.width, 560, 380, 1200),
       alpha: readPref(PREF.alpha, 100, 35, 100),
@@ -1011,6 +1018,22 @@ window.__ModuleLoader__.load({
       }
     }
 
+    let updatePending = null;
+    async function checkUpdate() {
+      if (updatePending) return updatePending;
+      updatePending = (async () => {
+        try {
+          const d = await api("/prompt-board/update");
+          if (d && d.updateAvailable && d.latest) {
+            set({ updateInfo: { latest: String(d.latest), installed: String(d.installed || "") } });
+          } else {
+            set({ updateInfo: null });
+          }
+        } catch { /* 更新查询失败完全静默，不打扰使用 */ }
+      })().finally(() => { updatePending = null; });
+      return updatePending;
+    }
+
     /** 环境提示里最高的一级：有 error 就先说 error，没有再说 warn。 */
     function worstHint(hints) {
       const list = Array.isArray(hints) ? hints : [];
@@ -1018,6 +1041,32 @@ window.__ModuleLoader__.load({
         || list.find((x) => x && x.level === "warn")
         || list[0]
         || null;
+    }
+
+    /** 很轻的一行更新角标；点击复制“去插件管理器更新”的提示。 */
+    function updateBar(s) {
+      const u = s.updateInfo;
+      if (!u || !u.latest) return null;
+      const hint = t("board.update.hint", { version: u.latest });
+      const copied = () => set({ notice: t("board.update.copied", { version: u.latest }) });
+      return h("button", {
+        type: "button",
+        className: "pb-updatebar",
+        title: hint,
+        onClick: () => {
+          try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+              navigator.clipboard.writeText(hint).then(copied, () => set({ notice: hint }));
+            } else {
+              set({ notice: hint });
+            }
+          } catch {
+            set({ notice: hint });
+          }
+        },
+      },
+      h("span", { className: "pb-update-dot" }),
+      h("span", null, t("board.update.available", { version: u.latest })));
     }
 
     /**
@@ -1777,6 +1826,9 @@ window.__ModuleLoader__.load({
 .pb-tabs{display:flex;gap:2px;padding:8px 12px 0;border-bottom:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25))}
 .pb-tab{border:0;background:transparent;color:var(--dsw-alias-label-tertiary,inherit);cursor:pointer;font:inherit;padding:6px 12px;border-radius:6px 6px 0 0;border-bottom:2px solid transparent}
 .pb-tab[data-on="1"]{color:var(--dsw-alias-label-primary,inherit);border-bottom-color:var(--dsw-alias-brand-primary,currentColor)}
+.pb-updatebar{display:flex;align-items:center;gap:6px;width:100%;padding:5px 12px;border:0;border-bottom:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.2));background:color-mix(in srgb,var(--dsw-alias-brand-primary,#5b8fd6) 10%,transparent);color:var(--dsw-alias-label-primary,inherit);font:inherit;font-size:11.5px;line-height:1.5;text-align:left;cursor:pointer;flex:none}
+.pb-updatebar:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary,#5b8fd6) 16%,transparent)}
+.pb-update-dot{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary,#5b8fd6);flex:none}
 
 .pb-body{flex:1;min-height:0;overflow:auto;padding:12px 14px}
 .pb-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
@@ -1981,7 +2033,10 @@ window.__ModuleLoader__.load({
       // 打开面板时探一次环境（跳过模型目录扫描，首屏要快）。
       // 每次打开都探：用户很可能是「刚启动了 ComfyUI 再打开面板」，
       // 缓存住上一次的「连不上」会让他以为还是坏的。
-      if (next) probeEnv({ skipModels: true });
+      if (next) {
+        probeEnv({ skipModels: true });
+        checkUpdate();
+      }
     }
 
     function HeaderButton() {
@@ -3456,6 +3511,7 @@ window.__ModuleLoader__.load({
               }, t(`board.tab.${key}`) + (key === "result" && s.state === "done" ? ` (${s.images.length})` : "")),
             ),
           ),
+          updateBar(s),
           // 环境探测提示条。
           //
           // 放在 tabs 下面而不是 head 里：head 那一条已经挤了 Esc 提示、标题、
