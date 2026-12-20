@@ -43,7 +43,7 @@
 | **▶ 运行** | 把当前模式的内容交给画布队列（快捷模式发 `state`，全功能模式发节点图）；提交中显示「提交中…」 |
 | **■ 停止** | 取消队列中**正在运行**的那个任务；队列空闲时禁用 |
 
-页面状态保存在浏览器 `localStorage` 的 **`pb.canvas.v1`**（模式、快捷画布状态、全功能节点图、全功能视图偏移；拖动等改动防抖 400ms 写入）。注意 `localStorage` 是**同源共享**的：同一浏览器里的多个标签页共用这一份画布状态，后写覆盖先写；刷新或重开浏览器后还在。
+页面状态保存在浏览器 `localStorage` 的 **`pb.canvas.v1.<标签 id>`**（模式、快捷画布状态、全功能节点图、全功能视图偏移；拖动等改动防抖 400ms 写入）。标签 id 存在 `sessionStorage` 的 `pb.canvas.tab.v1` 里：每个标签页各自一份，刷新保留，关掉标签页后该标签的状态不再使用（旧全局 key `pb.canvas.v1` 只在第一次打开新标签时做一次性迁移，迁完即删）。同一浏览器不同标签页的画布状态互不覆盖。
 
 ---
 
@@ -526,7 +526,8 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 | 用户 catalog 覆盖（可选） | `stateDir/canvas-catalog.json` |
 | 已存工作流索引（画布读取） | 优先 `stateDir/workflows.json`，没有则读随包 `data/workflows.json` |
 | 词库 | 旧画板词库（`GET /prompt-board/library`，用户态 `userDir/library.json`；首次使用从随包 `data/library.json` 播种） |
-| 画布页面状态 | 浏览器 `localStorage` 的 `pb.canvas.v1`（不在磁盘上） |
+| 画布页面状态 | 浏览器 `localStorage` 的 `pb.canvas.v1.<标签 id>`（每个标签一份；标签 id 在 `sessionStorage` 的 `pb.canvas.tab.v1`；不在磁盘上） |
+| 最近提示历史 | 浏览器 `localStorage` 的 `pb.canvas.notices.v1`（最近 20 条，跨标签页/跨会话共享，不在磁盘上） |
 
 `stateDir` 的取值按 `lib/storage.js` 的规则：
 
@@ -552,8 +553,37 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 | `node scripts/check-canvas-quick-wf.mjs` | 快捷画布工作流模式（quick-template 字段与错误码、workflows 摘要增强、真实 `patchWorkflow` 写 prompt/ref/lora/model/seed、run quick + workflowId 入队与拒绝码） | `RESULT 43 passed, 0 failed`（缺工作流库/workflows.json 时 SKIP） |
 | `node scripts/check-canvas-workflows.mjs --index` | 全功能画布「已存工作流 → 节点图 → UI 格式 → uiToApi」roundtrip 保真（镜像前端 `canvasApiToGraph` / `canvasBuildUiExport`，与在线或缓存的 object_info 比对） | `RESULT 50 passed, 0 failed`（工作流库 41 条 + 索引里 ComfyUI 目录的 API 条目 9 条；UI 格式跳过；无 object_info 时 SKIP） |
 | `node scripts/check-canvas-e2e.mjs` | 真机逐类出图（需要 ComfyUI 8188 + 工作流库：i2i / edit / pose / inpaint / upscale / multistage 各跑一条，经转换后提交，验证出图并报告产物路径） | 全量 `RESULT 6 passed, 0 failed`（约 10 分钟；支持 `--only=tag`、`--timeout=` 默认 600 秒；ComfyUI 离线时 SKIP）。本轮 6 类已用手工 runner 全部真机跑通；脚本自身用 `--only=upscale` 实测 PASS |
+| `node scripts/check-canvas-ui.mjs` | 真实浏览器 UI e2e（Playwright-core + Chromium，两个真实标签页）：A/B 标签隔离、刷新后各自状态保留、旧全局 key 迁移一次即删、关 A 开 C 全功能画布为空、「最近提示」跨关标签持久化；不依赖 ComfyUI 出图 | `RESULT 11 passed, 0 failed`（2026-12-20 本机实测；详细用法见下方「UI e2e 脚本用法」；缺凭据/浏览器/页面打不开时 SKIP 退出 0） |
 | `node scripts/compat-check.mjs --no-net` | 旧画板兼容层 + 语法 + 包元数据 + 物料（`--no-net` 跳过 ComfyUI 在线探测） | `合计 47 项：PASS 45 / WARN 1 / SKIP 1 — 可以发布` |
 | `node scripts/verify.mjs --no-net` | 一条命令跑完全部发布前检查（含 compat-check 全量、构建脚本 `--help`、`guard-workflows`、画布离线自检 `check-canvas-core/subgraph/features`） | `统计 61 项：PASS 59 / FAIL 0 / WARN 1 / SKIP 1`，退出码 0（worktree 里需先补齐被 `.gitignore` 的 `data/workflows.json`，并让 `PROMPT_BOARD_STATE_DIR` 指到有 `workflows.json` 的状态目录；否则 `guard-workflows` 会因缺状态文件报错） |
+
+**UI e2e 脚本用法（可选，不进 `verify.mjs` 默认集）**
+
+需要：正在运行的 DSH Web GUI（页面里已加载带「画布」入口的插件）+ 本机 `playwright-core` 与 Chromium。脚本从环境变量读取会话凭据，**不打印、不落盘**；缺凭据 / 缺浏览器 / 页面打不开（HTTP ≥ 400）时打印 SKIP 并退出 0。不依赖 ComfyUI 在线或出图（节点通过「导入 JSON」的真实文件选择链路添加，不提交运行任务）。
+
+```sh
+DSH_SESSION_COOKIE=<本次 DSH Web 会话凭据> node scripts/check-canvas-ui.mjs
+DSH_SESSION_COOKIE=<本次 DSH Web 会话凭据> node scripts/check-canvas-ui.mjs --only=tabs
+DSH_SESSION_COOKIE=<本次 DSH Web 会话凭据> node scripts/check-canvas-ui.mjs --only=tabs,notices
+node scripts/check-canvas-ui.mjs --help
+```
+
+| 环境变量 | 缺省 | 说明 |
+|---|---|---|
+| `DSH_SESSION_COOKIE` | 无（必填） | 写进 `dsh-desktop-session` cookie 的会话凭据；脚本只从环境变量读取，不打印、不写进任何文件；缺失 → SKIP 退出 0 |
+| `PROMPT_BOARD_UI_URL` | `http://127.0.0.1:54818` | 运行中的 DSH Web 地址 |
+| `PROMPT_BOARD_PLAYWRIGHT_PATH` | `D:/Tools/rea/node_modules/playwright-core` | `playwright-core` 包路径（CommonJS `require` 加载） |
+| `PROMPT_BOARD_CHROMIUM_EXE` | `D:/Tools/ms-playwright/chromium-1248/chrome-win64/chrome.exe` | Chromium 可执行文件 |
+| `PROMPT_BOARD_UI_ARTIFACTS` | `%TEMP%/pb-ui-e2e-<时间戳>/` | 失败截图目录（只在有 FAIL 时创建，路径会打印） |
+| `PROMPT_BOARD_UI_HEADED` | 空（headless） | 设为 `1` 时有头运行，方便观察交互 |
+
+三组（可用 `--only=<组名>` 选择，逗号分隔）：
+
+- `tabs`：同一 browser context 开两个真实标签页 A、B（各自独立 `sessionStorage`）。A 切「全功能画布」并导入节点图（101,102）→ B 的全功能画布仍为空（`[data-pbx-node]` 为 0），B 有独立的标签 id / `localStorage` key；B 自己导入节点（201）不影响 A；A、B 各自刷新后节点仍在、标签 id 不变，且 A 的节点不出现在 B、B 的节点不出现在 A。
+- `fresh-tab`：先种一个旧全局 key `pb.canvas.v1`（含标记节点 `LegacyMarker`）→ A 首次点开画布时一次性迁移到自己的 key 且旧 key 被删除 → 点「清空画布」（`window.confirm` 自动接受）清空并导入自己的节点 → 关闭 A，新开标签 C：C 是新的标签 id / 新 key，全功能画布为 0 节点，旧全局 key 不会把旧图复活。
+- `notices`：空画布点「清空画布」→ 出现「画布是空的…」`warn` 提示并写入全局 `pb.canvas.notices.v1` → 关掉 A 再开 C，点顶栏「最近提示」仍能看到这条历史。
+
+每组用全新的 browser context（脚本自己的浏览器数据，用完即关），不改用户浏览器数据；输出 `PASS  <组>/<检查> · <说明> (<秒>)` / `FAIL ...`，末尾 `RESULT N passed, M failed`；全过 exit 0，有 FAIL exit 1。
 
 说明：
 
@@ -587,7 +617,7 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 - [ ] **撤销/重做**：加节点 → Ctrl+Z 撤销 → Ctrl+Y 重做；顶栏 `↶/↷` 同效；在输入框里按 Ctrl+Z 用的是浏览器自带撤销（不会撤销整张图）；载入工作流后 Ctrl+Z 能回到上一张图。
 - [ ] **节点模式/改名/改色**：点标题栏 `●` 循环出静音/旁路/正常，运行后查看是否带 warning；双击标题改名；点 `◐` 换色；导出的工作流里 `title` 是改过的显示名但不影响出图。
 - [ ] **子图展开**：导入一份含 `definitions.subgraphs` 的 UI JSON → 子图实例卡片显示子图名/类型与「展开子图」按钮；点展开后实例消失、出现带 `实例id/` 前缀的内部节点（标题带子图名前缀、颜色/`data-subgraph="1"`），连线与参数保留；拖动/改参/连线/删除内部节点正常；**Ctrl+Z 一步撤回未展开状态**；有嵌套子图时可对内部子图实例逐层再点展开；工具栏「展开全部子图」可一次展开；对自引用/循环定义的子图点展开只弹中文告警、不卡死；展开后「导出 API JSON」与未展开直接导出结果语义一致。
-- [ ] **多标签隔离**：同一浏览器开两个画布标签，A 加节点，B 看自己的图；刷新各自状态还在；「最近提示」关标签再开仍能看到历史。
+- [ ] **多标签隔离**（已由 `node scripts/check-canvas-ui.mjs` 的 `tabs` / `fresh-tab` / `notices` 三组自动覆盖；发版前仍可在真实桌面 WebView 里手点一遍）：同一浏览器开两个画布标签，A 加节点，B 看自己的图；刷新各自状态还在；「最近提示」关标签再开仍能看到历史。
 
 ---
 
@@ -604,7 +634,7 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 - **嵌套子图悬空引用已修复（2026-12-20）**：已修复 131 个 UI 工作流扫描中 11 个悬空实例的根因——① 内层实例输入来源（同层普通节点/兄弟子图实例）漏加当前层前缀；② 子图输出映射直接拼接原始 `origin_id`，未经 `resolveOrigin` 追溯 Reroute / Primitive 字面量 / mode 2 / mode 4 / 嵌套实例输出；③ 子图实例自身 mode 2/4 的下游透传与告警；④ 定义 A→B→A / 自引用无限递归；⑤ 多层 `-10` portMap、实例 widget 字面量覆盖、links 对象/数组双形态、字符串节点 id、嵌套 `a/b::0` 键改写与全层级引用改写。以上均由 `scripts/check-canvas-core.mjs`（Host 合成用例）与 `scripts/check-canvas-subgraph.mjs`（前端展开纯函数 + Host 等价性）覆盖；`scripts/ui2api.mjs` 已改为直接 import `lib/canvas-uiapi.js`，不再维护第二套转换逻辑。**未重扫历史 131 个工作流**；若仍遇到未覆盖的第三方工作流形态，请用 ComfyUI 原生界面确认。
 - **发布状态**：0.4.0（2026-12-20，画布首发）→ 0.4.1 节点库分类分组 → 0.4.2 连线手感 → 0.4.3 交互与报错体验（整卡拖动、连线点删、悬浮提示+最近提示/导出 TXT、错误审计补齐）→ **0.5.0**：控件可拖线变输入口、一键清空画布、拖入非 JSON 明确报错、多 agent 审查修掉的边界问题（清空后重复拖入/子图残留/在途竞态等）。均已发布 npm/GitHub；已装用户需重载插件生效（见 §8）。
 - **Windows 桌面版内嵌 ComfyUI 未做**：顶栏「在 ComfyUI 打开」只是新标签打开 `comfyUrl`，不内嵌 iframe。
-- **画布状态按标签页隔离**：`sessionStorage` 记录标签 id，`localStorage` 按 id 分开存（旧全局 `pb.canvas.v1` 会迁移一次后删除）；关闭标签页后该标签的状态不再复用。
+- **画布状态按标签页隔离**：`sessionStorage` 记录标签 id，`localStorage` 按 id 分开存（旧全局 `pb.canvas.v1` 会迁移一次后删除）；关闭标签页后该标签的状态不再复用，但会留下自己的 `pb.canvas.v1.<标签 id>` 键且不会自动清理（`localStorage` 会持久保留，数量多了只占少量空间，不影响新标签——新标签用新 id 读自己的空 key）。
 - **队列状态单 Host 进程**：队列在 Host 进程内存 + 单份 `canvas-queue.json`；不要同时起两个 DSH 实例共用同一 `stateDir`（未验证，可能互相覆盖）。
 - **全功能转换依赖 `/object_info`**：节点库来自缓存/不可用时的转换可能不完整（会带 warning）；未知节点、动态控件与私有控件可能缺参数，遇到请在 ComfyUI 原生界面处理或补齐节点库后重试。
 - **离线时不能真出图**：`/canvas/run` 会先入队，但没 ComfyUI 就一直排队；离线种子清单里的 LoRA 名称仅展示、不能运行。
@@ -633,6 +663,7 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 | `scripts/check-canvas-quick-wf.mjs` | 新增 | 快捷画布工作流模式离线自检（43 PASS） |
 | `scripts/check-canvas-workflows.mjs` | 新增 | 已存工作流转换 roundtrip 回归（`--index` 156 PASS；`apiToGraph`/`buildUiExport`/`canonicalize` 可复用） |
 | `scripts/check-canvas-e2e.mjs` | 新增 | 全功能画布逐类真机出图 e2e（需 ComfyUI + 工作流库，6 类工作流；`--only=` 可选） |
+| `scripts/check-canvas-ui.mjs` | 新增 | 真实浏览器两标签 UI e2e（标签隔离 / 刷新持久 / 关标签重开 / 最近提示持久化；Playwright + Chromium，手动/CI 可选，不进 verify 默认集；缺凭据/浏览器/页面时 SKIP） |
 | `docs/CANVAS.md` | 新增 | 本文 |
 | `client.js` | **追加** | 画布组件（`CanvasPage` / 快捷画布（含工作流库模式、参考图卡片）/ 全功能画布 / 资产栏 / 侧栏面板 / 队列条 / 混合媒体列表与手写 GLB+WebGL 3D 预览弹层）、`pbx-` 前缀 CSS、`prompt-canvas` locale、错误码文案 `CANVAS_ERR_TEXT`；`apply` 末尾注册 `sidebar.panellist`（order 2）与 `main`（key `prompt-board-canvas`）。旧画板代码未改 |
 | `index.js` | **追加** | `patchWorkflow` 加 export 并注入 canvas helper；`apply` 末尾新增 `ctx.effect` 调 `createCanvasService({ rawConfig, stateDir, pluginDir, helper, logger })` 并注册 11 条路由；旧 `routeSpecs` 与旧路由不动 |
@@ -657,7 +688,7 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 | 全功能画布运行报 `convert_failed` / 节点只读带「!」 | 节点库没加载或节点类型不在当前 `/object_info` 里；启动 ComfyUI 后点节点库「重试」。Reroute / PrimitiveNode / Note 这类只读节点由 Host 转换处理，不影响运行 |
 | 取消运行中的任务报「版本过旧 / 取消不了」 | ComfyUI 不支持 `/api/jobs/{id}/cancel`（`cancel_unsupported`）；去 ComfyUI 界面手动停止 |
 | 全功能画布点词库没反应 | 词条写入的是**快捷画布**的正/负向框；切回「快捷画布」就能看到 |
-| 刷新/重启后画布上的图或参数丢了 | 画布状态存浏览器 `localStorage`（`pb.canvas.v1`）；换浏览器、清站点数据、无痕窗口会丢。全功能画布的图请用「导出工作流」存成文件 |
+| 刷新/重启后画布上的图或参数丢了 | 画布状态存浏览器 `localStorage`（当前标签的 `pb.canvas.v1.<标签 id>`，标签 id 在 `sessionStorage` 的 `pb.canvas.tab.v1`）；换标签页/换浏览器、清站点数据、无痕窗口会看不到别的标签的图。全功能画布的图请用「导出工作流」存成文件 |
 | 重启 DSH 后队列里的任务状态变了 | 队列会与 ComfyUI `/queue`、`/history` 对账：已完成入 recent，找不到的标「任务丢失」`job_lost` |
 
 ---
