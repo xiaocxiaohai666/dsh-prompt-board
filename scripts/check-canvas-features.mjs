@@ -496,6 +496,71 @@ check("B19i 子图相关 i18n 中英 key 齐全", ["fc.subgraph", "fc.expandSubg
   .every((k) => new RegExp(`\\["${k.replace(/\./g, "\\.")}", "[^"]*[\\u4e00-\\u9fff][^"]*", "[^"]+"\\]`).test(clientText || "")),
   "缺少中英双语 key");
 check("B19j 子图展开不引入 window.prompt", clientText != null && !/window\.prompt\(/.test(clientText), "残留 window.prompt(");
+
+// —— 框选 / 多选节点（CanvasFull） ——
+staticCheck("B17a 框选状态与虚线选框渲染（boxSel + .pbx-box-select）",
+  /const \[boxSel, setBoxSel\] = useState\(null\)/);
+staticCheck("B17a2 选框按画布坐标随视图层缩放平移（1px 屏幕描边）",
+  /className: "pbx-box-select"[\s\S]{0,400}borderWidth: \(1 \/ \(view\.s \|\| 1\)\) \+ "px"/);
+staticCheck("B17a3 选框虚线样式且不拦鼠标事件", /\.pbx-box-select\{[^}]*pointer-events:none[^}]*border:1px dashed/);
+staticCheck("B17b 框选判定=节点矩形与框相交即选中（不要求完全包含）",
+  /const boxSelectIds = useCallback\(\(rect\) => \{[\s\S]{0,1200}if \(x1 <= rect\.x2 && x2 >= rect\.x1 && y1 <= rect\.y2 && y2 >= rect\.y1\) ids\.add\(String\(id\)\)/);
+staticCheck("B17b2 空白左键拖动进入 box 框选",
+  /dragRef\.current = \{ kind: "box"[\s\S]{0,300}setDragKind\("box"\)/);
+staticCheck("B17b3 框选松手按交集选中", /if \(d\.kind === "box"\) \{[\s\S]{0,900}setSelection\(boxSelectIds\(rect\)\)/);
+staticCheck("B17c Ctrl/Cmd/Shift+点击切换选中态且不启动拖动",
+  /if \(e\.ctrlKey \|\| e\.metaKey \|\| e\.shiftKey\) \{\s*const next = new Set\(selectedRef\.current \|\| \[\]\);[\s\S]{0,220}setSelection\(next\);\s*return;\s*\}/);
+staticCheck("B17c2 普通拖动未选中节点=只选它；已选节点=整组移动",
+  /if \(curSel && curSel\.has\(id\)\) \{[\s\S]{0,700}dragSet = new Set\(\[id\]\);\s*setSelection\(dragSet\);/);
+staticCheck("B17c3 拖动前把选中节点初始位置存进 items",
+  /items\.push\(\{ id: String\(nid\), x: n\.pos\[0\], y: n\.pos\[1\] \}\);/);
+staticCheck("B17c4 多选内节点普通单击（无位移）收窄为单选", /if \(dragSet\.size > 1\) collapseTo = id;/);
+staticCheck("B17c5 松手时按位移阈值决定收窄还是整组保持", /!canceled && !d\.moved && d\.collapseTo\) setSelection\(new Set\(\[d\.collapseTo\]\)\)/);
+staticCheck("B17d 批量拖动 applyMultiPos 一次性 map 更新多个节点",
+  /applyMultiPosRef\.current = \(items\) => \{[\s\S]{0,600}prev\.nodes\.map\(\(n\) => \{/);
+staticCheck("B17d2 RAF 内把 items 一起平移（多节点同步）",
+  /if \(!d\.raf\) \{[\s\S]{0,450}applyMultiPosRef\.current\(d\.items\.map\(\(it\) => \[it\.id, it\.x \+ p\[0\], it\.y \+ p\[1\]\]\)\)/);
+staticCheck("B17d3 批量拖动落定只触发一次 onGestureEnd（撤销合并边界）",
+  /if \(d\.kind === "node" && typeof onGestureEnd === "function"\) onGestureEnd\(\);/);
+staticCheck("B17e 批量删除 removeNodes 一次 onGraphChange 清 node/link/inputs/outputs",
+  /const removeNodes = useCallback\(\(ids\) => \{[\s\S]{0,2400}inputs: nextN\.inputs\.map[\s\S]{0,700}outputs: nextN\.outputs\.map[\s\S]{0,900}links: \(prev\.links \|\| \[\]\)\.filter/);
+staticCheck("B17e2 批量删除清 pending（源被删）与 picker 目标",
+  /if \(pendingRef\.current && set\.has\(String\(pendingRef\.current\.fromId\)\)\)[\s\S]{0,400}if \(pickerTargetRef\.current && set\.has\(String\(pickerTargetRef\.current\.nodeId\)\)\)[\s\S]{0,200}setPicker\(null\)/);
+staticCheck("B17e3 删除所选调用 removeNodes 并给出已删数量提示",
+  /const deleteSelected = useCallback[\s\S]{0,900}removeNodes\(targets\);[\s\S]{0,160}fc\.selDeleted/);
+staticCheck("B17f Delete/Backspace 删除所选，输入框/contenteditable 内不拦截",
+  /if \(e\.key !== "Delete" && e\.key !== "Backspace"\) return;[\s\S]{0,700}closest\("input,select,textarea,\[contenteditable='true'\]"\)\) return;[\s\S]{0,300}deleteSelected\(\)/);
+staticCheck("B17f2 Delete 键在弹层（picker/hist/lightbox）打开时不拦截",
+  /if \(e\.key !== "Delete" && e\.key !== "Backspace"\) return;[\s\S]{0,500}querySelector\("\.pbx-picker, \.pbx-hist, \.pbx-lightbox"\)\) return;/);
+staticCheck("B17g 中键拖动或 空格+左键拖动 = 平移",
+  /const wantPan = e\.button === 1 \|\| \(e\.button === 0 && spaceRef\.current\);/);
+staticCheck("B17g2 wantPan 进入 pan 拖拽分支", /if \(wantPan\) \{[\s\S]{0,220}kind: "pan"/);
+staticCheck("B17g3 空格按键监听（keydown/keyup/blur）且文本框内不抢空格",
+  /const isSpace = \(e\) =>[\s\S]{0,300}inEditable[\s\S]{0,1600}window\.addEventListener\("keydown", onDown\)[\s\S]{0,200}window\.addEventListener\("keyup", onUp\)/);
+staticCheck("B17h 选择集工具条（已选 N 个 / 删除所选 / 取消选择）",
+  /"data-pbx-selection": "1"[\s\S]{0,700}onClick: deleteSelected \}, tc\("fc\.delSelected"\)\)[\s\S]{0,400}onClick: clearSelection/);
+staticCheck("B17h2 空白单击（未拖动）清空选择", /if \(d\.moved && d\.last\) \{[\s\S]{0,900}\} else \{[\s\S]{0,200}setSelection\(new Set\(\)\);/);
+staticCheck("B17h3 取消选择回调清空选择集", /const clearSelection = useCallback\(\(\) => \{ setSelection\(new Set\(\)\); \}, \[setSelection\]\);/);
+staticCheck("B17i 选择集剔除失效 id（graph 变化后按存活节点过滤）",
+  /const alive = new Set\(\(graph && Array\.isArray\(graph\.nodes\) \? graph\.nodes : \[\]\)\.map\(\(n\) => String\(n\.id\)\)\);[\s\S]{0,700}if \(changed\) setSelection\(next\);/);
+staticCheck("B17i2 graphEpoch（撤销/重做/载入）清空选择与框选残留",
+  /setSelection\(new Set\(\)\);\s*setBoxSel\(null\);\s*\}, \[graphEpoch, setSelection\]\);/);
+staticCheck("B17i3 清空画布显式清空选择", /pendingGoneRef\.current = false;\s*setSelection\(new Set\(\)\);\s*lastDropSigRef\.current = ""/);
+staticCheck("B17i4 导入新图显式清空选择", /setPending\(null\);\s*setSelection\(new Set\(\)\);\s*onGraphChangeRef\.current\(next\)/);
+check("B17i5 选择集不持久化（不写 localStorage）",
+  clientText != null && !/localStorage\.setItem\([^)]*selected/i.test(clientText) && !/canvasWritePersist\([^)]*selected/i.test(clientText),
+  "选择集不应写进 localStorage/画布持久化");
+staticCheck("B17j 多选 i18n 中英 key 齐全（selCount/delSelected/clearSelection/selDeleted）",
+  /\["fc\.selCount", "[^"]*\{n\}[^"]*", "[^"]*\{n\}[^"]*"\][\s\S]{0,220}\["fc\.delSelected", "[^"]+", "[^"]+"\][\s\S]{0,220}\["fc\.clearSelection", "[^"]+", "[^"]+"\][\s\S]{0,220}\["fc\.selDeleted", "[^"]*\{n\}[^"]*", "[^"]*\{n\}[^"]*"\]/);
+staticCheck("B17k fc.hint 中英都更新（空格+中键平移 / 框选 / 选择 / Delete）",
+  /\["fc\.hint", "[^"]*空格[^"]*中键[^"]*框选[^"]*Delete[^"]*", "[^"]*Space[^"]*middle[^"]*box-select[^"]*Delete[^"]*"\]/);
+check("B17k2 旧提示「空白拖动平移」已移除",
+  clientText != null && !clientText.includes("空白拖动平移"), "fc.hint 或文档仍残留旧的空白拖动平移文案");
+staticCheck("B17l 选中节点高亮（data-selected + CSS）", /"data-selected": selected \? "1" : "0"/);
+staticCheck("B17l2 选中样式与颜色/模式样式兼容（outline 不覆盖 box-shadow）", /\.pbx-node\[data-selected="1"\]\{[^}]*outline:2px solid/);
+staticCheck("B17l3 CanvasFull 把 selected 传给节点卡片", /selected: selectedIds\.has\(String\(n\.id\)\)/);
+staticCheck("B17m 待命连线中不启动框选", /if \(pendingRef\.current\) \{[\s\S]{0,200}return;\s*\}[\s\S]{0,400}const wantPan/);
+staticCheck("B17n 节点卡片控件/端口不触发选择", /closest\("button,input,select,textarea,a,option,\[contenteditable='true'\],\[data-pbx-port\],\[data-pbx-in\]"\)\) return;[\s\S]{0,800}const id = String\(node\.id\);/);
 console.log("SKIP B5 旧画板零改动基线比对（基线在 _bak，由 lead 统一验）");
 
 /* ==================== C. 边界检查 ==================== */
