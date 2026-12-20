@@ -5,7 +5,7 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 - Entry: an icon button at the top right of the conversation header; press **Esc** to close.
 - Requires a local ComfyUI (default `http://127.0.0.1:8188`).
 - Terms and the workflow index are read from the plugin's own `data/` directory.
-- Canvas (v0.4.2): a new left-sidebar entry with **Quick canvas** and **Full canvas** modes plus a shared, agent-prioritized job queue — see [docs/CANVAS.md](docs/CANVAS.md) (Chinese).
+- Canvas (v0.4.3): a new left-sidebar entry with **Quick canvas** and **Full canvas** modes plus a shared, agent-prioritized job queue — see [docs/CANVAS.md](docs/CANVAS.md) (Chinese).
 
 > 仓库地址：https://github.com/xiaocxiaohai666/dsh-prompt-board
 
@@ -27,7 +27,7 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 - 同步：监听工作流源目录，磁盘上新增/删除工作流后列表自动跟着变。
 - 面板外观：拖左边缘改宽度（会记住）；底部滑块调面板底色透明度 35%–100%，文字始终不透明。
 
-## 画布（v0.4.2）
+## 画布（v0.4.3）
 
 - **入口**：左侧栏新增「画布」行（与插件市场同列），点开是主区页面；**双模式**——「快捷画布」（五类卡片：提示词 / 底模 / LoRA / 采样 / 输出；**两种来源**：4 个内置家族文生图模板 + 工作流库全部 API 格式已存工作流——i2i/编辑/局部重绘/放大/姿势/多阶段；参考图槽位与旧画板同源：**姿势库 / 对话里的图 / ComfyUI 已有 / 上传**，槽位按旧画板规则标「姿势图/遮罩图/人脸图…」）与「全功能画布」（从 ComfyUI `/object_info` 取全部节点，自由增删节点、连线、改控件，**节点可从节点库拖到画布上落点新建**，载入已存工作流、拖入/导入 JSON、一键载入启动工作流），顶栏有「运行 / 停止 / 在 ComfyUI 打开（新标签）」。
 - **独立出图队列**：画布任务进 Host 侧共享队列，不依赖会话或 agent 回合；任何时刻 GPU 只跑一张、运行中不抢占；agent 通道优先、同通道 FIFO，公平上限 `maxAgentBurst` 默认 3（有用户任务等待时，连续 3 个 agent 之后放 1 个用户任务）；外部任务（agent 直连 8188、旧画板 `/run`、ComfyUI 网页端）出现时调度器等待避让。
@@ -550,7 +550,7 @@ Host 侧注册 `webServer.register`，全部走同源校验：带 `Origin` 且�
 | 出图页显示「任务已丢失」 | `/prompt-board/job` 在 ComfyUI 的 `/history` 和 `/queue` 里都找不到这个 `promptId`——通常是 ComfyUI 重启过、历史被清过 | 重新提交即可。这个状态是刻意的，不会一直报 `running` 把运行按钮永久灰掉 |
 | 工作流分页提示「该工作流是 UI 格式，不能提交」 | `workflows.json` 里这条 `format` 不是 `api`。UI 格式只能在 ComfyUI 界面里打开 | 在 ComfyUI 里用「导出（API）」重新存一份 API 格式 JSON，再跑 `node scripts/build-workflows.mjs` 重建索引，或手工把该条的 `path` 指到 API 文件 |
 | 面板打不开 / 标题栏图标消失 | 宿主升级后 `conversation.session.header.utilities` 或 `shell.overlay` 席位改名/移位，或主题令牌缺失 | 跑 `node scripts/compat-check.mjs`（`node scripts/verify.mjs` 也会包它）：它会逐项检查 `dsh.engines.dsh` 是否仍覆盖宿主版本、5 个 slot 是否还在官方目录、用到的 16 个主题令牌、`webServer.register` 与 `locale.register/bind` 是否还在。哪项 `FAIL` 就按它指的名字改 |
-| 左侧栏没有「画布」/ 画布页提示「接口不存在：宿主版本可能太旧」 | v0.4.2 新增了 Host 路由，只刷新页面不会加载 | 在插件页把 `dsh-prompt-board` 关掉再打开，或重启 DSH，然后刷新页面；旧画板不受影响。详见 [`docs/CANVAS.md`](docs/CANVAS.md) §8 |
+| 左侧栏没有「画布」/ 画布页提示「接口不存在：宿主版本可能太旧」 | v0.4.3 新增了 Host 路由，只刷新页面不会加载 | 在插件页把 `dsh-prompt-board` 关掉再打开，或重启 DSH，然后刷新页面；旧画板不受影响。详见 [`docs/CANVAS.md`](docs/CANVAS.md) §8 |
 | 词库、工作流都显示 0 | `data/library.json` / `data/workflows.json` 不存在或 JSON 坏了（少一个括号就会解析失败，退回空骨架） | `GET /prompt-board/ping`，或看 `/prompt-board/boot` 的 `warnings` 里有没有「数据文件解析失败」；有就修 JSON，或跑对应构建脚本重生成 |
 | 写了词库但面板不刷新 | 面板按文件 mtime 判断变化 | 手工改完文件后 mtime 会变，正常会刷新；如果是替换成了相同 mtime 的副本，重开面板 |
 | 负向框填了但没效果 | `cfg=1.0` 时负向分支数学上被丢弃；或负向接到了单输出编码节点、没有负向槽 | 画布快捷模式在 `cfg=1` 时会隐藏负向框并给出「cfg=1：负向提示词不生效」，把 CFG 调到 >1 后自动恢复；单输出编码器工作流则不显示负向框。告警区按【正常/异常】分级并附理由，设计说明不再用告警色吓人 |
@@ -572,7 +572,7 @@ Host 侧注册 `webServer.register`，全部走同源校验：带 `Origin` 且�
 - **配置告警只有一处权威来源。** 目录不存在、`comfyUrl` 写错、数据文件解析失败都汇总在 `/prompt-board/boot` 的 `warnings` 里；排障时以它和 `/prompt-board/ping` 为准，不要靠面板上的空列表反推。
 - **`/prompt-board/*` 走同源校验，不走宿主登录态。** 每个请求都检查 `Origin` 与 `Host` 是否一致（跨源回 `403 cross_origin`，`Origin: null` 直接拒），但不校验宿主 cookie —— 宿主自己的 401 只作用在 `/`、`/connect`、`/plugins/*` 上，插件的自定义路由拿不到那个中间件。所以**任何能在本机发请求的进程都能调这些接口**，和 ComfyUI 的 8188 是同一级别。这决定了它只适合绑在 `127.0.0.1`：`webServer` 一旦监听公网地址，这些接口就等于对外开放，包括 `/prompt-board/ref-import`（往 ComfyUI 的 input 目录写图）与 `/prompt-board/run`（提交任务）。**不要把 dsh 的 Web 服务暴露到局域网或公网。**
 - **`ref-import` 能把图写进 ComfyUI 的 `input` 目录。** 三个来源：姿势库、对话附件、前端直传的 dataURL。写入前统一按文件头嗅探格式、限 32 MiB、重名加序号、Windows 保留名加前缀。这是设计功能，但意味着调用方能往 ComfyUI 的工作目录落文件 —— 结合上一条，别把服务暴露出去。
-- **画布（v0.4.2）的全功能编辑是 MVP。** 当前未支持：节点旁路/静音切换、多选与框选、撤销/重做、子图可视化展开（`definitions` 透传、由 Host `uiToApi` 转换）、视频/音频/3D 输出预览与长尾扩展控件；快捷画布内置模板仍是 4 个家族文生图，但工作流库模式已能跑全部已存 API 工作流（i2i/编辑/局部重绘/放大/姿势/多阶段），不支持在快捷模式里增删节点/改连线/换节点类型/换 LoRA 文件。`LoadImage` 已可上传本地图片（走旧插件 `/prompt-board/ref-import`）。旧画板按钮不进队列。完整边界见 [`docs/CANVAS.md`](docs/CANVAS.md) §2.0、§3.5 与 §10。
+- **画布（v0.4.3）的全功能编辑是 MVP。** 当前未支持：节点旁路/静音切换、多选与框选、撤销/重做、子图可视化展开（`definitions` 透传、由 Host `uiToApi` 转换）、视频/音频/3D 输出预览与长尾扩展控件；快捷画布内置模板仍是 4 个家族文生图，但工作流库模式已能跑全部已存 API 工作流（i2i/编辑/局部重绘/放大/姿势/多阶段），不支持在快捷模式里增删节点/改连线/换节点类型/换 LoRA 文件。`LoadImage` 已可上传本地图片（走旧插件 `/prompt-board/ref-import`）。旧画板按钮不进队列。完整边界见 [`docs/CANVAS.md`](docs/CANVAS.md) §2.0、§3.5 与 §10。
 
 ---
 
@@ -629,7 +629,7 @@ dsh-prompt-board/
 └─ docs/
    ├─ DETAIL.md          功能细节说明
    ├─ UNLOCK.md          解禁机制说明书：三条路线的权重、代价、负向词生效条件
-   └─ CANVAS.md          画布（v0.4.2）使用说明：双模式、队列、路由、数据与限制
+   └─ CANVAS.md          画布（v0.4.3）使用说明：双模式、队列、路由、数据与限制
 ```
 
 `icon.svg` 是 64×64 `viewBox` 的内联 SVG，带 `xmlns`、`viewBox`、`role="img"` 与 `aria-label`，体积远低于 dsh 的 256 KiB 上限，`exports["./icon"]` 指向它——Plugin Manager 与 Settings 会直接读这个导出，不需要激活插件。

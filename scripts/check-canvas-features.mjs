@@ -217,6 +217,84 @@ staticCheck("B8c 连线中给画布标记 data-linking", /"data-linking":\s*pend
 staticCheck("B8c2 连线中高亮输入圆点（CSS data-linking）", /\.pbx-canvas\[data-linking="1"\]\s+\.pbx-port-in-row\s+\.pbx-port/);
 staticCheck("B8d 输入/输出圆点有中文操作提示（fc.dropIn / fc.dragOut / fc.inClickHint）",
   /"fc\.dropIn"[\s\S]{0,300}"fc\.inClickHint"/);
+// —— 拖动/删线手感：整卡可拖（控件与端口除外）、连线热区放大且按下即删 ——
+staticCheck("B9a 整个节点卡片可拖动（除控件/端口外），标题栏不再单独绑定",
+  /className:\s*"pbx-node"[\s\S]{0,700}onPointerDown:\s*\(e\)\s*=>\s*\{[\s\S]{0,500}closest\("button,input,select,textarea,a,option,\[contenteditable='true'\],\[data-pbx-port\],\[data-pbx-in\]"\)[\s\S]{0,200}onHeadDown\(node, e\)/);
+staticCheck("B9b 节点标题栏只保留样式（不再单独 onPointerDown 启动拖动）", /className:\s*"pbx-node-head"\s*\}/);
+staticCheck("B9c 连线热区用非缩放描边加宽（18px 屏幕像素）",
+  /\.pbx-link-hit\{[^}]*stroke-width:18[^}]*vector-effect:non-scaling-stroke/);
+staticCheck("B9d 点击连线在 pointerdown 即删除（避免被画布拖动吃掉点击）",
+  /className:\s*"pbx-link-hit"[\s\S]{0,300}onPointerDown:\s*\(e\)\s*=>\s*\{[\s\S]{0,400}removeLink\(lid\)/);
+// —— 提示信息：悬浮不挤占布局 + 自动消失 + 同类合并 ——
+staticCheck("B10a 提示条改为绝对定位浮层（不再挤占画布高度）",
+  /\.pbx-notices\{position:absolute;/);
+staticCheck("B10b 提示条最多 3 条并带计时器自动消失",
+  /noticesRef = useRef\(\[\]\)[\s\S]{0,600}noticeTimersRef[\s\S]{0,9000}while\s*\(next\.length\s*>\s*3\)/);
+staticCheck("B10c 同一句提示合并计数（find(kind+text) → count+1）",
+  /find\(\(n\)\s*=>\s*n\.kind === k && n\.text === msg\)[\s\S]{0,800}count:\s*\(dup\.count \|\| 1\) \+ 1/);
+staticCheck("B10d 提示渲染显示重复次数（pbx-notice-count）", /pbx-notice-count/);
+staticCheck("B10e 提示条锚在画布主区底部居中（不受顶栏/右侧栏影响）",
+  /\.pbx-notices\{position:absolute;left:50%;bottom:14px;transform:translateX\(-50%\)/);
+staticCheck("B10e2 .pbx-main 作为定位容器", /\.pbx-main\{position:relative;/);
+check("B10f 不再有手动关闭叉按钮；点提示本体可关，主要自动消失",
+  clientText != null && /\.pbx-notice-x\{[^}]*width:24px;height:24px[^}]*font-size:18px/.test(clientText) && /onClick:\s*\(\)\s*=>\s*dismissNotice\(n\.id\)/.test(clientText),
+  "提示条关闭叉应为 24px/18px，且提示本体仍可点击关闭、自动消失保留");
+// —— 乱连报错：类型不匹配细节 / 循环连接拦截 / 连线中按类型高亮 ——
+staticCheck("B11a 类型不匹配报错带源/目标节点端口与类型（含提示文案）",
+  /tc\("fc\.typeMismatch"\)[\s\S]{0,400}\$\{srcNode\.type\}\.\$\{outName\}[\s\S]{0,300}\$\{dstNode\.type\}\.\$\{target\.name\}[\s\S]{0,200}fc\.typeMismatchHint/);
+staticCheck("B11b 循环连接拦截（canvasWouldCreateCycle 定义 + 调用 + fc.cycle）",
+  /function canvasWouldCreateCycle\(graph, fromId, toId\)/);
+staticCheck("B11b2 加连线前检查是否成环并报 fc.cycle",
+  /if \(canvasWouldCreateCycle\(g, p\.fromId, target\.nodeId\)\)\s*\{[\s\S]{0,200}fc\.cycle/);
+staticCheck("B11c 连线中按目标类型标记兼容/不兼容输入（data-link ok/bad）",
+  /const compat = !linkType \? "" : \(canvasTypesCompatible\(linkType, canvasResolveInputType\(node, s\.name, schema\)\) \? "ok" : "bad"\)[\s\S]{0,1200}"data-link": compat/);
+staticCheck("B11d 兼容输入高亮、不兼容输入变淡的 CSS", /\.pbx-canvas\[data-linking="1"\] \.pbx-port-in-row \.pbx-port\[data-link="ok"\][\s\S]{0,500}\[data-link="bad"\]/);
+staticCheck("B11e 待命提示带当前连线类型", /`\[\$\{pending\.type \|\| "\*"\}\] ` \+ tc\("fc\.pending"\)/);
+// —— 2026-12-20 错误处理审计补齐项 ——
+(function () {
+  const src = clientText || "";
+  const start = src.indexOf("const CANVAS_ERR_TEXT");
+  const end = src.indexOf("};", start);
+  const blk = start >= 0 && end > start ? src.slice(start, end) : "";
+  const keys = [...blk.matchAll(/^\s{6}([a-z0-9_]+):\s*\[/gm)].map((m) => m[1]);
+  const seen = new Set(); const dup = [];
+  for (const k of keys) { if (seen.has(k)) dup.push(k); seen.add(k); }
+  check("B12a CANVAS_ERR_TEXT 无重复 key（workflow_ui_format 只留一条）", keys.length > 20 && dup.length === 0, dup.join(", "));
+})();
+staticCheck("B12b 快捷画布工作流列表加载失败显示错误+重试（不再伪装成空库）", /wfErr && !wfListLoading[\s\S]{0,400}wf\.pick\.loadErr[\s\S]{0,400}onReloadWorkflows/);
+staticCheck("B12c 错误码占位值空缺时回退后端 error 原文", /const missing = needed\.some\(\(n\) => !vars\[n\]\)[\s\S]{0,500}d\.error \|\| d\.detail/);
+staticCheck("B12d 网络失败中文化（CANVAS_ERR_TEXT.network）", /network:\s*\[\s*"连不上宿主/);
+staticCheck("B12d2 capi 网络失败用 msg.network", /new Error\(aborted \? tc\("msg\.timeout"\) : tc\("msg\.network"\)\)/);
+staticCheck("B12e 队列 errorCode 映射中文（canvasJobErrorText）", /function canvasJobErrorText[\s\S]{0,900}CANVAS_ERR_TEXT\[code\]/);
+staticCheck("B12f env 的 warn 与 workflow_meta_missing 提示不再被丢弃", /hint\.level === "warn"[\s\S]{0,200}workflow_meta_missing/);
+staticCheck("B12g 载入外部工作流自增 graphEpoch", /setGraph\(next\);[\s\S]{0,300}setGraphEpoch\(\(x\) => x \+ 1\)/);
+staticCheck("B12g3 graphEpoch 传给 CanvasFull", /graphEpoch, addNodeRef/);
+staticCheck("B12g2 CanvasFull 收到 graphEpoch 时清掉待命", /useEffect\(\(\) => \{\s*if \(!pendingRef\.current\) return;[\s\S]{0,300}\}, \[graphEpoch\]\)/);
+staticCheck("B12h 输入行文字也接到 clickInputPort，且输入行不触发节点拖动", /"data-pbx-in": key,[\s\S]{0,400}onClick: \(e\) => \{ e\.stopPropagation\(\); if \(typeof onInClick === "function"\) onInClick\(node, s\.name\); \}/);
+staticCheck("B12i sticky 待命保留 pointermove 跟随鼠标", /if \(stickyKept\)[\s\S]{0,200}addEventListener\("pointermove", win\.move\)/);
+staticCheck("B12j 点击画布外取消待命连线", /onDocDown = \(e\) => \{[\s\S]{0,400}pbx-canvas, \.pbx-notice[\s\S]{0,600}document\.addEventListener\("pointerdown", onDocDown, true\)/);
+staticCheck("B12k 拖线落空/落在输出圆点有中文提示（fc.dropOut）", /arr\[0\] === "out"[\s\S]{0,120}fc\.dropOut/);
+staticCheck("B12l 出图库用作参考图先导入 input（canvasImportOutputRef + upload）",
+  /async function canvasImportOutputRef[\s\S]{0,900}canvasImportRef\(\{ source: "upload", dataUrl \}\)/);
+staticCheck("B12m 拖 JSON 在 dragover 兼容 types=Files 保护模式", /types\.indexOf\("Files"\) >= 0\) isFileDrag = true/);
+// —— P0 补齐：最近提示持久入口 / 类型大小写对齐 / 静默收口 / 未知节点提示 ——
+staticCheck("B13a1 最近提示常量 + 从 sessionStorage 恢复", /sessionStorage\.getItem\(CANVAS_NOTICE_HISTORY_KEY\)/);
+staticCheck("B13a2 每次 pushNotice 写入历史", /rememberNotice\(k, msg\)/);
+staticCheck("B13a3 顶栏「最近提示」按钮与弹层（pbx-hist-wrap）", /className: "pbx-hist-wrap"/);
+staticCheck("B13b1 最近提示支持复制全部/清空", /copyNoticeHistory[\s\S]{0,1600}clearNoticeHistory/);
+staticCheck("B13b2 最近提示点画布外关闭", /closest\("\.pbx-hist-wrap"\)/);
+staticCheck("B13b3 最近提示可导出记录文件（TXT）", /exportNoticeHistory[\s\S]{0,500}canvasDownloadText\(canvasNoticeHistoryText\(noticeHistory\)/);
+staticCheck("B13c 类型比较转小写，与 ComfyUI 前端对齐", /String\(a \|\| "\*"\)\.toLowerCase\(\)\.split\(","\)[\s\S]{0,200}String\(b \|\| "\*"\)\.toLowerCase\(\)\.split\(","\)/);
+staticCheck("B13d1 canvasResolveInputType 定义", /function canvasResolveInputType\(dstNode, name, schema\)/);
+staticCheck("B13d2 连线判定用 canvasResolveInputType", /const inType = canvasResolveInputType\(dstNode, target\.name, dstSchema\)/);
+staticCheck("B13d3 连线中高亮用 canvasResolveInputType", /canvasTypesCompatible\(linkType, canvasResolveInputType\(node, s\.name, schema\)\)/);
+staticCheck("B13e1 导出 UI 下载失败报错", /if \(!canvasDownloadJson\(out,[\s\S]{0,200}fc\.downloadFail/);
+staticCheck("B13e2 导出 API 无结果与下载失败分别报错", /fc\.noApiResult[\s\S]{0,500}fc\.downloadFail/);
+staticCheck("B13e3 打开 ComfyUI 被拦截给 warn", /tc\("comfy\.openFail"\)/);
+staticCheck("B13f1 源节点被删记下 pendingGoneRef", /pendingGoneRef\.current = true/);
+staticCheck("B13f2 源节点被删后点输入口报 fc.srcDeleted", /pendingGoneRef\.current \? tc\("fc\.srcDeleted"\) : tc\("fc\.inClickHint"\)/);
+staticCheck("B13g 未知节点类型连线成功后给 warn（fc.linkUnknownType）",
+  /if \(!\(schemasRef\.current && schemasRef\.current\[srcNode\.type\]\) \|\| !dstSchema\)[\s\S]{0,200}fc\.linkUnknownType/);
 console.log("SKIP B5 旧画板零改动基线比对（基线在 _bak，由 lead 统一验）");
 
 /* ==================== C. 边界检查 ==================== */

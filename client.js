@@ -3764,6 +3764,10 @@ window.__ModuleLoader__.load({
      * 客户端只认 code；未知码退回 data.error，再退回 HTTP <status>。
      */
     const CANVAS_ERR_TEXT = {
+      network: [
+        "连不上宿主（DSH 可能正在重启或被关掉），稍后重试",
+        "Cannot reach the host (DSH may be restarting or closed) — try again later",
+      ],
       comfy_offline: [
         "连不上 ComfyUI（{url}），确认它已经启动、端口没被别的进程占着",
         "Cannot reach ComfyUI ({url}) — make sure it is running and the port is free",
@@ -3926,10 +3930,6 @@ window.__ModuleLoader__.load({
         "未知模型：{name}",
         "Unknown model: {name}",
       ],
-      workflow_ui_format: [
-        "这是 UI 格式的工作流，画布会按节点图载入",
-        "This is a UI-format workflow; the canvas loads it as a node graph",
-      ],
       no_workflows: [
         "工作流索引是空的",
         "The workflow index is empty",
@@ -4035,6 +4035,8 @@ window.__ModuleLoader__.load({
       ["assets.download", "下载", "Download"],
       ["assets.needFull", "请先在全功能画布放一个 LoadImage 节点", "Place a LoadImage node in the Full canvas first"],
       ["assets.refSet", "已填入参考图：", "Reference image set: "],
+      ["assets.refImporting", "正在把出图导入为参考图…", "Importing the output image as a reference…"],
+      ["assets.refFail", "用作参考图失败：", "Failed to use as reference: "],
       ["assets.open", "在 ComfyUI 打开", "Open in ComfyUI"],
       ["base.family", "底模家族", "Model family"],
       ["base.none", "没有可用的底模家族（模型清单是空的）", "No model families available (empty model list)"],
@@ -4188,9 +4190,18 @@ window.__ModuleLoader__.load({
       ["fc.delLink", "点击删除这条连线", "Click to delete this link"],
       ["fc.unknownWidgets", "节点库未加载或没有该类型，控件只读展示", "Node library unavailable or unknown type — values shown read-only"],
       ["fc.pending", "松开在输入圆点上完成连线，或点击目标输入圆点；Esc 取消", "Release over an input dot to connect, or click the target input dot; Esc cancels"],
+      ["fc.dropOut", "松手落在输出圆点上：连线要从输出圆点拖到输入圆点", "Released on an output dot — drag from an output dot to an input dot"],
       ["fc.typeMismatch", "端口类型不匹配：", "Port types do not match: "],
       ["fc.selfLink", "不能连接到同一个节点", "Cannot link a node to itself"],
       ["fc.noslot", "源节点没有这个输出端口", "Source node has no such output port"],
+      ["fc.cycle", "会形成循环连接，已取消", "That would create a cycle — cancelled"],
+      ["fc.typeMismatchHint", "请改接到类型匹配的输入圆点（连线中高亮的是兼容输入）", "Connect to an input dot of a matching type (compatible inputs are highlighted while linking)"],
+      ["fc.missingNode", "源节点或目标节点已不存在，连线取消", "Source or target node no longer exists — link cancelled"],
+      ["fc.srcDeleted", "刚才待命连线的源节点已删除，请重新点输出圆点", "The source node for the pending link was deleted — pick an output dot again"],
+      ["fc.linkUnknownType", "连线成功，但源/目标节点类型未知，端口类型无法预检", "Linked, but a node type is unknown so the port types could not be pre-checked"],
+      ["fc.downloadFail", "浏览器阻止了下载，请检查下载权限后重试", "The browser blocked the download — check download permissions and retry"],
+      ["fc.noApiResult", "转换没有返回 API 结果（节点图可能不完整或节点库缺失）", "Conversion returned no API result (the graph may be incomplete or the node library is missing)"],
+      ["comfy.openFail", "浏览器拦截了新标签打开 ComfyUI，请允许弹窗或手动打开地址", "The browser blocked opening ComfyUI in a new tab — allow pop-ups or open the URL manually"],
       ["fc.imported", "已导入节点图", "Graph imported"],
       ["fc.exportedUi", "已导出工作流 JSON", "Workflow JSON exported"],
       ["fc.exportedApi", "已导出 API JSON", "API JSON exported"],
@@ -4223,6 +4234,10 @@ window.__ModuleLoader__.load({
       ["msg.wfmissing", "工作流响应里没有 workflow 字段", "Response has no workflow field"],
       ["msg.plzFull", "请先切到全功能画布", "Switch to the Full canvas first"],
       ["msg.timeout", "请求超时，稍后再试", "Request timed out; retry later"],
+      ["msg.network", "连不上宿主（DSH 可能正在重启或被关掉），稍后重试", "Cannot reach the host (DSH may be restarting or closed) — try again later"],
+      ["msg.readFailed", "读取文件失败", "Failed to read the file"],
+      ["msg.emptyOi", "节点库响应为空（没有 objectInfo）", "Node library response was empty (no objectInfo)"],
+      ["msg.oiUnavailable", "节点库不可用，控件信息可能不完整：", "Node library unavailable — widget info may be incomplete: "],
       // —— 快捷画布 · 工作流模式 ——
       ["wf.pick.label", "快捷画布来源", "Quick canvas source"],
       ["wf.pick.builtin", "内置模板", "Built-in templates"],
@@ -4230,6 +4245,7 @@ window.__ModuleLoader__.load({
       ["wf.pick.libraryPlain", "工作流库", "Workflow library"],
       ["wf.pick.placeholder", "选择要运行的工作流或模板…", "Choose a workflow or template…"],
       ["wf.pick.empty", "工作流库里没有可运行的 API 格式工作流（UI 格式和已失效的不会列出）", "No runnable API workflows in the library (UI-format and disabled ones are hidden)"],
+      ["wf.pick.loadErr", "工作流列表读取失败：", "Failed to load the workflow list: "],
       ["wf.pick.loading", "正在读取工作流参数…", "Reading workflow parameters…"],
       ["wf.pick.fail", "读取工作流参数失败：", "Failed to read workflow parameters: "],
       ["wf.pick.ready", "已切换到工作流：", "Workflow selected: "],
@@ -4255,6 +4271,15 @@ window.__ModuleLoader__.load({
       ["wf.ref.mask", "遮罩图", "Mask"],
       ["wf.ref.ph", "ComfyUI 输入目录里的文件名，或点「选图」「上传」", "Filename in the ComfyUI input folder, or use Pick / Upload"],
       ["wf.run.noref", "这个工作流需要参考图：请先给所有参考图槽位选好文件", "This workflow needs reference images — fill every reference slot first"],
+      ["recent.title", "最近提示", "Recent notices"],
+      ["recent.empty", "还没有提示记录", "No notices yet"],
+      ["recent.copy", "复制全部", "Copy all"],
+      ["recent.export", "导出记录", "Export log"],
+      ["recent.exported", "最近提示已导出为文件", "Recent notices exported to a file"],
+      ["recent.clear", "清空", "Clear"],
+      ["recent.copied", "最近提示已复制到剪贴板", "Recent notices copied to clipboard"],
+      ["recent.copyFail", "复制失败，请手动选中文本复制", "Copy failed — select the text manually"],
+      ["recent.close", "关闭", "Close"],
     ];
 
     const CANVAS_ZH = {};
@@ -4304,21 +4329,48 @@ window.__ModuleLoader__.load({
     function canvasErrText(code, data, status, statusText) {
       const d = canvasIsObj(data) ? data : {};
       if (code && CANVAS_ERR_TEXT[code]) {
+        const raw = String(CANVAS_ERR_TEXT[code][0] || "");
         const vars = {
           url: d.comfyUrl || d.url || "",
           path: d.path || "",
-          name: d.name || d.wanted || d.workflowId || d.id || d.jobId || "",
+          name: d.name || d.wanted || d.model || d.template || d.workflowId || d.id || d.jobId || "",
         };
-        const key = `errcode.${code}`;
-        let rendered = key;
-        try { rendered = tc(key, vars); } catch { rendered = key; }
-        if (rendered && rendered !== key) return rendered;
-        const raw = String(CANVAS_ERR_TEXT[code][0] || "");
-        return raw.replace(/\{(\w+)\}/g, (m, n) => (vars[n] ? String(vars[n]) : m));
+        const needed = [...raw.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+        const missing = needed.some((n) => !vars[n]);
+        if (!missing) {
+          const key = `errcode.${code}`;
+          let rendered = key;
+          try { rendered = tc(key, vars); } catch { rendered = key; }
+          if (rendered && rendered !== key) return rendered;
+          return raw.replace(/\{(\w+)\}/g, (m, n) => (vars[n] ? String(vars[n]) : m));
+        }
+        // 模板需要的占位值后端没给（例如 unknown_base_model 没带 name）：
+        // 优先用后端 error 原文，避免渲染出「找不到底模模型：。」这类空占位文案。
+        const fb = d.error || d.detail || d.message;
+        if (fb) return String(fb);
+        return raw;
       }
       const fb = d.error || d.detail || d.message;
       if (fb) return String(fb);
       return status ? `HTTP ${status}${statusText ? ` ${statusText}` : ""}` : "";
+    }
+
+    /** 队列任务失败文案：优先按 errorCode 转中文，再把原始错误附在后面。 */
+    function canvasJobErrorText(job) {
+      const code = job && job.errorCode ? String(job.errorCode) : "";
+      const raw = job && job.error ? String(job.error) : "";
+      if (code && CANVAS_ERR_TEXT[code]) {
+        const rawT = String(CANVAS_ERR_TEXT[code][0] || "");
+        const vars = { url: "", path: "", name: (job && (job.label || job.jobId)) || "" };
+        const needed = [...rawT.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+        if (!needed.some((n) => !vars[n])) {
+          const key = `errcode.${code}`;
+          let t = key;
+          try { t = tc(key, vars); } catch { t = key; }
+          if (t && t !== key) return raw ? `${t}（${raw.slice(0, 160)}）` : t;
+        }
+      }
+      return raw;
     }
 
     /**
@@ -4347,8 +4399,9 @@ window.__ModuleLoader__.load({
         r = await fetch(path, reqInit);
       } catch (e) {
         const aborted = e && (e.name === "AbortError" || e.name === "TimeoutError");
-        const err = new Error(aborted ? tc("msg.timeout") : String((e && e.message) || e || ""));
+        const err = new Error(aborted ? tc("msg.timeout") : tc("msg.network"));
         err.code = aborted ? "client_timeout" : "network";
+        err.detail = String((e && e.message) || e || "");
         throw err;
       } finally {
         if (timer) clearTimeout(timer);
@@ -4377,7 +4430,7 @@ window.__ModuleLoader__.load({
         try {
           const fr = new FileReader();
           fr.onload = () => resolve(String(fr.result || ""));
-          fr.onerror = () => reject(new Error("read failed"));
+          fr.onerror = () => reject(new Error(tc("msg.readFailed")));
           fr.readAsDataURL(file);
         } catch (e) {
           reject(new Error(String((e && e.message) || e)));
@@ -4484,6 +4537,27 @@ window.__ModuleLoader__.load({
         throw err;
       }
       return String(d.name);
+    }
+
+    /**
+     * 把出图库里的 output/temp 图导入成 ComfyUI input 参考图（返回 input 目录里的新文件名）。
+     * LoadImage.image 只认 input 目录里的文件；只把 output 文件名写进控件，提交时必被 ComfyUI 拒。
+     */
+    async function canvasImportOutputRef(img) {
+      const url = canvasImageUrl(img);
+      if (!url) throw new Error(tc("msg.readFailed"));
+      const r = await fetch(url, { credentials: "same-origin" });
+      if (!r.ok) throw new Error("读取出图失败（HTTP " + r.status + "）");
+      const blob = await r.blob();
+      const dataUrl = await new Promise((resolve, reject) => {
+        try {
+          const fr = new FileReader();
+          fr.onload = () => resolve(String(fr.result || ""));
+          fr.onerror = () => reject(new Error(tc("msg.readFailed")));
+          fr.readAsDataURL(blob);
+        } catch (e) { reject(e); }
+      });
+      return canvasImportRef({ source: "upload", dataUrl });
     }
 
     const CANVAS_REF_PAGE = 24;
@@ -4718,7 +4792,7 @@ window.__ModuleLoader__.load({
             h("div", { className: "pbx-spacer" }),
             h("span", { className: "pbx-hint" }, tc("ref.pickerTotal") + curTotal),
             h("button", { type: "button", className: "pbx-btn", disabled: curLoading || !!busy, onClick: refresh }, curLoading ? curLoadingText : tc("ref.pickerRefresh")),
-            h("button", { type: "button", className: "pbx-btn", onClick: () => { if (typeof onClose === "function") onClose(); } }, "×"),
+            h("button", { type: "button", className: "pbx-btn pbx-close-x", title: tc("warn.dismiss"), "aria-label": tc("warn.dismiss"), onClick: () => { if (typeof onClose === "function") onClose(); } }, "×"),
           ),
           h("div", { className: "pbx-picker-tabs" },
             h("button", { type: "button", className: "pbx-chip", "data-on": pane === "pose" ? "1" : "0", disabled: !!busy, onClick: () => setPane("pose") }, tc("ref.src.pose")),
@@ -4735,12 +4809,12 @@ window.__ModuleLoader__.load({
       return new Promise((resolve, reject) => {
         try {
           if (file && typeof file.text === "function") {
-            file.text().then((t) => resolve(String(t || "")), () => reject(new Error("read failed")));
+            file.text().then((t) => resolve(String(t || "")), () => reject(new Error(tc("msg.readFailed"))));
             return;
           }
           const fr = new FileReader();
           fr.onload = () => resolve(String(fr.result || ""));
-          fr.onerror = () => reject(new Error("read failed"));
+          fr.onerror = () => reject(new Error(tc("msg.readFailed")));
           fr.readAsText(file);
         } catch (e) {
           reject(e);
@@ -4748,25 +4822,42 @@ window.__ModuleLoader__.load({
       });
     }
 
-    function canvasDownloadJson(obj, filename) {
-      const text = JSON.stringify(obj, null, 2);
-      const blob = new Blob([text], { type: "application/json" });
+    /** 触发浏览器下载一段文本/JSON；返回 true=点击成功、false=被浏览器拦下。 */
+    function canvasDownloadText(text, filename, mime) {
+      const blob = new Blob([String(text === undefined || text === null ? "" : text)], { type: mime || "text/plain;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
       a.download = filename;
       a.style.display = "none";
       document.body.appendChild(a);
-      try { a.click(); } catch { /* 打不开下载就留给用户手动复制 */ }
+      let clicked = false;
+      try { a.click(); clicked = true; } catch { clicked = false; }
       setTimeout(() => {
         try { a.remove(); } catch { /* ignore */ }
         try { URL.revokeObjectURL(url); } catch { /* ignore */ }
       }, 1500);
+      return clicked;
+    }
+
+    function canvasDownloadJson(obj, filename) {
+      return canvasDownloadText(JSON.stringify(obj, null, 2), filename, "application/json");
+    }
+
+    /** 最近提示记录 → 可复制/导出的纯文本。 */
+    function canvasNoticeHistoryText(list) {
+      return (Array.isArray(list) ? list : []).map((x) => {
+        let tm = "";
+        try { tm = new Date(x.at).toLocaleTimeString("zh-CN", { hour12: false }); } catch { tm = ""; }
+        return `[${tm}] ${x.kind || "info"}: ${x.text}`;
+      }).join("\n");
     }
 
     /* ------------------------------------------------------------ 画布：持久化 */
 
     const CANVAS_PREF_KEY = "pb.canvas.v1";
+    const CANVAS_NOTICE_HISTORY_KEY = "pb.canvas.notices.v1";
+    const CANVAS_NOTICE_HISTORY_MAX = 20;
     let canvasNoticeSeq = 0;
 
     function canvasDefaultQuick() {
@@ -5301,10 +5392,43 @@ window.__ModuleLoader__.load({
     }
 
     function canvasTypesCompatible(a, b) {
-      const sa = String(a || "*").split(",").map((x) => x.trim()).filter(Boolean);
-      const sb = String(b || "*").split(",").map((x) => x.trim()).filter(Boolean);
+      // 与 ComfyUI 前端一致：两侧转小写后再比（类型混写如 Image / IMAGE 不该误拦）
+      const sa = String(a || "*").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
+      const sb = String(b || "*").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
       if (!sa.length || !sb.length || sa.indexOf("*") >= 0 || sb.indexOf("*") >= 0) return true;
       return sa.some((x) => sb.indexOf(x) >= 0);
+    }
+
+    /** 输入端口类型判定（连线判定与连线中高亮共用，避免两处口径漂移）。 */
+    function canvasResolveInputType(dstNode, name, schema) {
+      const ins = Array.isArray(dstNode && dstNode.inputs) ? dstNode.inputs : [];
+      const ex = ins.find((i) => i && i.name === name);
+      if (ex && ex.type) return String(ex.type);
+      if (schema) {
+        const ss = Array.isArray(schema.inputs) ? schema.inputs.find((x) => x && x.name === name) : null;
+        if (ss && ss.type) return String(ss.type);
+        const ww = Array.isArray(schema.widgets) ? schema.widgets.find((x) => x && x.name === name) : null;
+        if (ww) return ww.kind === "combo" ? "COMBO" : String(ww.type || "*");
+      }
+      return "*";
+    }
+
+    /** 新连线 fromId → toId 会不会形成环：看 toId 沿现有连线能否走回 fromId。 */
+    function canvasWouldCreateCycle(graph, fromId, toId) {
+      const links = Array.isArray(graph && graph.links) ? graph.links : [];
+      const target = String(fromId);
+      const seen = new Set();
+      const stack = [String(toId)];
+      while (stack.length) {
+        const cur = stack.pop();
+        if (cur === target) return true;
+        if (seen.has(cur)) continue;
+        seen.add(cur);
+        for (const l of links) {
+          if (l && String(l[1]) === cur) stack.push(String(l[3]));
+        }
+      }
+      return false;
     }
 
     function canvasLinkPath(x1, y1, x2, y2) {
@@ -5808,7 +5932,7 @@ window.__ModuleLoader__.load({
      不是纯白（纯白在暗色底上会刺眼，也就是之前那种「白色网格」的来源） */
   --pbx-grid-major:color-mix(in srgb,var(--dsw-alias-label-primary,#888) 13%,transparent);
   --pbx-grid-dot:color-mix(in srgb,var(--dsw-alias-label-primary,#888) 26%,transparent);
-  height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;
+  position:relative;height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;
   padding:calc(28px + var(--dsh-frame-top-clearance,0px)) 16px 12px;gap:8px;
   font-size:13px;line-height:1.45;
   color:var(--dsw-alias-label-primary,var(--pb-fb-fg,#eaeaea));
@@ -5836,6 +5960,7 @@ window.__ModuleLoader__.load({
   background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.1));color:var(--dsw-alias-label-primary,inherit);cursor:pointer;font-size:12px;line-height:1.5;white-space:nowrap}
 .pbx-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.18))}
 .pbx-btn:disabled{opacity:.5;cursor:default}
+.pbx-close-x{min-width:30px;height:30px;padding:0;justify-content:center;font-size:19px;line-height:1}
 .pbx-btn[data-variant="primary"]{background:var(--pbx-accent,#4a7ee0);
   border-color:transparent;color:var(--dsw-alias-label-primary-foreground,#fff);font-weight:600}
 .pbx-btn[data-variant="primary"]:hover{filter:brightness(1.12)}
@@ -5862,18 +5987,39 @@ window.__ModuleLoader__.load({
 .pbx-tag[data-kind="user"]{color:var(--pbx-accent,#5b8fd6);border-color:currentColor}
 .pbx-tag[data-kind="plain"]{opacity:.85}
 
-.pbx-notices{display:flex;flex-direction:column;gap:4px;flex:none;max-height:110px;overflow:auto}
-.pbx-notice{display:flex;align-items:flex-start;gap:8px;padding:5px 8px;border-radius:7px;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;
-  border-left:3px solid var(--dsw-alias-border-l2,rgba(127,127,127,.4));background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.1));color:var(--dsw-alias-label-secondary,inherit)}
+/* 提示条：浮在主区（画布/卡片区）底部居中，不挡顶栏、不挡右侧栏、不占布局 */
+.pbx-notices{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:40;
+  display:flex;flex-direction:column;align-items:center;gap:6px;width:min(520px,calc(100% - 28px));max-height:min(40vh,260px);overflow:auto;pointer-events:none}
+.pbx-notice{pointer-events:auto;cursor:pointer;display:flex;align-items:flex-start;gap:8px;padding:6px 10px;border-radius:8px;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-width:100%;
+  border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.28));border-left:3px solid var(--dsw-alias-border-l2,rgba(127,127,127,.4));
+  background:var(--dsw-alias-bg-layer-2,var(--pb-fb-bg,#222228));color:var(--dsw-alias-label-primary,inherit);
+  box-shadow:0 6px 20px rgba(0,0,0,.28)}
+.pbx-notice:hover{filter:brightness(1.06)}
 .pbx-notice[data-kind="warn"]{border-left-color:var(--dsw-alias-state-warn-primary,#b98a2f)}
 .pbx-notice[data-kind="error"]{border-left-color:var(--dsw-alias-state-error-primary,#c04a3a);color:var(--dsw-alias-label-primary,inherit)}
 .pbx-notice[data-kind="info"]{border-left-color:var(--pbx-accent,#5b8fd6)}
 .pbx-notice-text{flex:1 1 auto;min-width:0}
-.pbx-notice-x{flex:none;border:0;background:transparent;cursor:pointer;font-size:14px;line-height:1;padding:0 2px;opacity:.7}
-.pbx-notice-x:hover{opacity:1}
+.pbx-notice-count{flex:none;font-size:10px;opacity:.7;align-self:center;font-variant-numeric:tabular-nums}
+.pbx-notice-x{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:transparent;cursor:pointer;
+  font-size:18px;line-height:1;opacity:.75;margin:-2px -3px -2px 0}
+.pbx-notice-x:hover{opacity:1;background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.2))}
+.pbx-hist-wrap{position:relative;display:inline-flex;align-items:center}
+.pbx-hist-btn[data-on="1"]{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.18))}
+.pbx-hist-badge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:8px;font-size:10px;font-weight:700;
+  background:var(--dsw-alias-state-error-primary,#c04a3a);color:var(--dsw-alias-label-primary-foreground,#fff);font-variant-numeric:tabular-nums}
+.pbx-hist{position:absolute;top:calc(100% + 6px);left:0;z-index:60;width:min(440px,80vw);max-height:min(60vh,380px);display:flex;flex-direction:column;gap:6px;padding:8px 9px;border-radius:10px;
+  border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3));background:var(--dsw-alias-bg-layer-1,var(--pb-fb-bg,#1b1b20));box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.pbx-hist-head{display:flex;align-items:center;gap:6px;flex:none}
+.pbx-hist-list{display:flex;flex-direction:column;gap:6px;overflow:auto;min-height:0}
+.pbx-hist-item{display:flex;flex-direction:column;gap:2px;padding:5px 7px;border-radius:6px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.08));
+  border-left:3px solid var(--dsw-alias-border-l2,rgba(127,127,127,.4))}
+.pbx-hist-item[data-kind="error"]{border-left-color:var(--dsw-alias-state-error-primary,#c04a3a)}
+.pbx-hist-item[data-kind="warn"]{border-left-color:var(--dsw-alias-state-warn-primary,#b98a2f)}
+.pbx-hist-meta{display:flex;align-items:center;gap:6px}
+.pbx-hist-text{font-size:11.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
 
 .pbx-body{flex:1 1 0;min-height:0;display:flex;gap:8px;overflow:hidden}
-.pbx-main{flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;
+.pbx-main{position:relative;flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;
   border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));border-radius:10px;background:var(--dsw-alias-bg-layer-1,var(--pb-fb-bg,#1b1b20))}
 .pbx-side{flex:0 0 328px;width:328px;min-height:0;display:flex;flex-direction:column;overflow:hidden;
   border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));border-radius:10px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.06))}
@@ -6076,8 +6222,8 @@ window.__ModuleLoader__.load({
 .pbx-layer{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;pointer-events:none}
 .pbx-links{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .pbx-link{fill:none;stroke:var(--pbx-accent,#6aa0e0);stroke-width:2;stroke-linecap:round;pointer-events:none;opacity:.9}
-.pbx-link-hit{fill:none;stroke:transparent;stroke-width:14;pointer-events:stroke;cursor:pointer}
-.pbx-link-hit:hover{stroke:color-mix(in srgb,var(--dsw-alias-state-error-primary,#c04a3a) 22%,transparent)}
+.pbx-link-hit{fill:none;stroke:transparent;stroke-width:18;pointer-events:stroke;cursor:pointer;vector-effect:non-scaling-stroke}
+.pbx-link-hit:hover{stroke:color-mix(in srgb,var(--dsw-alias-state-error-primary,#c04a3a) 30%,transparent)}
 .pbx-link-pending{fill:none;stroke:var(--pbx-accent,#6aa0e0);stroke-width:2;stroke-dasharray:6 4;pointer-events:none;opacity:.85}
 .pbx-canvas-empty{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);max-width:420px;text-align:center;pointer-events:none;
   font-size:12.5px;line-height:1.7;color:var(--dsw-alias-label-tertiary,var(--pb-fb-fg,#999))}
@@ -6086,19 +6232,22 @@ window.__ModuleLoader__.load({
 .pbx-pending-hint{position:absolute;left:10px;bottom:8px;pointer-events:none;padding:2px 8px;border-radius:6px;font-size:11px;
   background:var(--dsw-alias-bg-layer-2,rgba(0,0,0,.35));color:var(--dsw-alias-label-secondary,inherit);border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3))}
 
-.pbx-node{position:absolute;width:260px;display:flex;flex-direction:column;pointer-events:auto;
+.pbx-node{position:absolute;width:260px;display:flex;flex-direction:column;pointer-events:auto;cursor:grab;
   border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.35));border-radius:10px;
   background:var(--dsw-alias-bg-layer-2,var(--pb-fb-bg,#222228));color:var(--dsw-alias-label-primary,var(--pb-fb-fg,#eaeaea));
   box-shadow:0 4px 14px rgba(0,0,0,.22);font-size:12px}
 .pbx-node[data-warn="1"]{border-color:var(--dsw-alias-state-warn-primary,#b98a2f)}
+.pbx-node input,.pbx-node select,.pbx-node textarea{cursor:auto}
+.pbx-node button{cursor:pointer}
+.pbx-node .pbx-port{cursor:crosshair}
 .pbx-node-head{display:flex;align-items:center;gap:5px;padding:6px 7px 6px 9px;flex:none;cursor:grab;
   border-bottom:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.22));border-radius:9px 9px 0 0;
   background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#5b8fd6) 10%,transparent)}
 .pbx-node-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650;font-size:12px}
 .pbx-node-warn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;font-size:10px;font-weight:700;
   background:var(--dsw-alias-state-warn-primary,#b98a2f);color:#1b1b1b}
-.pbx-node-x{flex:none;width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:5px;
-  background:transparent;cursor:pointer;font-size:14px;line-height:1;color:var(--dsw-alias-label-secondary,inherit)}
+.pbx-node-x{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:6px;
+  background:transparent;cursor:pointer;font-size:17px;line-height:1;color:var(--dsw-alias-label-secondary,inherit)}
 .pbx-node-x:hover{background:var(--dsw-alias-state-error-primary,#c04a3a);color:var(--dsw-alias-label-primary-foreground,#fff)}
 .pbx-node-body{padding:5px 10px 9px;display:flex;flex-direction:column;gap:5px;min-width:0}
 .pbx-node-type{font-size:10px;color:var(--dsw-alias-label-tertiary,var(--pb-fb-fg,#999));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:-2px}
@@ -6119,9 +6268,10 @@ window.__ModuleLoader__.load({
 .pbx-port-out-row .pbx-port{position:absolute;right:-16px;top:50%;transform:translateY(-50%)}
 .pbx-port-in-row .pbx-port:hover,.pbx-port-out-row .pbx-port:hover{border-color:var(--pbx-accent,#6aa0e0);box-shadow:0 0 0 4px color-mix(in srgb,var(--pbx-accent,#6aa0e0) 32%,transparent)}
 .pbx-port-out[data-on="1"]{background:var(--pbx-accent,#6aa0e0);box-shadow:0 0 0 3px color-mix(in srgb,var(--pbx-accent,#6aa0e0) 32%,transparent)}
-/* 连线中：所有输入圆点发亮，明确「现在可以点/松手到这里」 */
-.pbx-canvas[data-linking="1"] .pbx-port-in-row .pbx-port{border-color:var(--pbx-accent,#6aa0e0);
+/* 连线中：类型兼容的输入圆点发亮，不兼容的变淡（仍可点，会给出具体类型不匹配提示） */
+.pbx-canvas[data-linking="1"] .pbx-port-in-row .pbx-port[data-link="ok"]{border-color:var(--pbx-accent,#6aa0e0);
   box-shadow:0 0 0 4px color-mix(in srgb,var(--pbx-accent,#6aa0e0) 38%,transparent)}
+.pbx-canvas[data-linking="1"] .pbx-port-in-row .pbx-port[data-link="bad"]{opacity:.22;border-color:var(--dsw-alias-border-l2,rgba(127,127,127,.4));box-shadow:none}
 .pbx-canvas[data-linking="1"] .pbx-port-out-row .pbx-port{opacity:.55}
 .pbx-port-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary,inherit)}
 .pbx-port-type{flex:none;font-size:9.5px;opacity:.6;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
@@ -6257,7 +6407,7 @@ window.__ModuleLoader__.load({
 
     const canvasMemo = React.memo || ((c) => c);
     const CanvasNodeCard = canvasMemo(function CanvasNodeCard(props) {
-      const { node, schema, pendingSrc, onHeadDown, onRemove, onOutDown, onInClick, onWidget, onUploadImage, onPickImage } = props;
+      const { node, schema, pendingSrc, linkType, onHeadDown, onRemove, onOutDown, onInClick, onWidget, onUploadImage, onPickImage } = props;
       const named = canvasIsObj(node.widgets_values_named) ? node.widgets_values_named : {};
       const inputs = Array.isArray(node.inputs) ? node.inputs : [];
       const linkedInputs = new Map();
@@ -6303,11 +6453,19 @@ window.__ModuleLoader__.load({
       if (sockets.length) {
         children.push(h("div", { key: "ins", className: "pbx-ios" }, sockets.map((s) => {
           const key = canvasInKey(node.id, s.name);
-          return h("div", { key: "i:" + s.name, className: "pbx-port-row pbx-port-in-row", "data-pbx-in": key, title: (s.type || "*") + " · " + tc("fc.dropIn") },
+          const compat = !linkType ? "" : (canvasTypesCompatible(linkType, canvasResolveInputType(node, s.name, schema)) ? "ok" : "bad");
+          return h("div", {
+            key: "i:" + s.name,
+            className: "pbx-port-row pbx-port-in-row",
+            "data-pbx-in": key,
+            title: (s.type || "*") + " · " + tc("fc.dropIn"),
+            onClick: (e) => { e.stopPropagation(); if (typeof onInClick === "function") onInClick(node, s.name); },
+          },
             h("span", {
               className: "pbx-port pbx-port-in",
               "data-pbx-port": key,
               "data-filled": linkedInputs.has(s.name) ? "1" : "0",
+              "data-link": compat,
               title: tc("fc.dropIn"),
               onClick: (e) => { e.stopPropagation(); if (typeof onInClick === "function") onInClick(node, s.name); },
             }),
@@ -6377,9 +6535,17 @@ window.__ModuleLoader__.load({
         "data-pbx-node": node.id,
         "data-warn": unknown ? "1" : "0",
         style: { left: Math.round(node.pos[0]) + "px", top: Math.round(node.pos[1]) + "px" },
-        onPointerDown: (e) => { e.stopPropagation(); },
+        onPointerDown: (e) => {
+          // 整个节点卡片都可拖动（标题栏、正文、标签、简介、端口行文字等），
+          // 只有输入控件 / 按钮 / 链接 / 端口圆点本身保留自己的交互（不触发节点拖动）。
+          e.stopPropagation();
+          const t = e.target;
+          if (t && typeof t.closest === "function"
+            && t.closest("button,input,select,textarea,a,option,[contenteditable='true'],[data-pbx-port],[data-pbx-in]")) return;
+          onHeadDown(node, e);
+        },
       },
-        h("div", { className: "pbx-node-head", onPointerDown: (e) => onHeadDown(node, e) },
+        h("div", { className: "pbx-node-head" },
           h("span", { className: "pbx-node-title", title: node.type }, title),
           unknown ? h("span", { className: "pbx-node-warn", title: tc("nodes.unknown") }, "!") : null,
           h("button", { type: "button", className: "pbx-node-x", title: tc("fc.del"), onClick: (e) => { e.stopPropagation(); onRemove(node.id); } }, "×"),
@@ -6392,7 +6558,7 @@ window.__ModuleLoader__.load({
 
     function CanvasQuick(props) {
       const { quick, models, modelsErr, modelsLoading, negSupported, lastFocused, setLastFocused, onChange, onOpenLoRAs, queue,
-        quickTemplate, quickTemplateLoading, wfList, wfListLoading, onPickWorkflow, onPickBuiltin, onNotice } = props;
+        quickTemplate, quickTemplateLoading, wfList, wfListLoading, wfErr, onPickWorkflow, onPickBuiltin, onReloadWorkflows, onNotice } = props;
       const fam = canvasFamilyOf(models, quick.family);
       const tpl = canvasCurrentTemplate(models, quick);
       const fams = models && Array.isArray(models.families) ? models.families : [];
@@ -6580,7 +6746,10 @@ window.__ModuleLoader__.load({
           ),
           wfMode ? h("button", { type: "button", className: "pbx-mini-btn", title: tc("wf.card.back"), onClick: backBuiltin }, tc("wf.card.back")) : null,
         ),
-        models && !wfListLoading && !wfItems.length ? h("div", { className: "pbx-hint" }, tc("wf.pick.empty")) : null,
+        wfErr && !wfListLoading ? h("div", { className: "pbx-row" },
+          h("span", { className: "pbx-err" }, tc("wf.pick.loadErr") + wfErr),
+          h("button", { type: "button", className: "pbx-mini-btn", onClick: () => { if (typeof onReloadWorkflows === "function") onReloadWorkflows(); } }, tc("retry")),
+        ) : (models && !wfListLoading && !wfItems.length ? h("div", { className: "pbx-hint" }, tc("wf.pick.empty")) : null),
         wfMode ? h("div", { className: "pbx-wf-info" },
           h("span", { className: "pbx-tag", "data-kind": "on", title: quick.workflowId }, wfLabel || quick.workflowId),
           wfKind ? h("span", { className: "pbx-tag", "data-kind": "plain" }, wfKind) : null,
@@ -6876,7 +7045,7 @@ window.__ModuleLoader__.load({
         ) : null,
         latestPct !== null && latestStatusRaw === "running" ? h("div", { className: "pbx-out-bar" },
           h("span", { className: "pbx-out-fill", style: { width: latestPct + "%" } })) : null,
-        latest && latestJob.error ? h("div", { className: "pbx-err" }, String(latestJob.error)) : null,
+        latest && latestJob.error ? h("div", { className: "pbx-err", title: String(latestJob.error) }, canvasJobErrorText(latestJob)) : null,
         latestImgs.length ? h("div", { className: "pbx-imgs" }, ...latestImgs.map((im, i) => {
           const url = canvasImageUrl(im);
           return h("a", { key: (im.filename || String(i)) + ":" + i, className: "pbx-img-link", href: url, target: "_blank", rel: "noopener", title: im.filename || "" },
@@ -7461,7 +7630,7 @@ window.__ModuleLoader__.load({
             return h("span", { key: r.jobId || ("r" + i), className: "pbx-q-item", title: r.error ? String(r.error) : "" },
               h("span", { className: "pbx-tag", "data-kind": toneOf(st) }, tc("output." + st)),
               h("span", { className: "pbx-q-name" }, r.label || r.jobId || ""),
-              r.error ? h("span", { className: "pbx-err" }, String(r.error).slice(0, 80)) : null,
+              r.error ? h("span", { className: "pbx-err", title: String(r.error) }, canvasJobErrorText(r).slice(0, 120)) : null,
             );
           }),
         ) : null,
@@ -7473,7 +7642,7 @@ window.__ModuleLoader__.load({
     /* —— 全功能节点画布 —— */
 
     function CanvasFull(props) {
-      const { graph, onGraphChange, schemas, ensureObjectInfo, onNotice, initialViewport, fitToken, addNodeRef, queue, nodeDescriptions, nodeCategories, starterFamily } = props;
+      const { graph, onGraphChange, schemas, ensureObjectInfo, onNotice, initialViewport, fitToken, graphEpoch, addNodeRef, queue, nodeDescriptions, nodeCategories, starterFamily } = props;
 
       const wrapRef = useRef(null);
       const fileRef = useRef(null);
@@ -7507,6 +7676,7 @@ window.__ModuleLoader__.load({
 
       const dragRef = useRef(null);
       const pendingRef = useRef(null);
+      const pendingGoneRef = useRef(false);
       const portPosRef = useRef(new Map());
       const [pending, setPending] = useState(null);
       const [dragKind, setDragKind] = useState("");
@@ -7627,6 +7797,7 @@ window.__ModuleLoader__.load({
         if (pendingRef.current && pendingRef.current.fromId === nodeId) {
           pendingRef.current = null;
           setPending(null);
+          pendingGoneRef.current = true;
           detachWinRef.current();
         }
         // 选图面板正开着且目标节点被删：关掉面板并清目标，避免后续填入幽灵节点。
@@ -7677,7 +7848,7 @@ window.__ModuleLoader__.load({
 
       const startNodeDrag = useCallback((node, e) => {
         if (!e || (e.pointerType === "mouse" && e.button !== 0)) return;
-        if (e.target && e.target.closest && e.target.closest("button,input,select,textarea")) return;
+        if (e.target && e.target.closest && e.target.closest("button,input,select,textarea,a,option,[contenteditable='true'],[data-pbx-port],[data-pbx-in]")) return;
         e.stopPropagation();
         e.preventDefault();
         // 正在连线待命时拖节点：视为放弃当前连线，避免连线一直挂在画布上
@@ -7718,6 +7889,7 @@ window.__ModuleLoader__.load({
         p.sx = e.clientX;
         p.sy = e.clientY;
         p.moved = false;
+        pendingGoneRef.current = false;
         pendingRef.current = p;
         setPending({ fromId: p.fromId, fromSlot: p.fromSlot, type: p.type, mx, my });
         attachWinRef.current();
@@ -7732,7 +7904,10 @@ window.__ModuleLoader__.load({
         }
         const srcNode = g.nodes.find((n) => n.id === p.fromId);
         const dstNode = g.nodes.find((n) => n.id === target.nodeId);
-        if (!srcNode || !dstNode) return;
+        if (!srcNode || !dstNode) {
+          onNoticeRef.current("error", tc("fc.missingNode"));
+          return;
+        }
         const srcOut = Array.isArray(srcNode.outputs) ? srcNode.outputs[p.fromSlot] : null;
         if (!srcOut) {
           onNoticeRef.current("error", tc("fc.noslot"));
@@ -7740,20 +7915,23 @@ window.__ModuleLoader__.load({
         }
         const outType = srcOut.type || p.type || "*";
         const dstSchema = schemasRef.current ? schemasRef.current[dstNode.type] : null;
-        let inType = "*";
-        const existing = Array.isArray(dstNode.inputs) ? dstNode.inputs.find((i) => i && i.name === target.name) : null;
-        if (existing && existing.type) inType = existing.type;
-        else if (dstSchema) {
-          const ss = dstSchema.inputs.find((x) => x.name === target.name);
-          if (ss) inType = ss.type;
-          else {
-            const ww = dstSchema.widgets.find((x) => x.name === target.name);
-            if (ww) inType = ww.kind === "combo" ? "COMBO" : (ww.type || "*");
-          }
-        }
+        const inType = canvasResolveInputType(dstNode, target.name, dstSchema);
         if (!canvasTypesCompatible(outType, inType)) {
-          onNoticeRef.current("error", tc("fc.typeMismatch") + " " + String(outType) + " → " + String(inType));
+          const outName = (srcOut && srcOut.name) || ("out" + p.fromSlot);
+          onNoticeRef.current(
+            "error",
+            tc("fc.typeMismatch")
+              + `${srcNode.type}.${outName}（${String(outType)}）→ ${dstNode.type}.${target.name}（${String(inType)}）；`
+              + tc("fc.typeMismatchHint"),
+          );
           return;
+        }
+        if (canvasWouldCreateCycle(g, p.fromId, target.nodeId)) {
+          onNoticeRef.current("error", tc("fc.cycle"));
+          return;
+        }
+        if (!(schemasRef.current && schemasRef.current[srcNode.type]) || !dstSchema) {
+          onNoticeRef.current("warn", tc("fc.linkUnknownType"));
         }
         onGraphChangeRef.current((prev) => {
           const sN = prev.nodes.find((n) => n.id === p.fromId);
@@ -7827,7 +8005,8 @@ window.__ModuleLoader__.load({
       const clickInputPort = useCallback((node, name) => {
         const p = pendingRef.current;
         if (!p) {
-          onNoticeRef.current("warn", tc("fc.inClickHint"));
+          onNoticeRef.current("warn", pendingGoneRef.current ? tc("fc.srcDeleted") : tc("fc.inClickHint"));
+          pendingGoneRef.current = false;
           return;
         }
         pendingRef.current = null;
@@ -7889,7 +8068,7 @@ window.__ModuleLoader__.load({
 
       const runImport = useCallback(async (text) => {
         let data;
-        try { data = JSON.parse(text); } catch { onNoticeRef.current("error", tc("fc.importfail") + tc("fc.badjson")); return; }
+        try { data = JSON.parse(text); } catch { onNoticeRef.current("error", tc("fc.importfail") + tc("fc.badjson")); return false; }
         let sch = schemasRef.current || {};
         if (!Object.keys(sch).length && ensureOiRef.current) {
           const oi = await ensureOiRef.current();
@@ -7901,14 +8080,15 @@ window.__ModuleLoader__.load({
           else if (canvasIsApiPrompt(data)) next = canvasApiToGraph(data, sch);
         } catch (err) {
           onNoticeRef.current("error", tc("fc.importfail") + String((err && err.message) || err));
-          return;
+          return false;
         }
-        if (!next) { onNoticeRef.current("error", tc("fc.importfail") + tc("fc.unrecognized")); return; }
+        if (!next) { onNoticeRef.current("error", tc("fc.importfail") + tc("fc.unrecognized")); return false; }
         pendingRef.current = null;
         setPending(null);
         onGraphChangeRef.current(next);
         setFitSeq((x) => x + 1);
         onNoticeRef.current("info", tc("fc.imported") + " · " + next.nodes.length + " " + tc("fc.nodes"));
+        return true;
       }, []);
 
       const onFileChange = useCallback(async (e) => {
@@ -7949,7 +8129,8 @@ window.__ModuleLoader__.load({
           const d = await capi(url, null, { timeoutMs: 60000 });
           const api = d && canvasIsObj(d.api) ? d.api : null;
           if (!api) throw new Error((d && d.error) || tc("starter.fail"));
-          await runImport(JSON.stringify(api));
+          const importedOk = await runImport(JSON.stringify(api));
+          if (importedOk === false) return;
           onNoticeRef.current("info", tc("starter.loaded") + (d && d.label ? " · " + d.label : ""));
           if (Array.isArray(d && d.warnings) && d.warnings.length) {
             onNoticeRef.current("warn", d.warnings.map(String).join(" · "));
@@ -8047,7 +8228,10 @@ window.__ModuleLoader__.load({
           const g = graphRef.current;
           if (!g || !g.nodes.length) { onNoticeRef.current("warn", tc("fc.empty")); return; }
           const out = canvasBuildUiExport(g, schemasRef.current || {});
-          canvasDownloadJson(out, `pb-canvas-${Date.now()}.json`);
+          if (!canvasDownloadJson(out, `pb-canvas-${Date.now()}.json`)) {
+            onNoticeRef.current("error", tc("fc.downloadFail"));
+            return;
+          }
           onNoticeRef.current("info", tc("fc.exportedUi"));
         } catch (err) {
           onNoticeRef.current("error", tc("fc.exportfail") + String((err && err.message) || err));
@@ -8064,8 +8248,11 @@ window.__ModuleLoader__.load({
           const out = canvasBuildUiExport(g, schemasRef.current || {});
           const d = await capi("/prompt-board/canvas/convert", { method: "POST", body: { graph: out } }, { timeoutMs: 0 });
           const api = d && canvasIsObj(d.api) ? d.api : null;
-          if (!api) throw new Error(tc("fc.unrecognized"));
-          canvasDownloadJson(api, `pb-canvas-api-${Date.now()}.json`);
+          if (!api) throw new Error(tc("fc.noApiResult"));
+          if (!canvasDownloadJson(api, `pb-canvas-api-${Date.now()}.json`)) {
+            onNoticeRef.current("error", tc("fc.downloadFail"));
+            return;
+          }
           if (Array.isArray(d.warnings) && d.warnings.length) onNoticeRef.current("warn", d.warnings.join("\n"));
           onNoticeRef.current("info", tc("fc.exportedApi"));
         } catch (err) {
@@ -8150,6 +8337,7 @@ window.__ModuleLoader__.load({
 
       actRef.current.finishPointer = (e, canceled) => {
         const p = pendingRef.current;
+        let stickyKept = false;
         if (p) {
           const target = !canceled && e ? canvasDropTargetAt(e.clientX, e.clientY) : null;
           if (target && completeLinkRef.current) {
@@ -8159,7 +8347,16 @@ window.__ModuleLoader__.load({
           } else if (!canceled && e && !p.moved) {
             // 只是在输出圆点上单击：保留连线待命，等待用户点击目标输入圆点
             setPending({ fromId: p.fromId, fromSlot: p.fromSlot, type: p.type, mx: p.mx, my: p.my, sticky: true });
+            stickyKept = true;
           } else {
+            if (!canceled && e && p.moved) {
+              try {
+                const el = typeof document.elementFromPoint === "function" ? document.elementFromPoint(e.clientX, e.clientY) : null;
+                const hit = el && el.closest ? el.closest("[data-pbx-port]") : null;
+                const arr = hit ? JSON.parse(hit.getAttribute("data-pbx-port") || "null") : null;
+                if (Array.isArray(arr) && arr[0] === "out") onNoticeRef.current("warn", tc("fc.dropOut"));
+              } catch { /* 忽略 */ }
+            }
             pendingRef.current = null;
             setPending(null);
           }
@@ -8183,6 +8380,11 @@ window.__ModuleLoader__.load({
           setDragKind("");
         }
         detachWinRef.current();
+        // sticky（点击待命）时保留 pointermove，让虚线和目标高亮继续跟随鼠标；
+        // 此时不挂 pointerup，点击输入圆点仍走 onClick → clickInputPort。
+        if (stickyKept) {
+          try { window.addEventListener("pointermove", win.move); } catch { /* 忽略 */ }
+        }
       };
 
       /* —— 端口坐标测量（屏幕 → 画布坐标），供 SVG 连线端点使用 —— */
@@ -8250,6 +8452,13 @@ window.__ModuleLoader__.load({
       }, [view]);
 
       const pendingOn = !!pending;
+      // 外部载入新图（已存工作流）时清掉旧的连线待命，避免按旧 fromId 连到新图的同名节点
+      useEffect(() => {
+        if (!pendingRef.current) return;
+        pendingRef.current = null;
+        setPending(null);
+        detachWinRef.current();
+      }, [graphEpoch]);
       useEffect(() => {
         if (!pendingOn) return undefined;
         const onKey = (e) => {
@@ -8266,7 +8475,19 @@ window.__ModuleLoader__.load({
           detachWinRef.current();
         };
         window.addEventListener("keydown", onKey, true);
-        return () => window.removeEventListener("keydown", onKey, true);
+        // 点击画布外（侧栏/顶栏/其他面板）也取消待命连线，避免连线状态残留
+        const onDocDown = (e) => {
+          const t = e && e.target;
+          if (t && t.closest && t.closest(".pbx-canvas, .pbx-notice")) return;
+          pendingRef.current = null;
+          setPending(null);
+          detachWinRef.current();
+        };
+        document.addEventListener("pointerdown", onDocDown, true);
+        return () => {
+          window.removeEventListener("keydown", onKey, true);
+          document.removeEventListener("pointerdown", onDocDown, true);
+        };
       }, [pendingOn, win]);
 
       useEffect(() => () => {
@@ -8306,8 +8527,12 @@ window.__ModuleLoader__.load({
           h("path", {
             className: "pbx-link-hit",
             d,
-            onClick: () => removeLink(lid),
-            onPointerDown: (e) => { e.stopPropagation(); },
+            onPointerDown: (e) => {
+              e.stopPropagation();
+              if (e.pointerType === "mouse" && e.button !== 0) return;
+              e.preventDefault();
+              removeLink(lid);
+            },
           }, h("title", null, tc("fc.delLink"))),
         ));
       }
@@ -8385,6 +8610,9 @@ window.__ModuleLoader__.load({
                 }
               }
             } catch { isFileDrag = false; }
+            // dragover 阶段浏览器常把 files 置空（保护模式），只能从 types 看到 "Files"；
+            // 不兜这一下，桌面拖 JSON 进来会直接被浏览器当文件打开，onDrop 根本不触发。
+            if (!isFileDrag && types.indexOf("Files") >= 0) isFileDrag = true;
             if (!isNodeDrag && !isFileDrag) return;
             e.preventDefault();
             if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
@@ -8445,6 +8673,7 @@ window.__ModuleLoader__.load({
               desc: canvasNodeDescText(n.type, schemas ? (schemas[n.type] || null) : null, nodeDescRef.current, nodeCatRef.current),
               descEn: (schemas && schemas[n.type] && schemas[n.type].description) || "",
               pendingSrc: !!(pending && pending.fromId === n.id),
+              linkType: pending ? (pending.type || "*") : "",
               onHeadDown: startNodeDrag,
               onRemove: removeNode,
               onOutDown: startLink,
@@ -8467,7 +8696,7 @@ window.__ModuleLoader__.load({
               onClick: loadStarter,
             }, busy === "starter" ? tc("starter.loading") : "✦ " + tc("starter.load")),
           ),
-          pending ? h("div", { className: "pbx-pending-hint" }, tc("fc.pending")) : null,
+          pending ? h("div", { className: "pbx-pending-hint" }, `[${pending.type || "*"}] ` + tc("fc.pending")) : null,
           dropFile ? h("div", { className: "pbx-drop-json-hint" }, tc("drag.json.hint")) : null,
         ),
         // 全功能画布底部：出图结果条（进度 + 缩略图 + 打开大图）。
@@ -8499,7 +8728,7 @@ window.__ModuleLoader__.load({
         ),
         pct !== null && statusRaw === "running" ? h("div", { className: "pbx-out-bar" },
           h("span", { className: "pbx-out-fill", style: { width: pct + "%" } })) : null,
-        job.error ? h("div", { className: "pbx-err" }, String(job.error)) : null,
+        job.error ? h("div", { className: "pbx-err", title: String(job.error) }, canvasJobErrorText(job)) : null,
         imgs.length ? h("div", { className: "pbx-outstrip-imgs" }, ...imgs.map((im, i) => {
           const url = canvasImageUrl(im);
           return h("img", {
@@ -8552,15 +8781,37 @@ window.__ModuleLoader__.load({
       const [assetsLoading, setAssetsLoading] = useState(false);
       const [assetsErr, setAssetsErr] = useState("");
       const [notices, setNotices] = useState([]);
+      const [histOpen, setHistOpen] = useState(false);
+      const [noticeHistory, setNoticeHistory] = useState(() => {
+        try {
+          const raw = sessionStorage.getItem(CANVAS_NOTICE_HISTORY_KEY);
+          const arr = raw ? JSON.parse(raw) : [];
+          if (!Array.isArray(arr)) return [];
+          return arr.filter((x) => x && typeof x.text === "string").slice(-CANVAS_NOTICE_HISTORY_MAX);
+        } catch { return []; }
+      });
       const [running, setRunning] = useState(false);
       const [canceling, setCanceling] = useState("");
       const [showAllLoras, setShowAllLoras] = useState(false);
       const [fitToken, setFitToken] = useState(0);
+      // 载入外部工作流时自增，通知全功能画布清掉旧的连线待命状态
+      const [graphEpoch, setGraphEpoch] = useState(0);
       // 快捷画布 · 工作流模式：quick-template 描述的当前工作流（卡片渲染与 runNow 校验用）。
       const [quickTemplate, setQuickTemplate] = useState(null);
       const [quickTplLoading, setQuickTplLoading] = useState(false);
 
       const mountedRef = useRef(true);
+      // 画布提示「悬浮 toast」状态：最多同时 3 条、同文合并计数、按类型自动消失；
+      // 不再插在布局流里挤占画布高度。
+      const noticesRef = useRef([]);
+      const noticeTimersRef = useRef(new Map());
+      const rememberNotice = useCallback((kind, text) => {
+        setNoticeHistory((prev) => {
+          const next = prev.concat([{ kind, text, at: Date.now() }]).slice(-CANVAS_NOTICE_HISTORY_MAX);
+          try { sessionStorage.setItem(CANVAS_NOTICE_HISTORY_KEY, JSON.stringify(next)); } catch { /* 忽略 */ }
+          return next;
+        });
+      }, []);
       const quickRef = useRef(quick);
       quickRef.current = quick;
       const modelsRef = useRef(models);
@@ -8591,18 +8842,55 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         mountedRef.current = true;
-        return () => { mountedRef.current = false; };
+        return () => {
+          mountedRef.current = false;
+          for (const tm of noticeTimersRef.current.values()) { try { clearTimeout(tm); } catch { /* 忽略 */ } }
+          noticeTimersRef.current.clear();
+        };
       }, []);
 
+      const dismissNotice = useCallback((id) => {
+        const tm = noticeTimersRef.current.get(id);
+        if (tm) { try { clearTimeout(tm); } catch { /* 忽略 */ } noticeTimersRef.current.delete(id); }
+        const next = noticesRef.current.filter((n) => n.id !== id);
+        noticesRef.current = next;
+        setNotices(next);
+      }, []);
       const pushNotice = useCallback((kind, text) => {
         const msg = String(text === undefined || text === null ? "" : text).trim();
         if (!msg) return;
+        const k = kind || "info";
+        rememberNotice(k, msg);
+        const ttl = k === "error" ? 15000 : (k === "warn" ? 6000 : 3000);
+        const cur = noticesRef.current;
+        // 同一句提示（同类型同文案）不重复叠加，只合并计数并重置消失计时
+        const dup = cur.find((n) => n.kind === k && n.text === msg);
+        if (dup) {
+          const oldTm = noticeTimersRef.current.get(dup.id);
+          if (oldTm) { try { clearTimeout(oldTm); } catch { /* 忽略 */ } }
+          const tm = setTimeout(() => dismissNotice(dup.id), ttl);
+          noticeTimersRef.current.set(dup.id, tm);
+          const next = cur.filter((n) => n.id !== dup.id).concat([Object.assign({}, dup, { count: (dup.count || 1) + 1 })]);
+          noticesRef.current = next;
+          setNotices(next);
+          return;
+        }
         const id = ++canvasNoticeSeq;
-        setNotices((prev) => prev.concat([{ id, kind: kind || "info", text: msg }]).slice(-5));
-      }, []);
-      const dismissNotice = useCallback((id) => {
-        setNotices((prev) => prev.filter((n) => n.id !== id));
-      }, []);
+        const item = { id, kind: k, text: msg, count: 1 };
+        let next = cur.concat([item]);
+        // 超过 3 条时优先淘汰最旧的 info/warn；全是 error 时才淘汰最旧的 error
+        while (next.length > 3) {
+          let idx = next.findIndex((n) => n.kind !== "error");
+          if (idx < 0) idx = 0;
+          const dropped = next.splice(idx, 1)[0];
+          const t = noticeTimersRef.current.get(dropped.id);
+          if (t) { try { clearTimeout(t); } catch { /* 忽略 */ } noticeTimersRef.current.delete(dropped.id); }
+        }
+        noticesRef.current = next;
+        setNotices(next);
+        const tm = setTimeout(() => dismissNotice(id), ttl);
+        noticeTimersRef.current.set(id, tm);
+      }, [dismissNotice, rememberNotice]);
       const updateQuick = useCallback((next) => {
         const q = canvasNormalizeQuick(next);
         quickRef.current = q;
@@ -8737,7 +9025,7 @@ window.__ModuleLoader__.load({
         setOiErr("");
         const p = capi("/prompt-board/canvas/object-info", null, { timeoutMs: 90000 }).then((d) => {
           const oi = d && canvasIsObj(d.objectInfo) ? d.objectInfo : null;
-          if (!oi) throw new Error(tc("nodes.err"));
+          if (!oi) throw new Error(tc("msg.emptyOi"));
           objectInfoRef.current = oi;
           if (mountedRef.current) {
             setObjectInfo(oi);
@@ -8779,8 +9067,11 @@ window.__ModuleLoader__.load({
               env,
             });
             if (env && Array.isArray(env.hints)) {
-              for (const hint of env.hints.slice(0, 4)) {
-                if (hint && hint.level === "error") pushNotice("error", String(hint.message || ""));
+              for (const hint of env.hints.slice(0, 6)) {
+                if (!hint) continue;
+                if (hint.level === "error") pushNotice("error", String(hint.message || ""));
+                else if (hint.level === "warn") pushNotice("warn", String(hint.message || ""));
+                else if (hint.code === "workflow_meta_missing") pushNotice("info", String(hint.message || ""));
               }
             }
             if (d && canvasIsObj(d.queue)) setQueue(d.queue);
@@ -9143,6 +9434,7 @@ window.__ModuleLoader__.load({
         try {
           let oi = objectInfoRef.current;
           if (!oi) oi = await ensureObjectInfo();
+          const oiMissing = !oi;
           const schemasNow = oi ? canvasBuildSchemas(oi) : (schemasRef.current || {});
           const d = await capi(`/prompt-board/canvas/workflow?id=${encodeURIComponent(wid)}`, null, { timeoutMs: 90000 });
           const w = d && canvasIsObj(d.workflow) ? d.workflow : null;
@@ -9154,10 +9446,12 @@ window.__ModuleLoader__.load({
           if (!next) throw new Error(tc("fc.unrecognized"));
           setGraph(next);
           graphRef.current = next;
+          setGraphEpoch((x) => x + 1);
           setMode("full");
           setTab("workflows");
           setFitToken((x) => x + 1);
-          pushNotice("info", tc("msg.wfloaded") + (w.name || wf.name || wid));
+          pushNotice(oiMissing ? "warn" : "info",
+            (oiMissing ? tc("msg.oiUnavailable") : "") + tc("msg.wfloaded") + (w.name || wf.name || wid));
         } catch (e) {
           pushNotice("error", String((e && e.message) || e));
         } finally {
@@ -9168,12 +9462,54 @@ window.__ModuleLoader__.load({
 
       const openComfy = useCallback(() => {
         const url = comfyUrlRef.current || "http://127.0.0.1:8188";
-        try { window.open(url, "_blank", "noopener"); } catch { /* 打不开就算了 */ }
+        try {
+          const w = window.open(url, "_blank", "noopener");
+          if (!w) pushNotice("warn", tc("comfy.openFail"));
+        } catch {
+          pushNotice("warn", tc("comfy.openFail"));
+        }
+      }, [pushNotice]);
+
+      const clearNoticeHistory = useCallback(() => {
+        setNoticeHistory([]);
+        try { sessionStorage.removeItem(CANVAS_NOTICE_HISTORY_KEY); } catch { /* 忽略 */ }
       }, []);
+      const copyNoticeHistory = useCallback(() => {
+        const text = canvasNoticeHistoryText(noticeHistory);
+        try {
+          if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(
+              () => pushNotice("info", tc("recent.copied")),
+              () => pushNotice("warn", tc("recent.copyFail")),
+            );
+            return;
+          }
+        } catch { /* 走下面的失败提示 */ }
+        pushNotice("warn", tc("recent.copyFail"));
+      }, [noticeHistory, pushNotice]);
+      const exportNoticeHistory = useCallback(() => {
+        if (!noticeHistory.length) return;
+        if (!canvasDownloadText(canvasNoticeHistoryText(noticeHistory), `pb-canvas-notices-${Date.now()}.txt`, "text/plain;charset=utf-8")) {
+          pushNotice("error", tc("fc.downloadFail"));
+          return;
+        }
+        pushNotice("info", tc("recent.exported"));
+      }, [noticeHistory, pushNotice]);
+      useEffect(() => {
+        if (!histOpen) return undefined;
+        const onDown = (e) => {
+          const t = e && e.target;
+          if (t && t.closest && t.closest(".pbx-hist-wrap")) return;
+          setHistOpen(false);
+        };
+        document.addEventListener("pointerdown", onDown, true);
+        return () => document.removeEventListener("pointerdown", onDown, true);
+      }, [histOpen]);
 
       /* —— 渲染 —— */
 
       const runningJob = queue && canvasIsObj(queue.running) ? queue.running : null;
+      const histBad = noticeHistory.filter((x) => x && (x.kind === "error" || x.kind === "warn")).length;
       const comfyOk = boot ? boot.comfyOk !== false : null;
       const curTpl = canvasCurrentTemplate(models, quick);
       const negSupported = !curTpl || curTpl.negativeSupport !== false;
@@ -9215,21 +9551,29 @@ window.__ModuleLoader__.load({
       } else if (tab === "assets") {
         sideContent = h(CanvasAssetsPanel, {
           assets, assetsLoading, assetsErr, onReload: loadAssets,
-          onUseAsRef: (a) => {
-            const filename = a && a.img && a.img.filename;
+          onUseAsRef: async (a) => {
+            const img = a && a.img;
+            const filename = img && img.filename;
             if (mode !== "full" || !filename) { pushNotice("warn", tc("assets.needFull")); return; }
             const g = graphRef.current || graph;
             const nodes = g && Array.isArray(g.nodes) ? g.nodes : [];
             const target = nodes.find((n) => n && n.type === "LoadImage");
             if (!target) { pushNotice("warn", tc("assets.needFull")); return; }
-            updateGraph((prev) => Object.assign({}, prev, {
-              nodes: (prev.nodes || []).map((n) => (n.id === target.id
-                ? Object.assign({}, n, {
-                    widgets_values_named: Object.assign({}, canvasIsObj(n.widgets_values_named) ? n.widgets_values_named : {}, { image: filename }),
-                  })
-                : n)),
-            }));
-            pushNotice("info", tc("assets.refSet") + filename);
+            pushNotice("info", tc("assets.refImporting") + filename);
+            try {
+              // output/temp 图必须先导入 ComfyUI input 目录，LoadImage 才认；直接写 output 文件名提交必被拒
+              const name = await canvasImportOutputRef(img);
+              updateGraph((prev) => Object.assign({}, prev, {
+                nodes: (prev.nodes || []).map((n) => (n.id === target.id
+                  ? Object.assign({}, n, {
+                      widgets_values_named: Object.assign({}, canvasIsObj(n.widgets_values_named) ? n.widgets_values_named : {}, { image: name }),
+                    })
+                  : n)),
+              }));
+              pushNotice("info", tc("assets.refSet") + name);
+            } catch (e) {
+              pushNotice("error", tc("assets.refFail") + String((e && e.message) || e));
+            }
           },
         });
       }
@@ -9240,6 +9584,40 @@ window.__ModuleLoader__.load({
           h("div", { className: "pbx-modes" },
             h("button", { type: "button", className: "pbx-seg", "data-on": mode === "quick" ? "1" : "0", onClick: () => switchMode("quick") }, tc("mode.quick")),
             h("button", { type: "button", className: "pbx-seg", "data-on": mode === "full" ? "1" : "0", onClick: () => switchMode("full") }, tc("mode.full")),
+          ),
+          h("div", { className: "pbx-hist-wrap" },
+            h("button", {
+              type: "button",
+              className: "pbx-btn pbx-hist-btn",
+              title: tc("recent.title"),
+              "data-on": histOpen ? "1" : "0",
+              onClick: () => setHistOpen((v) => !v),
+            },
+              tc("recent.title"),
+              histBad ? h("span", { className: "pbx-hist-badge", title: tc("recent.title") }, String(histBad)) : null,
+            ),
+            histOpen ? h("div", { className: "pbx-hist", role: "dialog", "aria-label": tc("recent.title") },
+              h("div", { className: "pbx-hist-head" },
+                h("b", null, tc("recent.title")),
+                h("div", { className: "pbx-spacer" }),
+                h("button", { type: "button", className: "pbx-mini-btn", disabled: !noticeHistory.length, onClick: exportNoticeHistory, title: tc("recent.export") }, tc("recent.export")),
+                h("button", { type: "button", className: "pbx-mini-btn", disabled: !noticeHistory.length, onClick: copyNoticeHistory, title: tc("recent.copy") }, tc("recent.copy")),
+                h("button", { type: "button", className: "pbx-mini-btn", disabled: !noticeHistory.length, onClick: clearNoticeHistory, title: tc("recent.clear") }, tc("recent.clear")),
+                h("button", { type: "button", className: "pbx-mini-btn", title: tc("recent.close"), onClick: () => setHistOpen(false) }, "×"),
+              ),
+              noticeHistory.length ? h("div", { className: "pbx-hist-list" }, ...noticeHistory.slice().reverse().map((it, i) => {
+                let tm = "";
+                try { tm = new Date(it.at).toLocaleTimeString("zh-CN", { hour12: false }); } catch { tm = ""; }
+                const k = it.kind || "info";
+                return h("div", { key: it.at + ":" + i, className: "pbx-hist-item", "data-kind": k },
+                  h("div", { className: "pbx-hist-meta" },
+                    h("span", { className: "pbx-tag", "data-kind": k === "error" ? "err" : (k === "warn" ? "warn" : "plain") }, k),
+                    h("span", { className: "pbx-hint" }, tm),
+                  ),
+                  h("div", { className: "pbx-hist-text" }, it.text),
+                );
+              })) : h("div", { className: "pbx-hint" }, tc("recent.empty")),
+            ) : null,
           ),
           h("div", { className: "pbx-spacer" }),
           h("span", { className: "pbx-status", title: comfyTitle },
@@ -9264,16 +9642,12 @@ window.__ModuleLoader__.load({
             onClick: () => { if (runningJob && runningJob.jobId) cancelJob(runningJob.jobId); },
           }, "■ " + tc("stop")),
         ),
-        notices.length ? h("div", { className: "pbx-notices" }, ...notices.map((n) => h("div", { key: n.id, className: "pbx-notice", "data-kind": n.kind },
-          h("span", { className: "pbx-notice-text" }, n.text),
-          h("button", { type: "button", className: "pbx-notice-x", title: tc("warn.dismiss"), onClick: () => dismissNotice(n.id) }, "×"),
-        ))) : null,
         h("div", { className: "pbx-body" },
           h("div", { className: "pbx-main" },
             mode === "quick"
               ? h(CanvasQuick, {
                   quick, models, modelsErr, modelsLoading, negSupported, lastFocused, setLastFocused, onChange: updateQuick, queue,
-                  quickTemplate, quickTemplateLoading: quickTplLoading, wfList, wfListLoading,
+                  quickTemplate, quickTemplateLoading: quickTplLoading, wfList, wfListLoading, wfErr, onReloadWorkflows: loadWorkflows,
                   onPickWorkflow: pickWorkflow, onPickBuiltin: pickBuiltin, onNotice: pushNotice,
                   onOpenLoRAs: () => setTab("lora"),
                   onRefreshModels: () => loadModels({ refresh: true }),
@@ -9285,9 +9659,28 @@ window.__ModuleLoader__.load({
                 })
               : h(CanvasFull, {
                   graph, onGraphChange: updateGraph, schemas, ensureObjectInfo, onNotice: pushNotice,
-                  initialViewport: initial.viewport, fitToken, addNodeRef, queue,
+                  initialViewport: initial.viewport, fitToken, graphEpoch, addNodeRef, queue,
                   nodeDescriptions, nodeCategories, starterFamily: (quick && quick.family) || "",
                 }),
+            // 提示条浮在主区底部居中：不压顶栏/右侧栏/不挤布局；自动消失，点一下也能立即关掉
+            notices.length ? h("div", { className: "pbx-notices" }, ...notices.map((n) => h("div", {
+              key: n.id,
+              className: "pbx-notice",
+              "data-kind": n.kind,
+              role: "status",
+              title: tc("warn.dismiss"),
+              onClick: () => dismissNotice(n.id),
+            },
+              h("span", { className: "pbx-notice-text" }, n.text),
+              n.count > 1 ? h("span", { className: "pbx-notice-count" }, "×" + n.count) : null,
+              h("button", {
+                type: "button",
+                className: "pbx-notice-x",
+                title: tc("warn.dismiss"),
+                "aria-label": tc("warn.dismiss"),
+                onClick: (e) => { e.stopPropagation(); dismissNotice(n.id); },
+              }, "×"),
+            ))) : null,
           ),
           h(CanvasSide, { mode, tab, setTab }, sideContent),
         ),

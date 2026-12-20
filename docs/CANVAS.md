@@ -1,10 +1,10 @@
-# 画布（Canvas）· v0.4.2 使用说明
+# 画布（Canvas）· v0.4.3 使用说明
 
-> 面向使用者的完整说明。适用版本：`dsh-prompt-board` **0.4.2**（2026-12-20）。
+> 面向使用者的完整说明。适用版本：`dsh-prompt-board` **0.4.3**（2026-12-20）。
 >
-> 画布是 v0.4.2 在旧画板之外**新增**的功能：左侧栏一个「画布」入口、主区一个页面、一套独立的出图队列。**旧画板的 3 个入口（会话标题栏按钮 / 新对话空态胶囊 / 浮层）与旧的 22 条路由全部保留**；旧画板唯一的行为增强是工作流告警改为分级渲染（`classifyWfWarning`，与画布快捷面板共用同一套判定）。本文只讲新增部分；旧画板怎么用见 [`README.md`](../README.md) 与 [`DETAIL.md`](DETAIL.md)。
+> 画布是 v0.4.3 在旧画板之外**新增**的功能：左侧栏一个「画布」入口、主区一个页面、一套独立的出图队列。**旧画板的 3 个入口（会话标题栏按钮 / 新对话空态胶囊 / 浮层）与旧的 22 条路由全部保留**；旧画板唯一的行为增强是工作流告警改为分级渲染（`classifyWfWarning`，与画布快捷面板共用同一套判定）。本文只讲新增部分；旧画板怎么用见 [`README.md`](../README.md) 与 [`DETAIL.md`](DETAIL.md)。
 >
-> 本文所有行为按 0.4.2 源码与随包 `data/canvas-catalog.json` 核对；代码是权威，若与本文不一致以代码为准。
+> 本文所有行为按 0.4.3 源码与随包 `data/canvas-catalog.json` 核对；代码是权威，若与本文不一致以代码为准。
 
 ---
 
@@ -185,9 +185,9 @@
 | 操作 | 怎么做 |
 |---|---|
 | 加节点 | 右侧「节点库」页：**按中文分类分组折叠/展开**（共 224 个分类，组头显示分类名与节点数；有「展开全部 / 收起全部」，不再截断前 80 个）。顶部搜索框按节点类型名 / 分类 / 说明过滤，**搜索时自动展开命中的分类并列出全部匹配节点**。**两种加法**：① 点一下 → 加到画布中心（连续点会稍微错开）；② 直接**从节点库把条目拖到画布上** → 松手处就是落点（拖进画布时画布会亮一圈蓝框提示）。拖拽走 HTML5 DnD，浏览器不支持时点击照旧可用 |
-| 移动节点 | 按住节点标题栏拖动（画布是网格底，网格会跟着平移缩放，方便对齐） |
-| 连线 | 从节点右侧的输出圆点按住拖到目标节点左侧的输入圆点；**也支持点击连线**：先点一下输出圆点（不用拖），再点目标输入圆点即可（没有待命连线时点输入圆点会给操作提示）。输出/输入圆点都有放大的命中区（视觉 12px、可点区域约 24px），悬停会亮；连线待命时所有输入圆点高亮（画布 `data-linking="1"`），底部提示条说明当前在连线。端口类型不匹配或连到自己会被拦下并提示；拖动/待命时按 **Esc** 取消；移动节点只认节点标题栏（拖节点会放弃待命连线） |
-| 删除连线 | 直接点那条连线 |
+| 移动节点 | **整个节点卡片都能按住拖动**（标题栏、正文、标签、简介、端口行文字等）；只有输入控件（输入框/下拉/勾选/文本域/按钮）、链接与端口圆点保留自己的交互、不会拖动节点。画布是网格底，网格会跟着平移缩放，方便对齐 |
+| 连线 | 从节点右侧的输出圆点按住拖到目标节点左侧的输入圆点；**也支持点击连线**：先点一下输出圆点（不用拖），再点目标输入圆点即可（没有待命连线时点输入圆点会给操作提示）。输出/输入圆点都有放大的命中区（视觉 12px、可点区域约 24px），悬停会亮；连线待命时画布 `data-linking="1"`，**类型兼容的输入圆点高亮、不兼容的变淡**，提示条带当前连线类型。拦截图：连到自己（不能连同一节点）、**类型不匹配**（提示里写明 `源节点.输出（类型）→ 目标节点.输入（类型）` + 改接提示）、**会形成循环**（`A→…→A`，`fc.cycle`）、源/目标节点已不存在都有对应中文报错；拖动/待命时按 **Esc** 取消；拖动节点卡片（输入控件/按钮/端口除外）会放弃待命连线 |
+| 删除连线 | 直接点那条连线即可删除。连线热区用 18px 屏幕像素的非缩放描边（缩放画布也不变细），并在 `pointerdown` 时立即删除，不会被画布拖动「吃掉」点击 |
 | 删除节点 | 点节点右上角 **×**（连带删掉与它相连的线） |
 | 改参数 | 在节点卡片上直接改：下拉（combo）、数字、勾选、单行文本、多行文本、颜色；被连线占用的控件置灰只读并标「已连线」 |
 | 平移 / 缩放 | 空白处按住拖动平移；滚轮缩放（0.3–2 倍）；工具栏「适应视图」自动框住全部节点；「100%」复位 |
@@ -199,6 +199,22 @@
 | 导出工作流 JSON | 工具栏「导出工作流」下载 UI 格式的 ComfyUI 工作流（`pb-canvas-<时间戳>.json`，含节点、连线、控件值与 `definitions` 透传）；文件可再被「导入 JSON」读回，也可拿到 ComfyUI 原生界面打开（回导未做真机验证） |
 | 导出 API JSON | 工具栏「导出 API JSON」：前端把图归一成 UI 格式发给 Host `/canvas/convert` 转换，下载 API prompt（`pb-canvas-api-<时间戳>.json`）；转换时的 warning 会显示在页面顶部通知里 |
 | 运行 | 顶栏「▶ 运行」：要求图里至少有一个节点（否则提示「画布是空的」）；不要求填正向提示词 |
+
+**提示信息（notice）**：画布的报错/警告/提示显示为**画布主区（左侧大块区域）底部居中的悬浮 toast**，不插在布局流里、不压顶栏与右侧栏，也不会把画布往下挤。最多同时 3 条；同一句提示（同类型同文案）重复触发时合并为 `×N` 计数并重置计时；`info` 3 秒 / `warn` 6 秒 / `error` 15 秒**自动消失**（不需要手动点关闭）；想立刻消掉可以点一下提示本体，或点右上角加大的 `×`（24px 点击区）；超出 3 条时**优先淘汰最旧的 info/warn**，全是 error 时才淘汰最旧 error。
+
+**错误提示口径（2026-12-20 审计补齐）**：
+- 所有错误码统一走 `CANVAS_ERR_TEXT`（无重复 key）；模板需要的占位值后端没带时回退后端 `error` 原文，不再出现「找不到底模模型：。」这类空占位文案。
+- 宿主断连/重启时提示「连不上宿主（DSH 可能正在重启或被关掉），稍后重试」，不再直接显示浏览器英文 `Failed to fetch`。
+- 队列任务失败按 `errorCode` 映射中文主文案（`comfy_rejected / comfy_error / comfy_no_prompt_id / job_lost / canceled_after_submit`），原始英文错误放在悬停提示里。
+- 启动体检 `env-probe` 的 `warn`（如 ComfyUI 根目录是猜的/没找到）会弹 warn；缺工作流体检数据时弹 info 提示跑 `node scripts/build-workflow-meta.mjs`。
+- 快捷画布的「工作流列表」读取失败会显示错误 + 重试按钮，不再伪装成「工作流库是空的」。
+- 出图库「用作参考图」会先把 output/temp 图经 `/prompt-board/ref-import` 导入 ComfyUI `input/`，再把新文件名写进 `LoadImage.image`（只写 output 文件名提交时必被 ComfyUI 拒）。
+- 连线待命：载入新工作流/导入会清掉旧待命；点击输入行文字或圆点都能完成连线（输入行不触发拖节点）；点击画布外或按 Esc 取消；sticky 待命时虚线继续跟随鼠标；拖线松手在输出圆点会提示「要从输出圆点拖到输入圆点」。
+- 桌面拖 JSON 兼容 `dragover` 阶段 `dataTransfer.files` 为空的保护模式（改看 `types` 里的 `Files`）。
+- **最近提示**：顶栏「最近提示」按钮可展开最近 20 条提示记录（`sessionStorage` 持久化，跨刷新保留，显示级别/时间/全文），支持「复制全部」「导出记录（TXT）」「清空」；toast 自动消失后仍能回看，不必重新触发。按钮上的小红点数字是最近 error+warn 条数。
+- 类型比较与 ComfyUI 前端一致**不区分大小写**（`Image` 与 `IMAGE` 视为同类型；仍 trim 逗号两侧）；输入端口类型判定抽成 `canvasResolveInputType`，连线中高亮与实际连线判定同源。
+- 未知节点类型（节点库没有该类型）连线时仍按 `*` 通配放行，但会补一条 warn「端口类型无法预检」。
+- 导出 UI/API 下载失败、`window.open` 被浏览器拦截、导出 API 转换没返回结果、pending 源节点被删后再点输入口，均有明确中文提示，不再静默。
 
 ### 3.2 载入已存工作流
 
@@ -283,7 +299,7 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 - **agent 通道**：`POST /prompt-board/canvas/run`，请求体带 `"source": "agent"`（不填默认 `"user"`；前端页面只会发 `"user"`）。若 agent 直接 POST ComfyUI 8188，则不进入本队列，只被当作外部任务避让。
 - 同源校验沿用旧画板：带 `Origin` 且与 `Host` 不一致回 `403 cross_origin`；`Origin: null` 直接拒；**没有 `Origin` 请求头的本机调用（脚本 / curl）直接放行**——所以本机 agent 脚本可以不带 Origin 调 `/canvas/run`。
 - 竞态提醒：调度器在两个 tick 之间若恰好有人直连 ComfyUI，可能有一张用户任务先被送进 ComfyUI；此时后到的 agent 任务会排在它后面（运行中的不抢占）。窗口是毫秒级；**要精确执行 agent 优先与公平上限，agent 应走 `/canvas/run` 的 agent 通道**，不要直连 8188。
-- 0.4.2 **没有**注册 DSH 工具/命令（插件只注入 `webServer`）；agent 走 HTTP 接口。
+- 0.4.3 **没有**注册 DSH 工具/命令（插件只注入 `webServer`）；agent 走 HTTP 接口。
 
 ### 4.3 队列条（底部）
 
@@ -484,7 +500,7 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 
 本版在 Host 侧新增了 11 条路由（以及 `client.js` 里的左侧栏入口与主区页面注册），**只刷新页面不会出现画布**：
 
-1. 更新插件源码 / 包到 **0.4.2**（本机：`profile` 的 `profiles/desktop/node_modules/dsh-prompt-board` 是指向 `D:\dsh-plugins-src\dsh-prompt-board` 的符号链接，改 L4 源码即是更新已装版本；其他机器按 README 的安装方式更新）。
+1. 更新插件源码 / 包到 **0.4.3**（本机：`profile` 的 `profiles/desktop/node_modules/dsh-prompt-board` 是指向 `D:\dsh-plugins-src\dsh-prompt-board` 的符号链接，改 L4 源码即是更新已装版本；其他机器按 README 的安装方式更新）。
 2. **重载插件**：在 Plugins（插件）面板把 `dsh-prompt-board` **关掉再打开**；或者直接**重启 DSH**。
 3. **刷新页面**。
 4. 左侧栏出现「画布」行；点开是主区页面。旧画板的 3 个入口、浮层、22 条路由不受影响。
@@ -554,14 +570,14 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 - **没有注册 DSH 工具/命令**：agent 提交走 `POST /prompt-board/canvas/run`（`source:"agent"`）；计划里的 `canvas_run` 工具、模板/预设管理（`preset` 路由）**当前版本未支持**。
 - **快捷画布**：内置模板仍只有 4 个家族文生图；但「工作流库」模式已覆盖全部已存 API 工作流（i2i / 编辑 / 局部重绘 / 放大 / 姿势 / 多阶段），支持参考图槽位选图/上传、提示词/采样参数/尺寸/前缀/LoRA 权重/同家族底模/采样器/降噪。**不能**在快捷模式里新增/删除节点、改连线、换节点类型或换 LoRA 文件（要改结构用全功能画布）；UI 格式工作流不进快捷选择器。
 - **UI 格式工作流的嵌套子图仍有已知悬空引用**（2026-12-20 扫描 131 个 UI 工作流发现 11 个）：子图实例输入口来源未加当前层前缀、子图输出源若是 Reroute/Primitive/mode 2/4 未追溯。Reroute/mode 2/4/UI-only 作为**普通节点**来源的悬空已修复并测试；嵌套子图属于后续项（遇到请用 ComfyUI 原生界面或全功能画布手动调整）。
-- **发布状态**：0.4.0（2026-12-20，画布首发）已发布 npm/GitHub（tag `v0.4.0`）；0.4.1 修复节点库「按分类分组/折叠、去掉前 80 个截断」；0.4.2 改善连线手感（端口放大命中区、点击输出→点击输入连线、连线中高亮输入端口）。已装用户需重载插件生效（见 §8）。
+- **发布状态**：0.4.0（2026-12-20，画布首发）已发布 npm/GitHub（tag `v0.4.0`）；0.4.1 节点库按分类分组/折叠；0.4.2 连线手感（端口命中区/点击连线/输入高亮）；0.4.3 交互与报错体验（整卡拖动、连线点删、悬浮提示+最近提示/导出 TXT、提示不挤压布局、错误处理审计补齐）。已装用户需重载插件生效（见 §8）。
 - **Windows 桌面版内嵌 ComfyUI 未做**：顶栏「在 ComfyUI 打开」只是新标签打开 `comfyUrl`，不内嵌 iframe。
 - **画布状态不是多标签隔离的**：同一浏览器的所有标签页共用 `pb.canvas.v1`，后写覆盖先写。
 - **队列状态单 Host 进程**：队列在 Host 进程内存 + 单份 `canvas-queue.json`；不要同时起两个 DSH 实例共用同一 `stateDir`（未验证，可能互相覆盖）。
 - **全功能转换依赖 `/object_info`**：节点库来自缓存/不可用时的转换可能不完整（会带 warning）；未知节点、动态控件与私有控件可能缺参数，遇到请在 ComfyUI 原生界面处理或补齐节点库后重试。
 - **离线时不能真出图**：`/canvas/run` 会先入队，但没 ComfyUI 就一直排队；离线种子清单里的 LoRA 名称仅展示、不能运行。
 
-**后续可做（按需排期）**：节点旁路/静音切换、多选与框选、撤销/重做、LoadImage 上传后的节点内预览、子图可视化、模板/预设、agent 工具入口、旧画板接入队列（需旭明确同意后改旧行为）、Windows 桌面版内嵌 ComfyUI。
+**后续可做（按需排期）**：节点旁路/静音切换、多选与框选、撤销/重做、LoadImage 上传后的节点内预览、子图可视化、模板/预设、agent 工具入口、旧画板接入队列（需旭明确同意后改旧行为）、Windows 桌面版内嵌 ComfyUI、**未连线控件输入（下拉/数值/文本）直接拖线变输入口**（对齐 ComfyUI 前端体验，涉及 widget↔socket 动态转换与回退，单列下一个版本做）、错误记录导出为文件（当前最近提示已支持复制全部）。
 
 ---
 
@@ -587,8 +603,8 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 | `docs/CANVAS.md` | 新增 | 本文 |
 | `client.js` | **追加** | 画布组件（`CanvasPage` / 快捷画布（含工作流库模式、参考图卡片）/ 全功能画布 / 资产栏 / 侧栏面板 / 队列条）、`pbx-` 前缀 CSS、`prompt-canvas` locale、错误码文案 `CANVAS_ERR_TEXT`；`apply` 末尾注册 `sidebar.panellist`（order 2）与 `main`（key `prompt-board-canvas`）。旧画板代码未改 |
 | `index.js` | **追加** | `patchWorkflow` 加 export 并注入 canvas helper；`apply` 末尾新增 `ctx.effect` 调 `createCanvasService({ rawConfig, stateDir, pluginDir, helper, logger })` 并注册 11 条路由；旧 `routeSpecs` 与旧路由不动 |
-| `package.json` | 修改 | `version` → `0.4.2`；`files` 增加 `data/canvas-catalog.json`、`data/canvas-descriptions.json`（`lib`/`scripts`/`docs` 整目录本就包含） |
-| `README.md` | 修改 | 增加「画布（v0.4.2）」小节、更新路由数与相关说明 |
+| `package.json` | 修改 | `version` → `0.4.3`；`files` 增加 `data/canvas-catalog.json`、`data/canvas-descriptions.json`（`lib`/`scripts`/`docs` 整目录本就包含） |
+| `README.md` | 修改 | 增加「画布（v0.4.3）」小节、更新路由数与相关说明 |
 
 ---
 
@@ -613,4 +629,4 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 
 ---
 
-*本文按 `dsh-prompt-board` 0.4.2 源码（`lib/canvas-*.js`、`index.js`、`client.js` 画布追加区、`scripts/check-canvas-*.mjs`、`package.json`）与 `data/canvas-catalog.json` 核对，实跑自检日期 2026-12-20。*
+*本文按 `dsh-prompt-board` 0.4.3 源码（`lib/canvas-*.js`、`index.js`、`client.js` 画布追加区、`scripts/check-canvas-*.mjs`、`package.json`）与 `data/canvas-catalog.json` 核对，实跑自检日期 2026-12-20。*
