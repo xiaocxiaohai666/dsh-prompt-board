@@ -198,6 +198,7 @@
 | 清空画布 | 工具栏「清空画布」：确认后清掉全部节点、连线与待命连线（同时丢弃子图 `definitions`/`extra`、复位重复拖入签名），节点/连线序号归零、视图复位，并提示「画布已清空」；**已提交/运行中的任务不会被取消**；「启动工作流」载入途中点清空会被拒绝并提示等它完成；画布本来就空时只提示「画布是空的」 |
 | 撤销 / 重做 | 顶栏 `↶` / `↷` 按钮，或 **Ctrl+Z** 撤销、**Ctrl+Y** / **Ctrl+Shift+Z** 重做（输入框内不拦截，仍用浏览器自带撤销）。最多回溯 20 步，覆盖加节点/删节点/连线/删线/改参数/改名改色/清空/导入/载入工作流；一次连续拖动或连续打字合并为一步。载入新工作流后也可以撤销回上一张图 |
 | 节点执行模式 | 节点标题栏的 `●/◌/⇢` 按钮循环切换：**正常 → 静音（mode 2，跳过）→ 旁路（mode 4，直通）→ 正常**；静音节点变淡虚线、旁路节点点线，Host 转换层按 mode 语义处理（静音/旁路会带 warning）。鼠标悬停按钮看当前模式 |
+| 子图可视化展开 | 载入含 `definitions.subgraphs` 的 UI 工作流后，子图实例卡片显示子图名/类型（`data-subgraph="1"`）与「展开子图」按钮（`data-pbx-expand`）；点按钮把该实例替换成可编辑的内部节点：节点 id 用 `${实例id}/${内部id}`、布局在实例附近并避开已有节点、标题带子图名前缀、带 `_pbxSubgraph` 标记与子图颜色，节点模式保留。子图内部 links 重写为画布真实节点/端口：`-10` 输入接到父层实例输入口来源（多个内部消费者各接一条 link），实例该口是 widget 字面量时写入内部节点控件；父层从实例输出口出发的 link 改接到内部输出源（Reroute / Primitive 字面量 / mode 2 / mode 4 / 嵌套实例输出按与 Host 相同口径追溯）；linkId 从 `canvasNextLinkId` 起重新分配并更新 `last_node_id` / `last_link_id`；`definitions` 保留，嵌套子图逐层展开。展开走一步 `onGraphChange`，**Ctrl+Z 一步撤销**。工具栏「展开全部子图」逐层展开到没有可展开实例；空/无效定义/缺失定义给中文提示不改图；定义成环（A→B→A 或自引用）用链标记跳过并告警，不会死循环 |
 | 节点改名 / 改色 | **双击节点标题**（标题栏里写着节点类型名那行）或点标题栏的 **`✎` 按钮** → 标题就地变输入框，**Enter 或点别处确认、Esc 取消**，留空恢复默认名（不用 `window.prompt`——DSH 桌面 WebView 禁用了它）；标题栏 `◐` 按钮循环 6 种颜色（画布上给节点加彩色顶边与底色）。两者只改画布显示（`node.title` / `node._pbxColor`），不改工作流结构也不影响出图 |
 | 多标签隔离 | 每个浏览器标签独立保存画布状态（左侧栏模式、快捷参数、节点图、视图）：`sessionStorage` 存标签 id，`localStorage` 按 id 分开存；同一浏览器开多个标签不再互相覆盖。刷新保留，关掉标签页后该标签的状态不再使用 |
 | 载入启动工作流 | 空白画布中央有「✦ 载入启动工作流」按钮（工具栏也有）：按当前底模家族向 Host 取一条可直接运行的文生图工作流（`GET /canvas/starter`），自动转成可见节点图并适应视图，之后点顶栏「▶ 运行」即可出图。画布已有节点时会先确认是否替换 |
@@ -263,16 +264,16 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 
 **当前版本未支持**：
 
-- **节点旁路 / 静音切换**：画布上没有 bypass / mute 开关。载入的工作流里如果本来就有静音/旁路节点（`mode` 为 2 / 4），转 API 时会被跳过并记一条 warning。
 - **多选、框选、批量移动/删除**：一次只能操作一个节点或一条连线。
-- **撤销 / 重做**：没有。删节点、删线都是即时生效，改了控件也没有回退栈。
+- **节点旁路 / 静音切换**：已支持——节点标题栏 `●/◌/⇢` 循环正常 / 静音（mode 2）/ 旁路（mode 4），Host 转换层按 mode 正确处理并带 warning。
+- **撤销 / 重做**：已支持——顶栏 `↶/↷` 或 Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z，最多 20 步；子图展开是一步历史。
 - ~~LoadImage 上传图片~~ **已支持，两个按钮**：`LoadImage` 节点的 `image` 控件右侧是「上传」+「选图」。
   - **上传**：选本地 png/jpg/webp（≤32MB）→ 走旧插件的 `/prompt-board/ref-import`（`source:"upload"`）写进 ComfyUI `input/` → 文件名自动填回该控件。
   - **选图**：弹层与旧画板参考图面板同源三页签——**姿势库**（`/prompt-board/poses`、`/prompt-board/pose-img`，分类+分页）、**对话里的图**（`/prompt-board/attachments`、`/prompt-board/attachment-img`）、**ComfyUI 已有**（`/prompt-board/refs`、`/prompt-board/ref-img`）；姿势/附件点选后走 `ref-import` 再填入，ComfyUI 已有直接填。默认页签：控件当前文件名含 `pose` → 姿势库，否则 ComfyUI 已有。**比下拉更全**：`/object_info` 的 combo 是 ComfyUI 启动时扫的，刚丢进目录、刚上传或刚从姿势库导入的图可能还不在里面。
   - 画布只存文件名，节点上不渲染图片预览；要看图去底部出图条或 ComfyUI 原生界面。
-- **子图可视化展开**：子图实例在画布上以「未知节点」只读展示（只读显示它已有的控件值），不能进到子图内部编辑；但 `definitions` 会原样透传，运行与导出 API 时由 Host 的 `uiToApi` 展开子图（实例 id 作前缀，`-10` 外部输入、`-20` 子图输出按定义解析）。
+- **子图展开的边界**：**已支持单节点逐层展开与工具栏「展开全部子图」**（见 §3.1）。子图实例卡片显示已有控件值；展开后内部节点可继续拖动/连线/改参/删除，`definitions` 原样保留，运行与导出 API 仍由 Host `uiToApi` 递归展开并覆盖嵌套子图。未支持：在画布上直接编辑/新建子图定义、把展开合并回 `definitions`、一次性创建子图；纯 UI 节点（Reroute / PrimitiveNode / Note / 依赖编辑器状态的节点）不在画布上单独落节点——它们按 Host 同口径被追溯/内联/断开并告警。
 - **Reroute / PrimitiveNode / Note 等纯 UI 节点的图形化编辑**：它们不在普通执行节点库里，画布上作为未知节点只读展示；转 API 时由 Host 处理（`Note` / `MarkdownNote` / `Reroute` / `PrimitiveNode` / `ImageCompare` / `Painter` / `PreviewBridge` / `MaskPreview` 跳过；`PrimitiveNode` 的字面量直接写进下游输入；依赖浏览器内存编辑器状态的节点整体丢弃并记 warning）。
-- **节点外观类功能**：节点分组框、颜色、自定义标题编辑、Note 的可视化便签、节点尺寸调整；节点卡片固定宽 260px。画布也不渲染 ComfyUI 的节点皮肤。
+- **节点外观类功能**：节点分组框、Note 的可视化便签、节点尺寸调整仍未支持；节点颜色与自定义标题编辑已支持（`title` / `_pbxColor`）。节点卡片固定宽 260px，画布不渲染 ComfyUI 的节点皮肤。
 - **视频工作流、依赖官方前端私有控件的长尾扩展节点**：没有专门适配与验证；节点按 `/object_info` 的普通控件展示，是否可用取决于该节点的控件是否被画布支持，拿不准请走「在 ComfyUI 打开」。
 - **全功能画布里的模板/快捷参数面板**：底模、LoRA、词库页只服务于快捷画布；全功能画布有「载入启动工作流」这一条按家族生成文生图节点的入口（见 §3.1），其余用节点库/已存工作流/拖入或导入 JSON、或载入启动工作流后改参数。
 - **全功能画布的词库**：点词仍写进快捷画布的正/负向框（见 §2.5），不会直接改节点里的文本控件。
@@ -542,15 +543,16 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 
 | 命令 | 验证什么 | 预期 |
 |---|---|---|
-| `node scripts/check-canvas-core.mjs` | `canvas-uiapi` / `canvas-templates` / `canvas-models` + catalog 的离线单测（模板状态→API、UI→API 转换、缓存 TTL/in-flight/降级、catalog 覆盖、与参考工作流全等、长尾控件 AUTOGROW/forceInput/自定义控件、Reroute 透传与 mode 2/4 旁路/静音、悬空引用不变量） | `结果：PASS 34 / FAIL 0`（本机有工作流库与 LoRA 目录时多跑静态一致性断言；没有则 SKIP，不算失败） |
+| `node scripts/check-canvas-core.mjs` | `canvas-uiapi` / `canvas-templates` / `canvas-models` + catalog 的离线单测（模板状态→API、UI→API 转换、缓存 TTL/in-flight/降级、catalog 覆盖、与参考工作流全等、长尾控件 AUTOGROW/forceInput/自定义控件、Reroute 透传与 mode 2/4 旁路/静音、悬空引用不变量、**嵌套子图 3 层/输出追溯/字面量/环防护/links 双形态**） | `结果：PASS 40 / FAIL 0`（本机有工作流库与 LoRA 目录时多跑静态一致性断言；没有则 SKIP，不算失败） |
+| `node scripts/check-canvas-subgraph.mjs` | 前端子图展开纯函数（从 `client.js` 抽取）：识别、单层/逐层嵌套展开、id 前缀与布局、link 重写、`-10` 来源/widget 字面量、输出经 Reroute/Primitive/mode 2/4 追溯、环防护、空/缺失定义错误码；**展开后图直接 `uiToApi` 与原图等价** | `结果：PASS 7 / FAIL 0` |
 | `node scripts/check-canvas-queue.mjs` | 队列离线单测（假 ComfyUI：单飞、agent 优先、同通道 FIFO、公平上限、外部任务避让、取消、持久化恢复、对账、错误码、幽灵任务补偿、等待字段、savedAt/version/progress 校验、非图片输出边界） | `26 passed, 0 failed, 26 total` / `ALL PASS` |
 | `node scripts/check-canvas-routes.mjs` | 11 条画布路由的离线集成测试（假 helper + 真实队列模块，ComfyUI 地址指向不可达端口；boot 环境探测参数、工作流路径白名单、starter 启动工作流、节点/LoRA 简介、分类中文名、quick-template） | `RESULT 34 passed, 0 failed` |
-| `node scripts/check-canvas-features.mjs` | 新功能边界（简介数据契约、1039 节点全量中文、224 分类全中文、拖放 JSON / 清空画布 / 非 JSON 报错 / 节点库分组 / 连线与控件转输入口 / 提示条 / 最近提示等源码静态检查、资产工作要求、nodes 简介无 HTML、拖放大小/后缀白名单） | `RESULT 103 passed, 0 failed, 0 warned`（其中 1 项 SKIP：旧画板基线由 lead 另验） |
+| `node scripts/check-canvas-features.mjs` | 新功能边界（简介数据契约、1039 节点全量中文、224 分类全中文、拖放 JSON / 清空画布 / 非 JSON 报错 / 节点库分组 / 连线与控件转输入口 / 提示条 / 最近提示 / **B19 子图识别与展开契约**等源码静态检查、资产工作要求、nodes 简介无 HTML、拖放大小/后缀白名单） | `RESULT 136 passed, 0 failed, 0 warned`（其中 1 项 SKIP：旧画板基线由 lead 另验） |
 | `node scripts/check-canvas-quick-wf.mjs` | 快捷画布工作流模式（quick-template 字段与错误码、workflows 摘要增强、真实 `patchWorkflow` 写 prompt/ref/lora/model/seed、run quick + workflowId 入队与拒绝码） | `RESULT 43 passed, 0 failed`（缺工作流库/workflows.json 时 SKIP） |
 | `node scripts/check-canvas-workflows.mjs --index` | 全功能画布「已存工作流 → 节点图 → UI 格式 → uiToApi」roundtrip 保真（镜像前端 `canvasApiToGraph` / `canvasBuildUiExport`，与在线或缓存的 object_info 比对） | `RESULT 50 passed, 0 failed`（工作流库 41 条 + 索引里 ComfyUI 目录的 API 条目 9 条；UI 格式跳过；无 object_info 时 SKIP） |
 | `node scripts/check-canvas-e2e.mjs` | 真机逐类出图（需要 ComfyUI 8188 + 工作流库：i2i / edit / pose / inpaint / upscale / multistage 各跑一条，经转换后提交，验证出图并报告产物路径） | 全量 `RESULT 6 passed, 0 failed`（约 10 分钟；支持 `--only=tag`、`--timeout=` 默认 600 秒；ComfyUI 离线时 SKIP）。本轮 6 类已用手工 runner 全部真机跑通；脚本自身用 `--only=upscale` 实测 PASS |
 | `node scripts/compat-check.mjs --no-net` | 旧画板兼容层 + 语法 + 包元数据 + 物料（`--no-net` 跳过 ComfyUI 在线探测） | `合计 47 项：PASS 45 / WARN 1 / SKIP 1 — 可以发布` |
-| `node scripts/verify.mjs --no-net` | 一条命令跑完全部发布前检查（含 compat-check 全量、构建脚本 `--help`、`guard-workflows` 等） | `统计 58 项：PASS 56 / FAIL 0 / WARN 1 / SKIP 1`，退出码 0 |
+| `node scripts/verify.mjs --no-net` | 一条命令跑完全部发布前检查（含 compat-check 全量、构建脚本 `--help`、`guard-workflows`、画布离线自检 `check-canvas-core/subgraph/features`） | `统计 61 项：PASS 59 / FAIL 0 / WARN 1 / SKIP 1`，退出码 0（worktree 里需先补齐被 `.gitignore` 的 `data/workflows.json`，并让 `PROMPT_BOARD_STATE_DIR` 指到有 `workflows.json` 的状态目录；否则 `guard-workflows` 会因缺状态文件报错） |
 
 说明：
 
@@ -562,7 +564,7 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
   - **全功能画布逐类真机**（API prompt 经 `uiToApi` 同链路、ComfyUI 8188）：`i2i-krea`（Krea2 图生图 62s）、`upscale`（Remacri 4K 16s）、`edit-qwen`（Qwen 编辑 305s）、`pose-qwen`（Qwen 姿势参考 ~350s，轮询超时但图已产出）、`inpaint-qwen`（Qwen 局部重绘 171s）、`3stage-krea`（Krea2 三阶段 90s）——6 类各出 1 张图、0 个非图片输出。产物留在 ComfyUI 输出目录（`krea_i2i_00002_`、`qwen_edit_00004_`、`posekit_photo_00001_`、`qwen_inpaint_00003_`、`DSH/34-upscale-4k_0000*_`、`krea3s_00002_`）。
   - **快捷画布工作流模式真机**（走 Host 服务 + 真实队列 + patchWorkflow）：`34-upscale-remacri`（16s）与 `11-krea-i2i`（62s，含参考图 `photo_ref.png`/提示词/LoRA 权重/seed 修补）均 `status=done` 并拿到图，产物 `34-upscale-4k_0000*_` / `krea_i2i_00003_`（ComfyUI 输出目录）。
 - **真机取消在途 + 排队顺序（2026-12-20）**：用真实队列服务 + 真实 ComfyUI 8188 跑了一轮 17 项断言全过：① 提交慢任务 A 运行中，再提交用户 B 与 agent C —— pending 顺序为 **C（agent）在 B（user）前**；② 取消在途 A（`POST /canvas/cancel`）返回 200 `canceled:true`，A 进 recent 且 `status=canceled`，ComfyUI 队列里它的 prompt 确实消失；③ A 取消后自动派发 C（agent 优先），C 跑完才轮到 B，C/B 都正常出图；④ 全程 ComfyUI `queue_running` 始终 ≤1（无并发）；⑤ 取消排队中的 E → 从 pending 移除并进 recent(canceled)；收尾取消在途 D 成功。
-- **仍未逐一点验**：视频/音频/3D 输出（画布只收 `images`，已用队列单测钉住边界）；UI 格式工作流的嵌套子图转换仍有已知悬空引用（见 §10）。
+- **仍未逐一点验**：视频/音频/3D 输出（画布只收 `images`，已用队列单测钉住边界）；嵌套子图转换已由合成用例覆盖（`check-canvas-core.mjs` / `check-canvas-subgraph.mjs`），但本次未重扫历史 131 个 UI 工作流，也未在 ComfyUI 原生界面逐一带子图工作流回归。
 
 ### 9.1 发版前真机回归清单（约 5 分钟）
 
@@ -580,6 +582,7 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 - [ ] **出图库用作参考图**：选一张出图 → 提示正在导入 → 目标 `LoadImage.image` 变成 `ref_*.png` 且 input 目录有该文件。
 - [ ] **撤销/重做**：加节点 → Ctrl+Z 撤销 → Ctrl+Y 重做；顶栏 `↶/↷` 同效；在输入框里按 Ctrl+Z 用的是浏览器自带撤销（不会撤销整张图）；载入工作流后 Ctrl+Z 能回到上一张图。
 - [ ] **节点模式/改名/改色**：点标题栏 `●` 循环出静音/旁路/正常，运行后查看是否带 warning；双击标题改名；点 `◐` 换色；导出的工作流里 `title` 是改过的显示名但不影响出图。
+- [ ] **子图展开**：导入一份含 `definitions.subgraphs` 的 UI JSON → 子图实例卡片显示子图名/类型与「展开子图」按钮；点展开后实例消失、出现带 `实例id/` 前缀的内部节点（标题带子图名前缀、颜色/`data-subgraph="1"`），连线与参数保留；拖动/改参/连线/删除内部节点正常；**Ctrl+Z 一步撤回未展开状态**；有嵌套子图时可对内部子图实例逐层再点展开；工具栏「展开全部子图」可一次展开；对自引用/循环定义的子图点展开只弹中文告警、不卡死；展开后「导出 API JSON」与未展开直接导出结果语义一致。
 - [ ] **多标签隔离**：同一浏览器开两个画布标签，A 加节点，B 看自己的图；刷新各自状态还在；「最近提示」关标签再开仍能看到历史。
 
 ---
@@ -588,20 +591,20 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 
 **当前版本未支持 / 未做**：
 
-- **全功能画布是 MVP**，边界见 §3.5：没有节点旁路/静音开关、没有多选/框选、没有撤销/重做、没有节点分组/颜色/标题编辑；子图、Reroute、Primitive、Note 不做可视化编辑（只读展示 + 转换时由 Host 处理）。`LoadImage` 上传已支持（走旧插件 `ref-import`）。
-- **子图可视化暂不做**：`definitions` 透传、由 Host 的 `uiToApi` 展开；画布上只显示子图实例为只读未知节点。视频类与依赖官方前端私有控件的扩展节点也未专门验证。
+- **全功能画布是 MVP**，边界见 §3.5：已支持节点旁路/静音（mode 2/4）、撤销/重做、节点改名/改色、子图逐层展开与「展开全部子图」；仍未支持多选/框选、节点分组框、Note 便签、节点尺寸调整。纯 UI 节点（Reroute / Primitive / Note 等）不在画布上单独落节点，转 API 时由 Host 按同一口径处理。`LoadImage` 上传已支持（走旧插件 `ref-import`）。
+- **子图展开的当前边界**：`definitions` 原样保留，画布上按实例逐层展开（单节点按钮或工具栏「展开全部子图」），展开后的内部节点可自由编辑；展开采用与 Host `uiToApi` 相同的追溯口径（Reroute / Primitive 字面量 / mode 2 静音 / mode 4 旁路 / 嵌套实例输出），但**不支持**在画布上新建/编辑子图定义本体、把展开结果合并回 `definitions`，也没有专门承诺 ComfyUI 原生界面能直接打开展开后的画布本体（导出 UI JSON 仍保留 `definitions`，由 Host/ComfyUI 展开）。视频类与依赖官方前端私有控件的扩展节点未专门验证。
 - **旧画板按钮不进队列**：旧 `/prompt-board/run` 保持直连；旧画板提交的任务以及 agent 直连 8188、ComfyUI 网页端提交的任务都只被当作「外部任务」避让，不受 agent 优先/公平上限约束。旧画板浮层仍只能提交 API 格式工作流，画布不受此限（UI 格式可载入编辑、转换再运行）。
 - **没有注册 DSH 工具/命令**：agent 提交走 `POST /prompt-board/canvas/run`（`source:"agent"`）；计划里的 `canvas_run` 工具、模板/预设管理（`preset` 路由）**当前版本未支持**。
 - **快捷画布**：内置模板仍只有 4 个家族文生图；但「工作流库」模式已覆盖全部已存 API 工作流（i2i / 编辑 / 局部重绘 / 放大 / 姿势 / 多阶段），支持参考图槽位选图/上传、提示词/采样参数/尺寸/前缀/LoRA 权重/同家族底模/采样器/降噪。**不能**在快捷模式里新增/删除节点、改连线、换节点类型或换 LoRA 文件（要改结构用全功能画布）；UI 格式工作流不进快捷选择器。
-- **UI 格式工作流的嵌套子图仍有已知悬空引用**（2026-12-20 扫描 131 个 UI 工作流发现 11 个）：子图实例输入口来源未加当前层前缀、子图输出源若是 Reroute/Primitive/mode 2/4 未追溯。Reroute/mode 2/4/UI-only 作为**普通节点**来源的悬空已修复并测试；嵌套子图属于后续项（遇到请用 ComfyUI 原生界面或全功能画布手动调整）。
+- **嵌套子图悬空引用已修复（2026-12-20）**：已修复 131 个 UI 工作流扫描中 11 个悬空实例的根因——① 内层实例输入来源（同层普通节点/兄弟子图实例）漏加当前层前缀；② 子图输出映射直接拼接原始 `origin_id`，未经 `resolveOrigin` 追溯 Reroute / Primitive 字面量 / mode 2 / mode 4 / 嵌套实例输出；③ 子图实例自身 mode 2/4 的下游透传与告警；④ 定义 A→B→A / 自引用无限递归；⑤ 多层 `-10` portMap、实例 widget 字面量覆盖、links 对象/数组双形态、字符串节点 id、嵌套 `a/b::0` 键改写与全层级引用改写。以上均由 `scripts/check-canvas-core.mjs`（Host 合成用例）与 `scripts/check-canvas-subgraph.mjs`（前端展开纯函数 + Host 等价性）覆盖；`scripts/ui2api.mjs` 已改为直接 import `lib/canvas-uiapi.js`，不再维护第二套转换逻辑。**未重扫历史 131 个工作流**；若仍遇到未覆盖的第三方工作流形态，请用 ComfyUI 原生界面确认。
 - **发布状态**：0.4.0（2026-12-20，画布首发）→ 0.4.1 节点库分类分组 → 0.4.2 连线手感 → 0.4.3 交互与报错体验（整卡拖动、连线点删、悬浮提示+最近提示/导出 TXT、错误审计补齐）→ **0.5.0**：控件可拖线变输入口、一键清空画布、拖入非 JSON 明确报错、多 agent 审查修掉的边界问题（清空后重复拖入/子图残留/在途竞态等）。均已发布 npm/GitHub；已装用户需重载插件生效（见 §8）。
 - **Windows 桌面版内嵌 ComfyUI 未做**：顶栏「在 ComfyUI 打开」只是新标签打开 `comfyUrl`，不内嵌 iframe。
-- **画布状态不是多标签隔离的**：同一浏览器的所有标签页共用 `pb.canvas.v1`，后写覆盖先写。
+- **画布状态按标签页隔离**：`sessionStorage` 记录标签 id，`localStorage` 按 id 分开存（旧全局 `pb.canvas.v1` 会迁移一次后删除）；关闭标签页后该标签的状态不再复用。
 - **队列状态单 Host 进程**：队列在 Host 进程内存 + 单份 `canvas-queue.json`；不要同时起两个 DSH 实例共用同一 `stateDir`（未验证，可能互相覆盖）。
 - **全功能转换依赖 `/object_info`**：节点库来自缓存/不可用时的转换可能不完整（会带 warning）；未知节点、动态控件与私有控件可能缺参数，遇到请在 ComfyUI 原生界面处理或补齐节点库后重试。
 - **离线时不能真出图**：`/canvas/run` 会先入队，但没 ComfyUI 就一直排队；离线种子清单里的 LoRA 名称仅展示、不能运行。
 
-**后续可做（按需排期）**：节点旁路/静音切换、多选与框选、撤销/重做、LoadImage 上传后的节点内预览、子图可视化、模板/预设、agent 工具入口、旧画板接入队列（需旭明确同意后改旧行为）、Windows 桌面版内嵌 ComfyUI。（未连线控件拖线变输入口已在 §3.1 支持；最近提示已支持复制全部/导出 TXT。）
+**后续可做（按需排期）**：多选与框选、节点分组框/Note 便签、LoadImage 上传后的节点内预览、子图创建/定义编辑与展开合并、模板/预设、agent 工具入口、旧画板接入队列（需旭明确同意后改旧行为）、Windows 桌面版内嵌 ComfyUI。（节点旁路/静音、撤销/重做、改名改色、子图逐层展开、未连线控件转输入口、最近提示复制全部/导出 TXT 已在 §3.1 支持。）
 
 ---
 
@@ -614,13 +617,14 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 | `lib/canvas-queue.js` | 新增 | 共享队列调度器（单飞、agent 优先、公平上限、外部避让、取消、持久化、启动对账） |
 | `lib/canvas-templates.js` | 新增 | 4 个家族模板 `state → API prompt`、默认参数、参数 clamp |
 | `lib/canvas-models.js` | 新增 | catalog 加载/用户覆盖、`/object_info` 内存+磁盘缓存与降级、`/canvas/models` 汇总 |
-| `lib/canvas-uiapi.js` | 新增 | 纯函数 UI 格式工作流 → API prompt（从 `scripts/ui2api.mjs` 抽出的库版本：子图展开、widget 对齐、UI_ONLY 跳过、Primitive 字面量、mode 2/4 跳过；Reroute 透传、mode 4 旁路同类输入透传、mode 2 静音断开并告警、悬空引用消除） |
+| `lib/canvas-uiapi.js` | 新增 | 纯函数 UI 格式工作流 → API prompt（唯一转换实现，`scripts/ui2api.mjs` 直接复用：嵌套子图逐层展开、实例前缀、`-10`/`-20` 映射、`resolveOrigin` 追溯 Reroute / Primitive 字面量 / mode 2 / mode 4 / 嵌套实例输出、定义成环防护、widget 对齐、UI_ONLY 跳过、悬空引用消除）。`scripts/ui2api.mjs` 不再自带第二套转换逻辑 |
 | `data/canvas-catalog.json` | 新增 | 随包 catalog：4 家族、53 枚 LoRA 分组与兼容归属、`loraOverrides`、采样器/调度器离线兜底 |
 | `data/canvas-descriptions.json` | 新增 | 节点中文简介（1039 个节点类型全覆盖）+ 224 个分类中文标签 + LoRA 一句话简介（53 枚，实测/文件名推断标注） |
-| `scripts/check-canvas-core.mjs` | 新增 | 画布核心库 + catalog 离线自检（34 PASS；含长尾控件与悬空引用） |
+| `scripts/check-canvas-core.mjs` | 新增 | 画布核心库 + catalog 离线自检（40 PASS；含长尾控件、悬空引用、嵌套子图 3 层/环/字面量输出/links 双形态） |
+| `scripts/check-canvas-subgraph.mjs` | 新增 | 前端子图展开纯函数离线自检（从 `client.js` 抽 PBX-SUBGRAPH-PURE 段；7 PASS，含展开后图直接 `uiToApi` 与原图等价） |
 | `scripts/check-canvas-queue.mjs` | 新增 | 队列离线自检（26 PASS） |
 | `scripts/check-canvas-routes.mjs` | 新增 | 11 条路由离线集成自检（34 PASS） |
-| `scripts/check-canvas-features.mjs` | 新增 | 新功能边界自检（25 PASS） |
+| `scripts/check-canvas-features.mjs` | 新增 | 新功能边界自检（136 PASS；含 B19 子图识别/展开按钮/算法/嵌套环防护/i18n/window.prompt 静态断言） |
 | `scripts/check-canvas-quick-wf.mjs` | 新增 | 快捷画布工作流模式离线自检（43 PASS） |
 | `scripts/check-canvas-workflows.mjs` | 新增 | 已存工作流转换 roundtrip 回归（`--index` 156 PASS；`apiToGraph`/`buildUiExport`/`canonicalize` 可复用） |
 | `scripts/check-canvas-e2e.mjs` | 新增 | 全功能画布逐类真机出图 e2e（需 ComfyUI + 工作流库，6 类工作流；`--only=` 可选） |

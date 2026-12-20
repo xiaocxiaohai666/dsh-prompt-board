@@ -38,6 +38,13 @@ const BUILD_SCRIPTS = [
   "ui2api.mjs",
 ];
 
+/** 画布离线自检：Host 核心 + 前端子图展开纯函数 + 画布功能静态契约。 */
+const CANVAS_SCRIPTS = [
+  "check-canvas-core.mjs",
+  "check-canvas-subgraph.mjs",
+  "check-canvas-features.mjs",
+];
+
 const SPEC = [
   {
     key: "dshRoot",
@@ -152,6 +159,30 @@ function checkGuard() {
   return { ...row, status: "FAIL", detail };
 }
 
+/** 跑画布离线自检脚本：exit 0 → PASS；任一失败 → FAIL。 */
+function checkCanvasScripts() {
+  return CANVAS_SCRIPTS.map((scriptName) => {
+    const abs = join(HERE, scriptName);
+    const row = { group: "画布自检", name: scriptName, status: "PASS", detail: "" };
+    if (!existsSync(abs)) return { ...row, status: "FAIL", detail: "脚本不存在" };
+    const r = spawnSync(process.execPath, [abs], {
+      cwd: HERE,
+      encoding: "utf8",
+      timeout: 180_000,
+    });
+    if (r.error) return { ...row, status: "FAIL", detail: `spawn 失败：${r.error.message}` };
+    const out = `${r.stdout || ""}`;
+    const summary = out.trim().split(/\r?\n/).filter(Boolean).slice(-1)[0] || "";
+    if (r.status === 0) return { ...row, status: "PASS", detail: summary.slice(0, 200) || "全部通过" };
+    const err = `${r.stderr || ""}${r.stdout || ""}`.trim().split(/\r?\n/);
+    return {
+      ...row,
+      status: "FAIL",
+      detail: (err.find((l) => /FAIL|结果：|RESULT/.test(l)) || err.slice(-1)[0] || `exit ${r.status}`).slice(0, 200),
+    };
+  });
+}
+
 /** 等宽表格（中文按两格算）。说明列超过 maxDetail 就截断，否则长行会被终端折行，表就散了。 */
 function renderTable(headers, rows, maxDetail = 62) {
   const cellOf = (r, i) => {
@@ -212,8 +243,9 @@ async function main() {
   const helps = checkBuildHelps();
   const guard = checkGuard();
   const storage = await runStorageChecks();
+  const canvas = checkCanvasScripts();
 
-  const rows = [...compat.rows, ...helps, ...storage, guard];
+  const rows = [...compat.rows, ...helps, ...storage, guard, ...canvas];
   const failed = rows.filter((r) => r.status === "FAIL");
   const warned = rows.filter((r) => r.status === "WARN");
   const skipped = rows.filter((r) => r.status === "SKIP");

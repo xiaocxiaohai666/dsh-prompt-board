@@ -345,6 +345,8 @@ node scripts/ui2api.mjs --scan
 | 子图连线 `origin_id === -10` | 来自**子图外部输入**，`origin_slot` 是 `inputs` 下标 |
 | 子图连线 `target_id === -20` | 送到**子图输出** |
 
+> 转换实现只有一套：`scripts/ui2api.mjs` 直接 import `lib/canvas-uiapi.js` 的 `uiToApi`（画布运行/导出 API 也走同一个函数）。嵌套子图按实例逐层展开（id 前缀递归），输出源统一经 `resolveOrigin` 追溯 Reroute / Primitive 字面量 / mode 2 静音 / mode 4 旁路 / 嵌套实例输出；定义成环（A→B→A 或自引用）会告警并安全跳过。相关合成用例在 `scripts/check-canvas-core.mjs` 与 `scripts/check-canvas-subgraph.mjs`。
+
 转换时四类节点要特殊处理，每一条都是踩出来的：
 
 | 节点 | 处理 | 为什么 |
@@ -572,7 +574,7 @@ Host 侧注册 `webServer.register`，全部走同源校验：带 `Origin` 且�
 - **配置告警只有一处权威来源。** 目录不存在、`comfyUrl` 写错、数据文件解析失败都汇总在 `/prompt-board/boot` 的 `warnings` 里；排障时以它和 `/prompt-board/ping` 为准，不要靠面板上的空列表反推。
 - **`/prompt-board/*` 走同源校验，不走宿主登录态。** 每个请求都检查 `Origin` 与 `Host` 是否一致（跨源回 `403 cross_origin`，`Origin: null` 直接拒），但不校验宿主 cookie —— 宿主自己的 401 只作用在 `/`、`/connect`、`/plugins/*` 上，插件的自定义路由拿不到那个中间件。所以**任何能在本机发请求的进程都能调这些接口**，和 ComfyUI 的 8188 是同一级别。这决定了它只适合绑在 `127.0.0.1`：`webServer` 一旦监听公网地址，这些接口就等于对外开放，包括 `/prompt-board/ref-import`（往 ComfyUI 的 input 目录写图）与 `/prompt-board/run`（提交任务）。**不要把 dsh 的 Web 服务暴露到局域网或公网。**
 - **`ref-import` 能把图写进 ComfyUI 的 `input` 目录。** 三个来源：姿势库、对话附件、前端直传的 dataURL。写入前统一按文件头嗅探格式、限 32 MiB、重名加序号、Windows 保留名加前缀。这是设计功能，但意味着调用方能往 ComfyUI 的工作目录落文件 —— 结合上一条，别把服务暴露出去。
-- **画布（v0.5.0）的全功能编辑是 MVP。** 当前未支持：节点旁路/静音切换、多选与框选、撤销/重做、子图可视化展开（`definitions` 透传、由 Host `uiToApi` 转换）、视频/音频/3D 输出预览与长尾扩展控件；快捷画布内置模板仍是 4 个家族文生图，但工作流库模式已能跑全部已存 API 工作流（i2i/编辑/局部重绘/放大/姿势/多阶段），不支持在快捷模式里增删节点/改连线/换节点类型/换 LoRA 文件。`LoadImage` 已可上传本地图片（走旧插件 `/prompt-board/ref-import`）。旧画板按钮不进队列。完整边界见 [`docs/CANVAS.md`](docs/CANVAS.md) §2.0、§3.5 与 §10。
+- **画布（v0.5.0）的全功能编辑是 MVP。** 已支持：节点旁路/静音切换（mode 2/4）、撤销/重做、节点改名/改色、**子图实例可视化逐层展开**（卡片显示子图名/类型 + 「展开子图」按钮，工具栏「展开全部子图」，展开后节点 id 带 `实例id/` 前缀、保留连线与参数、Ctrl+Z 一步撤销；`definitions` 原样保留，运行/导出 API 仍由 Host `uiToApi` 递归展开）。当前未支持：多选与框选、节点分组框/Note 便签、在画布上新建/编辑子图定义或把展开合并回 `definitions`、视频/音频/3D 输出预览与长尾扩展控件；纯 UI 节点（Reroute / Primitive / Note 等）不在画布上单独落节点，转换时按 Host 同口径处理。快捷画布内置模板仍是 4 个家族文生图，但工作流库模式已能跑全部已存 API 工作流（i2i/编辑/局部重绘/放大/姿势/多阶段），不支持在快捷模式里增删节点/改连线/换节点类型/换 LoRA 文件。`LoadImage` 已可上传本地图片（走旧插件 `/prompt-board/ref-import`）。旧画板按钮不进队列。完整边界见 [`docs/CANVAS.md`](docs/CANVAS.md) §2.0、§3.5 与 §10。
 
 ---
 
@@ -643,7 +645,7 @@ node scripts/verify.mjs --no-net   # 无 ComfyUI 的环境（CI）
 node scripts/verify.mjs --json     # 机器可读
 ```
 
-`verify.mjs` 先用 `import { runChecks }` 复用 `compat-check.mjs` 的全部检查（dsh 版本与引擎范围、5 个 slot 席位、主题令牌、`webServer.register` 与 `locale.register/bind`、ComfyUI 在线、`index.js`/`client.js`/`lib/*.js` 的 `node --check`、`package.json` 字段与 `files` 各项存在性、`data/*.json` 可解析、`locale` 双语 `meta`、`icon.svg` 合法性、`*.bak-*` 残留、源码里残留的硬编码盘符），再用 `--help` 验证四个构建脚本能被解析（不会真生成数据）。画布另有三个离线自检脚本：`node scripts/check-canvas-core.mjs`、`node scripts/check-canvas-queue.mjs`、`node scripts/check-canvas-routes.mjs`（预期结果见 [`docs/CANVAS.md`](docs/CANVAS.md) §9）。
+`verify.mjs` 先用 `import { runChecks }` 复用 `compat-check.mjs` 的全部检查（dsh 版本与引擎范围、5 个 slot 席位、主题令牌、`webServer.register` 与 `locale.register/bind`、ComfyUI 在线、`index.js`/`client.js`/`lib/*.js` 的 `node --check`、`package.json` 字段与 `files` 各项存在性、`data/*.json` 可解析、`locale` 双语 `meta`、`icon.svg` 合法性、`*.bak-*` 残留、源码里残留的硬编码盘符），再用 `--help` 验证构建脚本能被解析（不会真生成数据），并**自动跑画布离线自检** `check-canvas-core.mjs`、`check-canvas-subgraph.mjs`、`check-canvas-features.mjs`（预期结果见 [`docs/CANVAS.md`](docs/CANVAS.md) §9）。画布另有 `check-canvas-queue.mjs`、`check-canvas-routes.mjs`、`check-canvas-quick-wf.mjs`、`check-canvas-workflows.mjs`、`check-canvas-e2e.mjs` 等专项脚本。
 
 **改代码的边界**
 

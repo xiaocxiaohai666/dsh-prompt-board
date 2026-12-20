@@ -780,6 +780,440 @@ async function testUiToApiLongTail() {
 }
 
 // ════════════════════════════════════════════════════════════════════
+// 2b-2. uiToApi 嵌套子图（3 层嵌套 / 输出追溯 / 旁路静音 / 循环定义 / links 双形态）
+// ════════════════════════════════════════════════════════════════════
+
+async function testUiToApiSubgraphNested() {
+  await check("uiapi 嵌套子图：3 层嵌套 + 同层普通节点前缀 + 外层 widget 字面量透传 + Reroute/嵌套输出递归", () => {
+    const ui = {
+      nodes: [
+        { id: 1, type: "CLIPLoader", outputs: [{ name: "CLIP", type: "CLIP" }], widgets_values_named: { clip_name: "x" } },
+        {
+          id: 10,
+          type: "sg-outer",
+          inputs: [{ name: "clip_in", type: "CLIP", link: 11 }, { name: "seed_in", type: "INT", link: null }],
+          widgets_values: [null, 5],
+          outputs: [{ name: "OUT", type: "*", links: [21] }],
+        },
+        { id: 20, type: "SaveImage", inputs: [{ name: "images", link: 21 }], widgets_values_named: { filename_prefix: "sg" } },
+      ],
+      links: [
+        { id: 11, origin_id: 1, origin_slot: 0, target_id: 10, target_slot: 0 },
+        { id: 21, origin_id: 10, origin_slot: 0, target_id: 20, target_slot: 0 },
+      ],
+      definitions: {
+        subgraphs: [
+          {
+            id: "sg-inner",
+            inputs: [{ name: "clip" }, { name: "seed" }],
+            outputs: [{ name: "OUT" }],
+            nodes: [
+              {
+                id: 1,
+                type: "InnerNode",
+                inputs: [{ name: "clip", link: 1 }, { name: "seed", link: 2 }],
+                widgets_values_named: { foo: 1 },
+                outputs: [{ name: "OUT", type: "*" }],
+              },
+            ],
+            links: [
+              { id: 1, origin_id: -10, origin_slot: 0, target_id: 1, target_slot: 0 },
+              { id: 2, origin_id: -10, origin_slot: 1, target_id: 1, target_slot: 1 },
+              { id: 3, origin_id: 1, origin_slot: 0, target_id: -20, target_slot: 0 },
+            ],
+          },
+          {
+            id: "sg-mid",
+            inputs: [{ name: "clip" }, { name: "seed" }],
+            outputs: [{ name: "OUT" }],
+            nodes: [
+              {
+                id: 2,
+                type: "sg-inner",
+                inputs: [{ name: "clip", link: 1 }, { name: "seed", link: 2 }],
+                // 实例自己的 widget 值应被外层经 -10 传下来的来源覆盖
+                widgets_values: [999, 999],
+                outputs: [{ name: "OUT", type: "*", links: [3] }],
+              },
+              { id: 5, type: "Reroute", inputs: [{ name: "", type: "*", link: 3 }], outputs: [{ name: "", type: "*", links: [4] }] },
+            ],
+            links: [
+              { id: 1, origin_id: -10, origin_slot: 0, target_id: 2, target_slot: 0 },
+              { id: 2, origin_id: -10, origin_slot: 1, target_id: 2, target_slot: 1 },
+              { id: 3, origin_id: 2, origin_slot: 0, target_id: 5, target_slot: 0 },
+              { id: 4, origin_id: 5, origin_slot: 0, target_id: -20, target_slot: 0 },
+            ],
+          },
+          {
+            id: "sg-outer",
+            inputs: [{ name: "clip_in" }, { name: "seed_in" }],
+            outputs: [{ name: "OUT" }],
+            nodes: [
+              {
+                id: 7,
+                type: "PassNode",
+                inputs: [{ name: "clip", link: 1 }],
+                outputs: [{ name: "OUT", type: "*", links: [2] }],
+              },
+              {
+                id: 8,
+                type: "sg-mid",
+                inputs: [{ name: "clip", link: 2 }, { name: "seed", link: 3 }],
+                widgets_values: [888, 888],
+                outputs: [{ name: "OUT", type: "*", links: [4] }],
+              },
+            ],
+            links: [
+              { id: 1, origin_id: -10, origin_slot: 0, target_id: 7, target_slot: 0 },
+              { id: 2, origin_id: 7, origin_slot: 0, target_id: 8, target_slot: 0 },
+              { id: 3, origin_id: -10, origin_slot: 1, target_id: 8, target_slot: 1 },
+              { id: 4, origin_id: 8, origin_slot: 0, target_id: -20, target_slot: 0 },
+            ],
+          },
+        ],
+      },
+    };
+    const { api, warnings } = uiToApi(ui, {});
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(Object.keys(api).sort(), ["1", "10/7", "10/8/2/1", "20"]);
+    assert.deepEqual(api["1"], { class_type: "CLIPLoader", inputs: { clip_name: "x" } });
+    // 同层普通节点 7 的来源是外层 -10/0（节点 1），内部节点 8/2/1 引用节点 7 时必须带当前层前缀
+    assert.deepEqual(api["10/7"], { class_type: "PassNode", inputs: { clip: ["1", 0] } });
+    assert.deepEqual(api["10/8/2/1"], {
+      class_type: "InnerNode",
+      inputs: { foo: 1, clip: ["10/7", 0], seed: 5 },
+    });
+    // 输出经 mid 的 Reroute、inner 实例输出、外层实例输出三层递归解析到真正叶子
+    assert.deepEqual(api["20"], { class_type: "SaveImage", inputs: { images: ["10/8/2/1", 0], filename_prefix: "sg" } });
+    assertNoDanglingRefs(api);
+  });
+
+  await check("uiapi 嵌套实例输出作为同层普通节点/兄弟实例输入（前缀 + 输出映射递归）", () => {
+    const ui = {
+      nodes: [
+        { id: 10, type: "sg-producer", outputs: [{ name: "y", type: "*", links: [21, 31] }] },
+        { id: 20, type: "sg-consumer", inputs: [{ name: "img", link: 21 }], outputs: [{ name: "y", type: "*", links: [32] }] },
+        {
+          id: 30,
+          type: "Sink",
+          inputs: [{ name: "a", link: 31 }, { name: "b", link: 32 }],
+        },
+      ],
+      links: [
+        { id: 21, origin_id: 10, origin_slot: 0, target_id: 20, target_slot: 0 },
+        { id: 31, origin_id: 10, origin_slot: 0, target_id: 30, target_slot: 0 },
+        { id: 32, origin_id: 20, origin_slot: 0, target_id: 30, target_slot: 1 },
+      ],
+      definitions: {
+        subgraphs: [
+          {
+            id: "sg-producer",
+            inputs: [],
+            outputs: [{ name: "y" }],
+            nodes: [{ id: 1, type: "Producer", outputs: [{ name: "OUT", type: "*" }] }],
+            links: [{ id: 1, origin_id: 1, origin_slot: 0, target_id: -20, target_slot: 0 }],
+          },
+          {
+            id: "sg-consumer",
+            inputs: [{ name: "img" }],
+            outputs: [{ name: "y" }],
+            nodes: [{ id: 1, type: "Inner", inputs: [{ name: "img", link: 1 }], outputs: [{ name: "OUT", type: "*" }] }],
+            links: [
+              { id: 1, origin_id: -10, origin_slot: 0, target_id: 1, target_slot: 0 },
+              { id: 2, origin_id: 1, origin_slot: 0, target_id: -20, target_slot: 0 },
+            ],
+          },
+        ],
+      },
+    };
+    const { api, warnings } = uiToApi(ui, {});
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(Object.keys(api).sort(), ["10/1", "20/1", "30"]);
+    // 兄弟实例 10 的输出喂给实例 20 的输入：必须引用 "10/1" 而不是裸 "1"
+    assert.deepEqual(api["20/1"], { class_type: "Inner", inputs: { img: ["10/1", 0] } });
+    assert.deepEqual(api["30"], {
+      class_type: "Sink",
+      inputs: { a: ["10/1", 0], b: ["20/1", 0] },
+    });
+    assertNoDanglingRefs(api);
+  });
+
+  await check("uiapi 子图输出映射：Primitive 字面量内联 / Reroute 透传 / mode 4 旁路 / mode 2 静音断开", () => {
+    const ui = {
+      nodes: [
+        { id: 10, type: "sg-out", outputs: [{ name: "w0", type: "*" }, { name: "w1", type: "*" }, { name: "w2", type: "IMAGE" }, { name: "w3", type: "IMAGE" }] },
+        {
+          id: 20,
+          type: "Consumer",
+          inputs: [
+            { name: "a", link: 21 },
+            { name: "b", link: 22 },
+            { name: "c", link: 23 },
+            { name: "d", link: 24 },
+          ],
+          widgets_values_named: { keep: "x" },
+        },
+      ],
+      links: [
+        { id: 21, origin_id: 10, origin_slot: 0, target_id: 20, target_slot: 0 },
+        { id: 22, origin_id: 10, origin_slot: 1, target_id: 20, target_slot: 1 },
+        { id: 23, origin_id: 10, origin_slot: 2, target_id: 20, target_slot: 2 },
+        { id: 24, origin_id: 10, origin_slot: 3, target_id: 20, target_slot: 3 },
+      ],
+      definitions: {
+        subgraphs: [
+          {
+            id: "sg-out",
+            inputs: [],
+            outputs: [{ name: "w0" }, { name: "w1" }, { name: "w2" }, { name: "w3" }],
+            nodes: [
+              { id: 1, type: "PrimitiveNode", widgets_values: [640] },
+              { id: 2, type: "PrimitiveNode", widgets_values: [7] },
+              { id: 3, type: "Reroute", inputs: [{ name: "", type: "*", link: 2 }], outputs: [{ name: "", type: "*" }] },
+              { id: 5, type: "LoadImage", outputs: [{ name: "IMAGE", type: "IMAGE" }], widgets_values_named: { image: "a.png" } },
+              {
+                id: 4,
+                type: "BypassNode",
+                mode: 4,
+                inputs: [{ name: "image", type: "IMAGE", link: 3 }],
+                outputs: [{ name: "IMAGE", type: "IMAGE" }],
+              },
+              { id: 6, type: "MutedNode", mode: 2, outputs: [{ name: "IMAGE", type: "IMAGE" }] },
+            ],
+            links: [
+              { id: 1, origin_id: 1, origin_slot: 0, target_id: -20, target_slot: 0 },
+              { id: 2, origin_id: 2, origin_slot: 0, target_id: 3, target_slot: 0 },
+              { id: 3, origin_id: 5, origin_slot: 0, target_id: 4, target_slot: 0 },
+              { id: 4, origin_id: 3, origin_slot: 0, target_id: -20, target_slot: 1 },
+              { id: 5, origin_id: 4, origin_slot: 0, target_id: -20, target_slot: 2 },
+              { id: 6, origin_id: 6, origin_slot: 0, target_id: -20, target_slot: 3 },
+            ],
+          },
+        ],
+      },
+    };
+    const oi = { Consumer: { input: { required: { a: ["INT"], b: ["INT"], c: ["IMAGE"] }, optional: { d: ["IMAGE"] } } } };
+    const { api, warnings } = uiToApi(ui, oi);
+    assert.deepEqual(Object.keys(api).sort(), ["10/5", "20"]);
+    assert.deepEqual(api["10/5"], { class_type: "LoadImage", inputs: { image: "a.png" } });
+    assert.deepEqual(api["20"], {
+      class_type: "Consumer",
+      inputs: { keep: "x", a: 640, b: 7, c: ["10/5", 0] },
+    });
+    assert.equal("d" in api["20"].inputs, false);
+    assert.ok(warnings.some((w) => /跳过 10\/4（BypassNode，mode=4/.test(w)));
+    assert.ok(warnings.some((w) => /跳过 10\/6（MutedNode，mode=2/.test(w)));
+    assert.ok(warnings.some((w) => /20\.d.*已静音（mode=2）/.test(w)));
+    assertNoDanglingRefs(api);
+  });
+
+  await check("uiapi 子图实例自身 mode 4 旁路透传 / mode 2 静音断开（下游告警说明子图实例）", () => {
+    const ui = {
+      nodes: [
+        { id: 1, type: "LoadImage", outputs: [{ name: "IMAGE", type: "IMAGE" }], widgets_values_named: { image: "in.png" } },
+        {
+          id: 2,
+          type: "sg-x",
+          mode: 4,
+          inputs: [{ name: "images", type: "IMAGE", link: 1 }],
+          outputs: [{ name: "OUT", type: "IMAGE", links: [2] }],
+        },
+        { id: 4, type: "sg-x", mode: 2, inputs: [{ name: "images", type: "IMAGE", link: 3 }], outputs: [{ name: "OUT", type: "IMAGE", links: [4] }] },
+        { id: 3, type: "SaveImage", inputs: [{ name: "images", link: 2 }] },
+        { id: 5, type: "SaveImage", inputs: [{ name: "images", link: 4 }] },
+      ],
+      links: [
+        { id: 1, origin_id: 1, origin_slot: 0, target_id: 2, target_slot: 0 },
+        { id: 2, origin_id: 2, origin_slot: 0, target_id: 3, target_slot: 0 },
+        { id: 3, origin_id: 1, origin_slot: 0, target_id: 4, target_slot: 0 },
+        { id: 4, origin_id: 4, origin_slot: 0, target_id: 5, target_slot: 0 },
+      ],
+      definitions: {
+        subgraphs: [
+          {
+            id: "sg-x",
+            inputs: [{ name: "images" }],
+            outputs: [{ name: "OUT" }],
+            nodes: [{ id: 1, type: "Inner", inputs: [{ name: "images", link: 1 }], outputs: [{ name: "OUT", type: "IMAGE" }] }],
+            links: [
+              { id: 1, origin_id: -10, origin_slot: 0, target_id: 1, target_slot: 0 },
+              { id: 2, origin_id: 1, origin_slot: 0, target_id: -20, target_slot: 0 },
+            ],
+          },
+        ],
+      },
+    };
+    const { api, warnings } = uiToApi(ui, {});
+    assert.deepEqual(Object.keys(api).sort(), ["1", "3", "5"]);
+    // 实例 2 被旁路：输出按同类型输入透传到节点 1
+    assert.deepEqual(api["3"], { class_type: "SaveImage", inputs: { images: ["1", 0] } });
+    // 实例 4 被静音：下游 5.images 断开并告警，且原因是子图实例被静音
+    assert.equal("images" in api["5"].inputs, false);
+    assert.ok(warnings.some((w) => /跳过子图实例 2（sg-x，mode=4）：已旁路/.test(w)));
+    assert.ok(warnings.some((w) => /跳过子图实例 4（sg-x，mode=2）：已静音/.test(w)));
+    assert.ok(warnings.some((w) => /节点 5\.images 的来源不可用.*子图实例 4.*已静音（mode=2）/.test(w)));
+    assertNoDanglingRefs(api);
+  });
+
+  await check("uiapi 子图定义递归防环：自引用与 A→B→A 都告警并安全跳过，不无限递归", () => {
+    const selfUi = {
+      nodes: [
+        { id: 10, type: "sg-self", outputs: [{ name: "OUT", type: "*" }] },
+        { id: 20, type: "SaveImage", inputs: [{ name: "images", link: 21 }] },
+      ],
+      links: [{ id: 21, origin_id: 10, origin_slot: 0, target_id: 20, target_slot: 0 }],
+      definitions: {
+        subgraphs: [
+          {
+            id: "sg-self",
+            inputs: [],
+            outputs: [{ name: "OUT" }],
+            nodes: [
+              { id: 1, type: "sg-self", outputs: [{ name: "OUT", type: "*" }] },
+              { id: 2, type: "LeafSelf", outputs: [{ name: "OUT", type: "*" }] },
+            ],
+            links: [{ id: 1, origin_id: 1, origin_slot: 0, target_id: -20, target_slot: 0 }],
+          },
+        ],
+      },
+    };
+    const selfRes = uiToApi(selfUi, {});
+    assert.ok(selfRes.warnings.some((w) => /子图定义循环引用/.test(w) && /跳过子图实例/.test(w)));
+    assert.equal("images" in selfRes.api["20"].inputs, false);
+    assert.ok(selfRes.warnings.some((w) => /20\.images.*循环引用/.test(w)));
+    assertNoDanglingRefs(selfRes.api);
+    assert.deepEqual(Object.keys(selfRes.api).sort(), ["10/2", "20"]);
+
+    const mutualUi = {
+      nodes: [
+        { id: 10, type: "sg-a", outputs: [{ name: "OUT", type: "*" }] },
+        { id: 20, type: "SaveImage", inputs: [{ name: "images", link: 21 }] },
+      ],
+      links: [{ id: 21, origin_id: 10, origin_slot: 0, target_id: 20, target_slot: 0 }],
+      definitions: {
+        subgraphs: [
+          {
+            id: "sg-a",
+            inputs: [],
+            outputs: [{ name: "OUT" }],
+            nodes: [
+              { id: 1, type: "sg-b", outputs: [{ name: "OUT", type: "*" }] },
+              { id: 2, type: "LeafA", outputs: [{ name: "OUT", type: "*" }] },
+            ],
+            links: [{ id: 1, origin_id: 1, origin_slot: 0, target_id: -20, target_slot: 0 }],
+          },
+          {
+            id: "sg-b",
+            inputs: [],
+            outputs: [{ name: "OUT" }],
+            nodes: [{ id: 1, type: "sg-a", outputs: [{ name: "OUT", type: "*" }] }],
+            links: [{ id: 1, origin_id: 1, origin_slot: 0, target_id: -20, target_slot: 0 }],
+          },
+        ],
+      },
+    };
+    const mutualRes = uiToApi(mutualUi, {});
+    assert.ok(mutualRes.warnings.some((w) => /循环引用/.test(w) && /sg-a → sg-b → sg-a/.test(w)));
+    assert.equal("images" in mutualRes.api["20"].inputs, false);
+    assertNoDanglingRefs(mutualRes.api);
+    assert.deepEqual(Object.keys(mutualRes.api).sort(), ["10/2", "20"]);
+  });
+
+  await check("uiapi links 数组/对象双形态 + 字符串节点 id + 子图输出直接来自 -10/嵌套字面量输出", () => {
+    const ui = {
+      nodes: [
+        { id: "p", type: "Source", outputs: [{ name: "OUT", type: "*", links: ["l1", "lp", "lx"] }] },
+        { id: "inst", type: "sg-arr", inputs: [{ name: "x", link: "l1" }], outputs: [{ name: "OUT", type: "*", links: ["l2"] }] },
+        { id: "inst2", type: "sg-pass", inputs: [{ name: "x", link: "lp" }], outputs: [{ name: "OUT", type: "*", links: ["lp3"] }] },
+        { id: "inst3", type: "sg-lit", outputs: [{ name: "OUT", type: "*", links: ["lx3"] }] },
+        {
+          id: "sink",
+          type: "Sink",
+          inputs: [
+            { name: "images", link: "l2" },
+            { name: "images2", link: "lp3" },
+            { name: "width", link: "lx3" },
+          ],
+          widgets_values_named: { keep: 1 },
+        },
+      ],
+      links: [
+        ["l1", "p", 0, "inst", 0, "*"],
+        ["lp", "p", 0, "inst2", 0, "*"],
+        ["lx", "p", 0, "inst3", 0, "*"], // 未使用，仅占位
+        ["l2", "inst", 0, "sink", 0, "*"],
+        ["lp3", "inst2", 0, "sink", 1, "*"],
+        ["lx3", "inst3", 0, "sink", 2, "*"],
+      ],
+      definitions: {
+        subgraphs: [
+          {
+            id: "sg-arr",
+            inputs: [{ name: "x" }],
+            outputs: [{ name: "y" }],
+            nodes: [{ id: "n1", type: "Echo", inputs: [{ name: "x", link: 10 }], outputs: [{ name: "OUT", type: "*" }] }],
+            links: [
+              [10, -10, 0, "n1", 0, "*"],
+              [11, "n1", 0, -20, 0, "*"],
+            ],
+          },
+          {
+            id: "sg-pass",
+            inputs: [{ name: "x" }],
+            outputs: [{ name: "y" }],
+            nodes: [],
+            links: [["lp2", -10, 0, "-20", 0, "*"]],
+          },
+          {
+            id: "sg-lit",
+            inputs: [],
+            outputs: [{ name: "y" }],
+            nodes: [
+              { id: "lit", type: "PrimitiveNode", widgets_values: [42] },
+              { id: "m", type: "sg-lit2", outputs: [{ name: "OUT", type: "*" }] },
+            ],
+            links: [
+              ["la", "lit", 0, -20, 0, "*"],
+              ["lb", "m", 0, -20, 1, "*"],
+            ],
+          },
+          {
+            id: "sg-lit2",
+            inputs: [],
+            outputs: [{ name: "y" }],
+            nodes: [{ id: "lit", type: "PrimitiveNode", widgets_values: [43] }],
+            links: [["lc", "lit", 0, -20, 0, "*"]],
+          },
+        ],
+      },
+    };
+    const { api, warnings } = uiToApi(ui, {});
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(api["inst/n1"], { class_type: "Echo", inputs: { x: ["p", 0] } });
+    assert.deepEqual(api["sink"], {
+      class_type: "Sink",
+      inputs: { keep: 1, images: ["inst/n1", 0], images2: ["p", 0], width: 42 },
+    });
+    assertNoDanglingRefs(api);
+    // 嵌套字面量输出：sg-lit 的第二个输出来自 sg-lit2 内部 PrimitiveNode 43
+    const litUi = {
+      nodes: [
+        { id: 10, type: "sg-lit", outputs: [{ name: "a", type: "*" }, { name: "b", type: "*" }] },
+        { id: 20, type: "Sink", inputs: [{ name: "a", link: 21 }, { name: "b", link: 22 }] },
+      ],
+      links: [
+        { id: 21, origin_id: 10, origin_slot: 0, target_id: 20, target_slot: 0 },
+        { id: 22, origin_id: 10, origin_slot: 1, target_id: 20, target_slot: 1 },
+      ],
+      definitions: ui.definitions,
+    };
+    const litRes = uiToApi(litUi, {});
+    assert.deepEqual(litRes.api["20"].inputs, { a: 42, b: 43 });
+    assertNoDanglingRefs(litRes.api);
+  });
+}
+
+// ════════════════════════════════════════════════════════════════════
 // 2c. uiToApi 悬空引用修复（Reroute 透传 / mode 4 旁路透传 / mode 2 静音断开 / 其它丢弃来源断开）
 // ════════════════════════════════════════════════════════════════════
 
@@ -1745,6 +2179,7 @@ try {
   await testTemplates();
   await testUiToApi();
   await testUiToApiLongTail();
+  await testUiToApiSubgraphNested();
   await testUiToApiDanglingSources();
   await testCatalogAndModels();
   await testRefWorkflows();

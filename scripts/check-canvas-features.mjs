@@ -364,6 +364,70 @@ staticCheck("B16g 多标签隔离：sessionStorage tab id + localStorage 按 tab
   /sessionStorage\.getItem\("pb\.canvas\.tab\.v1"\)[\s\S]{0,700}const CANVAS_PREF_KEY = "pb\.canvas\.v1\." \+ CANVAS_TAB_ID/);
 staticCheck("B16g2 旧全局 key 迁移后删除，避免清空后新标签复活旧图", /setItem\(CANVAS_PREF_KEY, JSON\.stringify\(old\)\)[\s\S]{0,200}removeItem\("pb\.canvas\.v1"\)/);
 staticCheck("B16h 最近提示跨会话（localStorage 恢复+写入+清空）", /localStorage\.getItem\(CANVAS_NOTICE_HISTORY_KEY\)[\s\S]{0,3000}localStorage\.setItem\(CANVAS_NOTICE_HISTORY_KEY/);
+// —— B19 子图可视化展开（识别 / 按钮 / 展开算法 / 逐层嵌套 / 环防护 / i18n） ——
+const b19Req = (pairs) => {
+  const miss = pairs.filter(([, re]) => !re.test(clientText || "")).map(([n]) => n);
+  return miss;
+};
+staticCheck("B19a 从 graph.definitions.subgraphs 识别子图（schema 为 null 也能认）", /function canvasSubgraphDefs\(graph\)[\s\S]{0,500}definitions\.subgraphs/);
+{
+  const miss = b19Req([
+    ["卡片接 subgraphDef", /subgraphDef: sgDef/],
+    ["卡片接 onExpandSubgraph", /onExpandSubgraph: expandSubgraph/],
+    ["节点带 data-subgraph", /"data-subgraph": sgDef \? "1" : "0"/],
+    ["卡片显示子图名/类型", /pbx-subgraph-badge[\s\S]{0,300}sgName/],
+    ["展开按钮带 data-pbx-expand", /"data-pbx-expand": node\.id/],
+  ]);
+  check("B19b 节点卡片按子图显示名称/类型 + 展开按钮（data-pbx-expand + onExpandSubgraph）", clientText != null && miss.length === 0, miss.join(", "));
+}
+{
+  const miss = b19Req([
+    ["展开函数", /function canvasExpandSubgraphNode\(graph, instanceId, schemas\)/],
+    ["id 加实例前缀", /id: idStr \+ "\/" \+ rawId/],
+    ["linkId 复用 canvasNextLinkId", /canvasNextLinkId\(graph\)/],
+    ["更新 last_node_id/last_link_id", /last_node_id:[\s\S]{0,400}last_link_id:/],
+    ["重建两端引用", /function sgRebuildRefs\(nodes, links\)/],
+  ]);
+  check("B19c 展开算法：id 加实例前缀、内部 link 重写、linkId 复用 canvasNextLinkId、节点/连线序号更新", clientText != null && miss.length === 0, miss.join(", "));
+}
+{
+  const miss = b19Req([
+    ["resolveInternal", /const resolveInternal = \(fromRaw, slot, seen\) =>/],
+    ["Primitive", /type === "PrimitiveNode"/],
+    ["Reroute", /type === "Reroute"/],
+    ["mode 4 旁路", /if \(mode === 4\) \{/],
+    ["返回画布节点引用", /return \{ kind: "ref", nodeId: node\.id/],
+    ["resolveSource 处理 -10", /if \(r\.kind === "slot"\) return parentSourceForSlot\(r\.slot\)/],
+    ["parentSourceForSlot", /const parentSourceForSlot = \(slot\) =>/],
+    ["输出映射走 resolveSource", /outMaps\[idx\] = resolveSource\(l\.from, l\.slot, new Set\(\)\)/],
+    ["widget 字面量写入", /sgSetLiteral\(target, tIn\.name, src\.value\)/],
+  ]);
+  check("B19d 子图输出按 resolveOrigin 等价逻辑追溯 Reroute/Primitive/mode 2/mode 4/嵌套实例，-10 接到父层来源、widget 字面量写入内部控件", clientText != null && miss.length === 0, miss.join(", "));
+}
+{
+  const miss = b19Req([
+    ["chain 标记", /_pbxSubgraph\.chain/],
+    ["newChain.includes(ntype)", /newChain\.includes\(ntype\)/],
+    ["cycle 错误码", /code: "cycle"/],
+    ["展开全部函数", /function canvasExpandAllSubgraphs\(graph, schemas\)/],
+  ]);
+  check("B19e 嵌套子图逐层展开 + 环防护（_pbxSubgraph.chain + newChain + cycle 错误码）", clientText != null && miss.length === 0, miss.join(", "));
+}
+staticCheck("B19f 展开空/无效定义给中文文案错误码（不破坏画布）",
+  /!Array\.isArray\(sg\.nodes\) \|\| !sg\.nodes\.length\) return \{ ok: false, code: "empty" \}/);
+{
+  const miss = b19Req([
+    ["单节点展开一步 onGraphChange", /const expandSubgraph = useCallback[\s\S]{0,900}onGraphChangeRef\.current\(\(\) => res\.graph\)/],
+    ["工具栏展开全部按钮", /"data-pbx-action": "expand-all-subgraphs"/],
+  ]);
+  check("B19g 单节点展开走一步 onGraphChange（Ctrl+Z 可回退）；工具栏有展开全部子图按钮", clientText != null && miss.length === 0, miss.join(", "));
+}
+staticCheck("B19h 展开标记 _pbxSubgraph 在 canvasNormalizeGraph 回读白名单里保留",
+  /canvasIsObj\(n\._pbxSubgraph\)[\s\S]{0,400}node\._pbxSubgraph = \{/);
+check("B19i 子图相关 i18n 中英 key 齐全", ["fc.subgraph", "fc.expandSubgraph", "fc.expandAll", "fc.subgraphCycle", "fc.subgraphEmpty", "fc.subgraphMissing", "fc.subgraphExpanded"]
+  .every((k) => new RegExp(`\\["${k.replace(/\./g, "\\.")}", "[^"]*[\\u4e00-\\u9fff][^"]*", "[^"]+"\\]`).test(clientText || "")),
+  "缺少中英双语 key");
+check("B19j 子图展开不引入 window.prompt", clientText != null && !/window\.prompt\(/.test(clientText), "残留 window.prompt(");
 console.log("SKIP B5 旧画板零改动基线比对（基线在 _bak，由 lead 统一验）");
 
 /* ==================== C. 边界检查 ==================== */
