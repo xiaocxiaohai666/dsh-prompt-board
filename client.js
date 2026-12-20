@@ -4241,6 +4241,20 @@ window.__ModuleLoader__.load({
       ["fc.imported", "已导入节点图", "Graph imported"],
       ["fc.exportedUi", "已导出工作流 JSON", "Workflow JSON exported"],
       ["fc.exportedApi", "已导出 API JSON", "API JSON exported"],
+      ["fc.subgraph", "子图", "Subgraph"],
+      ["fc.subgraphDesc", "子图实例：展开后可在画布上编辑内部节点", "Subgraph instance — expand to edit its inner nodes on the canvas"],
+      ["fc.subgraphNested", "嵌套子图（可逐层展开）", "Nested subgraph (expand layer by layer)"],
+      ["fc.subgraphValues", "子图参数（展开时写入内部节点）", "Subgraph parameters (written into inner nodes when expanded)"],
+      ["fc.expandSubgraph", "展开子图", "Expand subgraph"],
+      ["fc.expandSubgraphHint", "把子图实例替换为内部可编辑节点（保留连线；Ctrl+Z 可撤销）", "Replace this subgraph instance with editable inner nodes (links preserved; Ctrl+Z undoes)"],
+      ["fc.expandAll", "展开全部子图", "Expand all subgraphs"],
+      ["fc.expandAllHint", "逐层展开画布上的全部子图实例，直到没有可展开的子图", "Expand every subgraph instance layer by layer until none remain"],
+      ["fc.subgraphExpanded", "已展开子图", "Subgraph expanded"],
+      ["fc.subgraphNone", "画布上没有可展开的子图", "No subgraph instances to expand"],
+      ["fc.subgraphMissing", "子图定义缺失，无法展开", "Subgraph definition is missing — cannot expand"],
+      ["fc.subgraphEmpty", "子图定义是空的或无效，无法展开", "Subgraph definition is empty or invalid — cannot expand"],
+      ["fc.subgraphCycle", "子图定义存在循环引用，已跳过（防止无限展开）", "Subgraph definition references itself — skipped to avoid infinite expansion"],
+      ["fc.subgraphWarn", "展开时有连线无法解析，已断开", "Some links could not be resolved during expansion and were disconnected"],
       ["fc.badjson", "不是合法 JSON 文件", "not valid JSON"],
       ["fc.unrecognized", "认不出这是 UI 还是 API 格式的工作流", "unrecognized workflow format (neither UI nor API)"],
       ["fc.dragOut", "按住拖到输入圆点连线；也可以先点一下这里，再点目标输入圆点", "Drag to an input dot to connect — or click here first, then click the target input dot"],
@@ -5735,6 +5749,18 @@ window.__ModuleLoader__.load({
         if (canvasStr(n.title, "")) node.title = canvasStr(n.title, "");
         // 画布自带的颜色标记（只影响显示；白名单校验，坏值不回读）
         if (typeof n._pbxColor === "string" && /^#[0-9a-fA-F]{6}$/.test(n._pbxColor)) node._pbxColor = n._pbxColor;
+        // 子图展开标记（展开/落盘回读后仍能识别节点来自哪个子图、链上祖先是谁，用于防环）
+        if (canvasIsObj(n._pbxSubgraph)) {
+          const sb = n._pbxSubgraph;
+          node._pbxSubgraph = {
+            id: canvasStr(sb.id, ""),
+            name: canvasStr(sb.name, ""),
+            instance: canvasStr(sb.instance, ""),
+            chain: Array.isArray(sb.chain)
+              ? sb.chain.map((x) => canvasStr(x, "")).filter(Boolean).slice(0, 32)
+              : [],
+          };
+        }
         if (Array.isArray(n.size) && n.size.length >= 2) node.size = [toNum(n.size[0], 260), toNum(n.size[1], 140)];
         if (Array.isArray(n.widgets_values)) node.widgets_values = n.widgets_values.slice();
         nodes.push(node);
@@ -6027,6 +6053,621 @@ window.__ModuleLoader__.load({
       }
       return Math.floor(max) + 1;
     }
+
+    /* PBX-SUBGRAPH-PURE-BEGIN
+     * 子图可视化展开的纯函数核心：不读 DOM、不依赖 React / tc，只吃 graph + schemas，
+     * 返回新 graph 或结构化错误码/告警。与 Host lib/canvas-uiapi.js 的 resolveOrigin 保持
+     * 同一口径（Reroute / Primitive 字面量 / mode 2 静音 / mode 4 旁路 / 嵌套实例输出 / 环防护）。
+     * scripts/check-canvas-subgraph.mjs 会从 client.js 抽取本段在 Node 里直接跑单测。
+     */
+    const CANVAS_SG_UI_ONLY = new Set([
+      "MarkdownNote", "Note", "Reroute", "PrimitiveNode",
+      "ImageCompare", "Painter", "PreviewBridge", "MaskPreview",
+    ]);
+    const CANVAS_SG_UI_STATE_INPUTS = new Set(["compare_view", "editor_state", "last_incoming", "bounding_boxes"]);
+    const CANVAS_SG_SEED_WIDGETS = new Set(["seed", "noise_seed"]);
+    const CANVAS_SG_COLORS = ["#5b8fd6", "#3ecf8e", "#e0a838", "#9a6bd6", "#38b6c0", "#d05a48"];
+
+    function sgIsObj(v) {
+      return !!v && typeof v === "object" && !Array.isArray(v);
+    }
+    function sgNum(v, d) {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : d;
+    }
+    function sgStr(v, d) {
+      return v === undefined || v === null ? d : String(v);
+    }
+
+    /** definitions.subgraphs → Map<id, 子图定义>。 */
+    function canvasSubgraphDefs(graph) {
+      const out = new Map();
+      const defs = graph && sgIsObj(graph.definitions) && Array.isArray(graph.definitions.subgraphs)
+        ? graph.definitions.subgraphs : [];
+      for (const sg of defs) {
+        if (!sg || sg.id === undefined || sg.id === null) continue;
+        out.set(String(sg.id), sg);
+      }
+      return out;
+    }
+    function canvasSubgraphDefOf(graph, type) {
+      return canvasSubgraphDefs(graph).get(String(type)) || null;
+    }
+    function canvasSubgraphNameOf(def, type) {
+      return String((def && (def.name || def.id)) || type || "");
+    }
+    function canvasSubgraphColorOf(type) {
+      const s = String(type || "");
+      let h = 0;
+      for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+      return CANVAS_SG_COLORS[h % CANVAS_SG_COLORS.length];
+    }
+    function canvasSubgraphNodes(graph) {
+      const defs = canvasSubgraphDefs(graph);
+      const nodes = graph && Array.isArray(graph.nodes) ? graph.nodes : [];
+      return nodes.filter((n) => n && defs.has(String(n.type)));
+    }
+
+    function sgCopyNode(n) {
+      const out = Object.assign({}, n || {});
+      out.id = sgStr(n && n.id, "");
+      out.type = sgStr(n && n.type, "Unknown") || "Unknown";
+      out.pos = Array.isArray(n && n.pos) ? [sgNum(n.pos[0], 0), sgNum(n.pos[1], 0)] : [0, 0];
+      out.inputs = Array.isArray(n && n.inputs)
+        ? n.inputs.filter(sgIsObj).map((i) => Object.assign({}, i, {
+            name: sgStr(i.name, ""), type: sgStr(i.type, "*") || "*",
+            link: i.link === undefined || i.link === null ? null : i.link,
+          }))
+        : [];
+      out.outputs = Array.isArray(n && n.outputs)
+        ? n.outputs.filter(sgIsObj).map((o) => Object.assign({}, o, {
+            name: sgStr(o.name, ""), type: sgStr(o.type, "*") || "*",
+            links: Array.isArray(o.links) ? o.links.slice() : [],
+          }))
+        : [];
+      out.widgets_values_named = sgIsObj(n && n.widgets_values_named) ? Object.assign({}, n.widgets_values_named) : null;
+      out.flags = sgIsObj(n && n.flags) ? Object.assign({}, n.flags) : {};
+      out.mode = sgNum(n && n.mode, 0);
+      out.order = sgNum(n && n.order, 0);
+      if (n && Array.isArray(n.widgets_values)) out.widgets_values = n.widgets_values.slice();
+      if (n && Array.isArray(n.size)) out.size = [sgNum(n.size[0], 260), sgNum(n.size[1], 140)];
+      return out;
+    }
+
+    /** 解析对象/数组两种形式的 links（画布内部 links 与子图定义的 links 都兼容）。 */
+    function sgReadLinks(links) {
+      const out = [];
+      for (const l of links || []) {
+        let id, from, slot, to, toSlot, type;
+        if (Array.isArray(l)) {
+          id = l[0]; from = l[1]; slot = l[2]; to = l[3]; toSlot = l[4]; type = l[5];
+        } else if (sgIsObj(l)) {
+          id = l.id; from = l.origin_id; slot = l.origin_slot; to = l.target_id; toSlot = l.target_slot; type = l.type;
+        } else {
+          continue;
+        }
+        if (id === undefined || id === null || from === undefined || from === null) continue;
+        out.push({
+          id,
+          from: String(from),
+          slot: sgNum(slot, 0),
+          to: to === undefined || to === null ? "" : String(to),
+          toSlot: sgNum(toSlot, 0),
+          type: type || "*",
+        });
+      }
+      return out;
+    }
+
+    function sgRawInputsOf(raw, def, schema) {
+      if (raw && Array.isArray(raw.inputs) && raw.inputs.length) {
+        return raw.inputs.map((i, idx) => ({
+          name: sgStr(i && i.name, "") || ("input_" + idx),
+          type: sgStr(i && i.type, "*") || "*",
+        }));
+      }
+      if (def && Array.isArray(def.inputs)) {
+        return def.inputs.map((i, idx) => ({
+          name: sgStr(i && i.name, "") || ("input_" + idx),
+          type: sgStr(i && i.type, "*") || "*",
+        }));
+      }
+      if (schema && Array.isArray(schema.inputs)) {
+        return schema.inputs.filter(sgIsObj).map((i, idx) => ({
+          name: sgStr(i.name, "") || ("input_" + idx),
+          type: sgStr(i.type, "*") || "*",
+        }));
+      }
+      return [];
+    }
+    function sgRawOutputsOf(raw, def, schema) {
+      if (raw && Array.isArray(raw.outputs) && raw.outputs.length) {
+        return raw.outputs.map((o, idx) => ({
+          name: sgStr(o && o.name, "") || ("out" + idx),
+          type: sgStr(o && o.type, "*") || "*",
+        }));
+      }
+      if (def && Array.isArray(def.outputs)) {
+        return def.outputs.map((o, idx) => ({
+          name: sgStr(o && o.name, "") || ("out" + idx),
+          type: sgStr(o && o.type, "*") || "*",
+        }));
+      }
+      if (schema && Array.isArray(schema.outputs)) {
+        return schema.outputs.filter(sgIsObj).map((o, idx) => ({
+          name: sgStr(o.name, "") || ("out" + idx),
+          type: sgStr(o.type, "*") || "*",
+        }));
+      }
+      return [];
+    }
+
+    /** 子图内部节点的 widgets_values → 画布的 widgets_values_named（与 canvasImportUi 同一位置对齐判据）。 */
+    function sgNodeWidgetsOf(raw, schema) {
+      const rawNamed = sgIsObj(raw && raw.widgets_values_named) ? Object.assign({}, raw.widgets_values_named) : null;
+      const wv = raw ? raw.widgets_values : undefined;
+      if (schema) {
+        const named = rawNamed && Object.keys(rawNamed).length ? Object.assign({}, rawNamed) : {};
+        if (!rawNamed || !Object.keys(rawNamed).length) {
+          const widgets = Array.isArray(schema.widgets) ? schema.widgets : [];
+          if (Array.isArray(wv)) {
+            let pos = 0;
+            for (const w of widgets) {
+              if (pos >= wv.length) break;
+              named[w.name] = wv[pos];
+              pos += 1;
+              if (CANVAS_SG_SEED_WIDGETS.has(w.name)) pos += 1;
+            }
+          } else if (wv !== undefined && wv !== null && widgets.length === 1) {
+            named[widgets[0].name] = wv;
+          }
+        }
+        return { named, rawWidgets: undefined };
+      }
+      return {
+        named: rawNamed,
+        rawWidgets: Array.isArray(wv) ? wv.slice() : (wv === undefined ? undefined : wv),
+      };
+    }
+
+    function sgSetLiteral(node, name, value) {
+      if (!sgIsObj(node.widgets_values_named)) node.widgets_values_named = {};
+      node.widgets_values_named[name] = value;
+    }
+
+    function sgInputTypeOf(node, slot, schema) {
+      const inp = Array.isArray(node.inputs) ? node.inputs[slot] : null;
+      if (inp && inp.type) return inp.type;
+      if (schema) {
+        if (Array.isArray(schema.inputs) && schema.inputs[slot] && schema.inputs[slot].type) return schema.inputs[slot].type;
+        if (Array.isArray(schema.widgets) && schema.widgets[slot]) {
+          const w = schema.widgets[slot];
+          return w.kind === "combo" ? "COMBO" : (w.type || "*");
+        }
+      }
+      return "*";
+    }
+
+    function sgRebuildRefs(nodes, links) {
+      const byId = new Map((nodes || []).map((n) => [String(n.id), n]));
+      for (const n of nodes || []) {
+        for (const inp of n.inputs || []) inp.link = null;
+        for (const out of n.outputs || []) out.links = [];
+      }
+      const good = [];
+      for (const l of links || []) {
+        const lid = l[0], from = String(l[1]), fromSlot = sgNum(l[2], 0), to = String(l[3]), toSlot = sgNum(l[4], 0);
+        const type = l[5] || "*";
+        const src = byId.get(from);
+        const dst = byId.get(to);
+        if (!src || !dst) continue;
+        while (!src.outputs[fromSlot]) {
+          src.outputs.push({ name: "out" + src.outputs.length, type, links: [] });
+        }
+        if (!Array.isArray(src.outputs[fromSlot].links)) src.outputs[fromSlot].links = [];
+        while (!dst.inputs[toSlot]) {
+          dst.inputs.push({ name: "input_" + dst.inputs.length, type, link: null });
+        }
+        if (!src.outputs[fromSlot].type) src.outputs[fromSlot].type = type;
+        if (!dst.inputs[toSlot].type) dst.inputs[toSlot].type = type;
+        src.outputs[fromSlot].links.push(lid);
+        dst.inputs[toSlot].link = lid;
+        good.push([lid, from, fromSlot, to, toSlot, type]);
+      }
+      return good;
+    }
+
+    /**
+     * 展开一个子图实例（单层）：
+     *  - 内部真实节点换成画布节点 id `${实例id}/${内部id}`，保留 mode / 标题前缀 / 子图颜色 / _pbxSubgraph 标记；
+     *  - -10 子图输入接到父层实例该输入口所连来源（多个消费者各接一条 link），实例该口是 widget 字面量时写入内部控件；
+     *  - 内部 links 的 linkId 重新分配；
+     *  - 父层从实例输出口出发的 link 改接到内部输出源（追溯 Reroute / Primitive 字节量 / mode 2 / mode 4 / 嵌套实例输出）；
+     *  - 移除实例节点及其旧 links，definitions 原样保留；
+     *  - 定义循环引用（A→B→A / 自引用）按 _pbxSubgraph.chain 识别，跳过成环子实例并给 warning，绝不无限递归。
+     * @returns {{ok:boolean, code?:string, graph?:object, expanded?:number, warnings?:object[], chain?:string[]}}
+     */
+    function canvasExpandSubgraphNode(graph, instanceId, schemas) {
+      const sch = sgIsObj(schemas) ? schemas : {};
+      if (!graph || !Array.isArray(graph.nodes)) return { ok: false, code: "missing" };
+      const idStr = String(instanceId);
+      const instNode = graph.nodes.find((n) => n && String(n.id) === idStr);
+      if (!instNode) return { ok: false, code: "missing" };
+      const defs = canvasSubgraphDefs(graph);
+      const sg = defs.get(String(instNode.type));
+      if (!sg) return { ok: false, code: "notSubgraph" };
+      if (!Array.isArray(sg.nodes) || !sg.nodes.length) return { ok: false, code: "empty" };
+
+      const type = String(instNode.type);
+      const instChain = instNode._pbxSubgraph && Array.isArray(instNode._pbxSubgraph.chain)
+        ? instNode._pbxSubgraph.chain.map((x) => String(x))
+        : [];
+      if (instChain.includes(type)) return { ok: false, code: "cycle" };
+      const newChain = instChain.concat([type]);
+
+      const rawNodes = sg.nodes.filter(sgIsObj);
+      const rawById = new Map();
+      for (const n of rawNodes) {
+        const rid = sgStr(n.id, "");
+        if (rid) rawById.set(rid, n);
+      }
+      const rawLinks = sgReadLinks(sg.links);
+      const rawLinkById = new Map(rawLinks.map((l) => [String(l.id), l]));
+
+      const parentLinks = sgReadLinks(graph.links);
+      const parentLinkById = new Map(parentLinks.map((l) => [String(l.id), l]));
+      const parentNodeById = new Map((graph.nodes || []).filter(Boolean).map((n) => [String(n.id), n]));
+
+      const sgInputs = Array.isArray(sg.inputs) ? sg.inputs : [];
+      const inputNames = sgInputs.map((x, i) => (x && x.name ? String(x.name) : ("input_" + i)));
+      const instInputs = Array.isArray(instNode.inputs) ? instNode.inputs : [];
+      const instInputByName = new Map();
+      for (const inp of instInputs) if (inp && inp.name) instInputByName.set(String(inp.name), inp);
+      const instValues = {};
+      if (Array.isArray(instNode.widgets_values)) {
+        instNode.widgets_values.forEach((v, i) => { if (i < inputNames.length) instValues[i] = v; });
+      } else if (instNode.widgets_values !== undefined && instNode.widgets_values !== null && inputNames.length === 1) {
+        instValues[0] = instNode.widgets_values;
+      }
+      if (sgIsObj(instNode.widgets_values_named)) {
+        for (const [k, v] of Object.entries(instNode.widgets_values_named)) {
+          const idx = inputNames.indexOf(k);
+          if (idx >= 0) instValues[idx] = v;
+        }
+      }
+      const parentSourceForSlot = (slot) => {
+        const idx = sgNum(slot, 0);
+        let inp = instInputByName.get(inputNames[idx]);
+        if (!inp && idx < instInputs.length) inp = instInputs[idx];
+        if (inp && inp.link !== null && inp.link !== undefined) {
+          const pl = parentLinkById.get(String(inp.link));
+          if (pl) return { kind: "ref", nodeId: pl.from, slot: pl.slot, type: pl.type || "*" };
+          return { kind: "break", reason: "父层输入连线不存在" };
+        }
+        if (Object.prototype.hasOwnProperty.call(instValues, idx) && instValues[idx] !== undefined) {
+          return { kind: "literal", value: instValues[idx] };
+        }
+        return { kind: "missing" };
+      };
+
+      const sgDisplay = canvasSubgraphNameOf(sg, type);
+      const instColor = typeof instNode._pbxColor === "string" && /^#[0-9a-fA-F]{6}$/.test(instNode._pbxColor)
+        ? instNode._pbxColor : canvasSubgraphColorOf(type);
+      const instMode = sgNum(instNode.mode, 0);
+      const warnings = [];
+      const skippedInternal = new Map();
+      const internalByRawId = new Map();
+      const newNodes = [];
+
+      for (const raw of rawNodes) {
+        const rawId = sgStr(raw.id, "");
+        if (!rawId) continue;
+        const ntype = sgStr(raw.type, "");
+        if (!ntype) { skippedInternal.set(rawId, "missingType"); continue; }
+        if (CANVAS_SG_UI_ONLY.has(ntype)) { skippedInternal.set(rawId, "uiOnly"); continue; }
+        const schema = sch[ntype] && sgIsObj(sch[ntype]) ? sch[ntype] : null;
+        if (schema && Array.isArray(schema.inputs)
+          && schema.inputs.some((i) => i && i.required && CANVAS_SG_UI_STATE_INPUTS.has(String(i.name)))) {
+          skippedInternal.set(rawId, "uiState");
+          continue;
+        }
+        const nestedDef = defs.get(ntype) || null;
+        if (nestedDef && newChain.includes(ntype)) {
+          skippedInternal.set(rawId, "cycle");
+          warnings.push({ code: "cycle", nodeId: idStr + "/" + rawId, subgraph: ntype });
+          continue;
+        }
+        const nInputs = sgRawInputsOf(raw, nestedDef, schema).map((i) => ({ name: i.name, type: i.type, link: null }));
+        const nOutputs = sgRawOutputsOf(raw, nestedDef, schema).map((o) => ({ name: o.name, type: o.type, links: [] }));
+        const wg = sgNodeWidgetsOf(raw, schema);
+        const rawMode = sgNum(raw.mode, 0);
+        const mode = instMode === 2 || instMode === 4
+          ? instMode
+          : ((rawMode === 2 || rawMode === 4) ? rawMode : 0);
+        const baseTitle = raw.title ? String(raw.title) : ntype;
+        const node = {
+          id: idStr + "/" + rawId,
+          type: ntype,
+          pos: [0, 0],
+          inputs: nInputs,
+          outputs: nOutputs,
+          widgets_values_named: wg.named,
+          flags: sgIsObj(raw.flags) ? Object.assign({}, raw.flags) : {},
+          mode,
+          order: 0,
+          title: sgDisplay + " · " + baseTitle,
+          _pbxColor: instColor,
+          _pbxSubgraph: { id: type, name: sgDisplay, instance: idStr, chain: newChain.slice() },
+        };
+        if (wg.rawWidgets !== undefined) node.widgets_values = wg.rawWidgets;
+        if (Array.isArray(raw.size)) node.size = [sgNum(raw.size[0], 260), sgNum(raw.size[1], 140)];
+        newNodes.push(node);
+        internalByRawId.set(rawId, node);
+      }
+      if (!newNodes.length) {
+        return {
+          ok: false,
+          code: warnings.some((w) => w.code === "cycle") ? "cycle" : "empty",
+          warnings,
+          chain: newChain,
+        };
+      }
+
+      /* —— 保留原 graph 的其它节点（实例节点移除），并准备最终节点表 —— */
+      const finalNodes = [];
+      const finalNodeById = new Map();
+      for (const n of graph.nodes || []) {
+        if (!n || String(n.id) === idStr) continue;
+        const copy = sgCopyNode(n);
+        finalNodes.push(copy);
+        finalNodeById.set(String(copy.id), copy);
+      }
+      for (const n of newNodes) {
+        finalNodes.push(n);
+        finalNodeById.set(String(n.id), n);
+      }
+
+      /* —— Host resolveOrigin 的前端等价实现：追溯 Reroute / Primitive / mode 2/4 / 嵌套实例 —— */
+      const resolveInternal = (fromRaw, slot, seen) => {
+        const from = String(fromRaw);
+        if (from === "-10") return { kind: "slot", slot: sgNum(slot, 0) };
+        if (from === "-20") return { kind: "break", reason: "-20" };
+        const key = from + ":" + slot;
+        if (seen.has(key)) return { kind: "break", reason: "cycle" };
+        seen.add(key);
+        const origin = rawById.get(from);
+        if (!origin) return { kind: "break", reason: "missing" };
+        const otype = sgStr(origin.type, "");
+        if (!otype) return { kind: "break", reason: "missingType" };
+        if (otype === "PrimitiveNode") {
+          if (sgNum(origin.mode, 0) === 2) return { kind: "break", reason: "muted" };
+          const wv = origin.widgets_values;
+          const v = Array.isArray(wv) ? wv[0] : wv;
+          if (v === undefined) return { kind: "break", reason: "noLiteral" };
+          return { kind: "literal", value: v };
+        }
+        if (otype === "Reroute") {
+          if (sgNum(origin.mode, 0) === 2) return { kind: "break", reason: "muted" };
+          const in0 = (Array.isArray(origin.inputs) ? origin.inputs : []).find((x) => x && x.link != null);
+          if (!in0) return { kind: "break", reason: "noInput" };
+          const l = rawLinkById.get(String(in0.link));
+          if (!l) return { kind: "break", reason: "missingLink" };
+          return resolveInternal(l.from, l.slot, seen);
+        }
+        if (CANVAS_SG_UI_ONLY.has(otype)) return { kind: "break", reason: "uiOnly" };
+        if (skippedInternal.has(from)) return { kind: "break", reason: skippedInternal.get(from) };
+        const mode = sgNum(origin.mode, 0);
+        if (mode === 2) return { kind: "break", reason: "muted" };
+        if (mode === 4) {
+          const outType = Array.isArray(origin.outputs) && origin.outputs[slot]
+            ? origin.outputs[slot].type : undefined;
+          const linked = (Array.isArray(origin.inputs) ? origin.inputs : []).filter((x) => x && x.link != null);
+          const pick = (outType != null ? linked.find((x) => x.type === outType) : undefined) || linked[0];
+          if (!pick) return { kind: "break", reason: "bypassNoInput" };
+          const l = rawLinkById.get(String(pick.link));
+          if (!l) return { kind: "break", reason: "missingLink" };
+          return resolveInternal(l.from, l.slot, seen);
+        }
+        const node = internalByRawId.get(from);
+        if (!node) return { kind: "break", reason: "missing" };
+        const outType = Array.isArray(origin.outputs) && origin.outputs[slot]
+          ? origin.outputs[slot].type : (node.outputs[slot] && node.outputs[slot].type) || "*";
+        return { kind: "ref", nodeId: node.id, slot: sgNum(slot, 0), type: outType || "*" };
+      };
+      const resolveSource = (fromRaw, slot, seen) => {
+        const r = resolveInternal(fromRaw, slot, seen);
+        if (r.kind === "slot") return parentSourceForSlot(r.slot);
+        return r;
+      };
+
+      /* —— 新 links 表（旧链路保留不碰实例的；实例旧 links 全部移除） —— */
+      // 与画布其它新增连线共用 canvasNextLinkId 口径：避开 last_link_id 与现有 link 号
+      let nextLinkSeq = canvasNextLinkId(graph);
+      const newLinks = [];
+      const usedTargets = new Set();
+      const addLink = (fromId, fromSlot, toId, toSlot, type) => {
+        const src = finalNodeById.get(String(fromId));
+        const dst = finalNodeById.get(String(toId));
+        if (!src || !dst) return false;
+        const fs = sgNum(fromSlot, 0);
+        const ts = sgNum(toSlot, 0);
+        const tkey = String(toId) + ":" + ts;
+        if (usedTargets.has(tkey)) return false;
+        const schemaDst = sch[String(dst.type)] || null;
+        const ltype = type || (src.outputs[fs] && src.outputs[fs].type) || sgInputTypeOf(dst, ts, schemaDst) || "*";
+        usedTargets.add(tkey);
+        newLinks.push([nextLinkSeq, String(fromId), fs, String(toId), ts, ltype]);
+        nextLinkSeq += 1;
+        return true;
+      };
+
+      const nodeAvailable = (nid) => finalNodeById.has(String(nid));
+      const ensureInputSlot = (node, slot, rawNode, schema) => {
+        const ts = sgNum(slot, 0);
+        let guard = 0;
+        while (node.inputs.length <= ts && guard < 4096) {
+          const idx = node.inputs.length;
+          let nm = "";
+          if (rawNode && Array.isArray(rawNode.inputs) && rawNode.inputs[idx] && rawNode.inputs[idx].name) {
+            nm = String(rawNode.inputs[idx].name);
+          } else if (schema && Array.isArray(schema.inputs) && schema.inputs[idx] && schema.inputs[idx].name) {
+            nm = String(schema.inputs[idx].name);
+          }
+          node.inputs.push({ name: nm || ("input_" + idx), type: "*", link: null });
+          guard += 1;
+        }
+        return node.inputs[ts] || null;
+      };
+
+      /* —— 内部 links：origin 可能是 -10 / 同层普通节点 / 兄弟子图实例 / Reroute / Primitive / mode4 —— */
+      for (const l of rawLinks) {
+        const tgtRawId = l.to;
+        if (!tgtRawId || tgtRawId === "-20") continue;
+        const target = internalByRawId.get(tgtRawId);
+        if (!target) continue;
+        const rawTgt = rawById.get(tgtRawId);
+        const schemaT = sch[String(target.type)] || null;
+        const tIn = ensureInputSlot(target, l.toSlot, rawTgt, schemaT);
+        if (!tIn || !tIn.name) continue;
+        const src = resolveSource(l.from, l.slot, new Set());
+        if (src.kind === "ref") {
+          if (!nodeAvailable(src.nodeId)) { warnings.push({ code: "break", nodeId: target.id, input: tIn.name }); continue; }
+          addLink(src.nodeId, src.slot, target.id, l.toSlot, l.type || src.type);
+        } else if (src.kind === "literal") {
+          sgSetLiteral(target, tIn.name, src.value);
+        } else if (src.kind === "missing") {
+          // 外层没给值：保留内部节点自己的控件默认值（与 Host 缺 portMap 时行为一致）
+        } else {
+          warnings.push({ code: "break", nodeId: target.id, input: tIn.name, reason: src.reason || "unavailable" });
+        }
+      }
+
+      /* —— 子图输出映射：内部 -20 的源用同一个 resolveSource 追溯（不能直接拼 ${id}/${from}） —— */
+      let outCount = Array.isArray(sg.outputs) ? sg.outputs.length : 0;
+      for (const l of rawLinks) if (l.to === "-20") outCount = Math.max(outCount, l.toSlot + 1);
+      const outMaps = [];
+      for (let idx = 0; idx < outCount; idx++) {
+        const l = rawLinks.find((x) => x.to === "-20" && x.toSlot === idx);
+        if (!l) { outMaps[idx] = { kind: "break", reason: "noInternalLink" }; continue; }
+        outMaps[idx] = resolveSource(l.from, l.slot, new Set());
+      }
+
+      /* —— 父层从实例输出口出发的 links：改接到内部真实来源 —— */
+      for (const l of parentLinks) {
+        if (l.from !== idStr) continue;
+        const src = outMaps[l.slot] || { kind: "break", reason: "noOutput" };
+        const target = finalNodeById.get(String(l.to));
+        if (!target) continue;
+        if (src.kind === "ref") {
+          if (!nodeAvailable(src.nodeId)) { warnings.push({ code: "break", nodeId: l.to, slot: l.toSlot }); continue; }
+          addLink(src.nodeId, src.slot, l.to, l.toSlot, l.type || src.type);
+        } else if (src.kind === "literal") {
+          const tgtIn = Array.isArray(target.inputs) ? target.inputs[l.toSlot] : null;
+          const nm = tgtIn && tgtIn.name ? String(tgtIn.name) : "";
+          if (nm) sgSetLiteral(target, nm, src.value);
+          else warnings.push({ code: "break", nodeId: l.to, slot: l.toSlot });
+        } else {
+          warnings.push({ code: "break", nodeId: l.to, slot: l.toSlot, reason: src.reason || "unavailable" });
+        }
+      }
+
+      /* —— 合并保留的旧 links + 新 links，重建两端引用 —— */
+      const keptLinks = [];
+      for (const l of parentLinks) {
+        if (l.from === idStr || l.to === idStr) continue;
+        keptLinks.push([l.id, l.from, l.slot, l.to, l.toSlot, l.type || "*"]);
+      }
+      const allLinks = keptLinks.concat(newLinks);
+      const goodLinks = sgRebuildRefs(finalNodes, allLinks);
+
+      /* —— 布局：在实例原位置附近按网格排开，避开已有节点矩形 —— */
+      const rects = [];
+      for (const n of finalNodes) {
+        if (newNodes.includes(n)) continue;
+        const p = Array.isArray(n.pos) ? n.pos : [0, 0];
+        const sz = Array.isArray(n.size) ? n.size : [260, 140];
+        rects.push({ x: sgNum(p[0], 0), y: sgNum(p[1], 0), w: sgNum(sz[0], 260), h: sgNum(sz[1], 140) });
+      }
+      const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+      const cellW = 300, cellH = 190, gap = 24;
+      const cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(newNodes.length))));
+      const startP = Array.isArray(instNode.pos) ? instNode.pos : [0, 0];
+      const startX = sgNum(startP[0], 0);
+      const startY = sgNum(startP[1], 0);
+      newNodes.forEach((node, i) => {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        let x = startX + col * (cellW + gap);
+        let y = startY + row * (cellH + gap);
+        let guard = 0;
+        while (rects.some((r) => overlap({ x, y, w: cellW, h: cellH }, r)) && guard < 500) {
+          y += cellH + gap;
+          guard += 1;
+          if (guard % 16 === 0) x += cellW + gap;
+        }
+        node.pos = [Math.round(x), Math.round(y)];
+        rects.push({ x, y, w: cellW, h: cellH });
+      });
+
+      let lastNode = sgNum(graph.last_node_id, 0);
+      for (const n of graph.nodes || []) {
+        const num = Number(n && n.id);
+        if (Number.isFinite(num) && num > lastNode) lastNode = num;
+      }
+      for (const n of finalNodes) {
+        const num = Number(n.id);
+        if (Number.isFinite(num) && num > lastNode) lastNode = num;
+      }
+      let lastLink = Math.max(sgNum(graph.last_link_id, 0), 0);
+      for (const l of goodLinks) {
+        const num = Number(l[0]);
+        if (Number.isFinite(num) && num > lastLink) lastLink = num;
+      }
+      const outGraph = Object.assign({}, graph, {
+        nodes: finalNodes,
+        links: goodLinks,
+        last_node_id: Math.floor(lastNode),
+        last_link_id: Math.floor(lastLink),
+      });
+      return {
+        ok: true,
+        graph: outGraph,
+        expanded: newNodes.length,
+        warnings,
+        chain: newChain,
+        type,
+      };
+    }
+
+    /** 工具栏「展开全部子图」：逐层展开直到没有可展开实例（环定义用 chain 早停）。 */
+    function canvasExpandAllSubgraphs(graph, schemas) {
+      let g = graph;
+      let total = 0;
+      let passes = 0;
+      const warnings = [];
+      const errors = [];
+      for (let pass = 0; pass < 256; pass++) {
+        const defs = canvasSubgraphDefs(g);
+        const node = (Array.isArray(g && g.nodes) ? g.nodes : []).find((n) => {
+          if (!n || !defs.has(String(n.type))) return false;
+          const chain = n._pbxSubgraph && Array.isArray(n._pbxSubgraph.chain) ? n._pbxSubgraph.chain : [];
+          return !chain.includes(String(n.type));
+        });
+        if (!node) break;
+        const res = canvasExpandSubgraphNode(g, node.id, schemas);
+        if (!res.ok) {
+          errors.push(res.code || "failed");
+          if (res.warnings && res.warnings.length) warnings.push(...res.warnings);
+          break;
+        }
+        g = res.graph;
+        total += res.expanded || 0;
+        passes += 1;
+        if (res.warnings && res.warnings.length) warnings.push(...res.warnings);
+      }
+      return { ok: errors.length === 0, graph: g, expanded: total, passes, warnings, errors };
+    }
+    /* PBX-SUBGRAPH-PURE-END */
 
     /** 连线落点：取指针下最近的输入端口（输出端口不算）。 */
     function canvasDropTargetAt(clientX, clientY) {
@@ -6430,6 +7071,13 @@ window.__ModuleLoader__.load({
 .pbx-wctl{flex:1 1 auto;min-width:0}
 .pbx-node-ta{min-height:58px;font-size:11.5px}
 .pbx-node-unknown{font-size:10.5px;color:var(--dsw-alias-state-warn-primary,#b98a2f);line-height:1.45}
+.pbx-subgraph-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:2px 0 4px;min-width:0}
+.pbx-subgraph-badge{font-size:10px;padding:1px 5px;border-radius:4px;flex:none;font-weight:600;
+  background:color-mix(in srgb,var(--node-color,var(--pbx-accent)) 18%,transparent);color:var(--node-color,var(--pbx-accent))}
+.pbx-subgraph-name{font-size:10.5px;color:var(--dsw-alias-label-secondary,inherit);flex:1 1 auto;min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pbx-subgraph-values{color:var(--dsw-alias-label-tertiary,var(--pb-fb-fg,#999))}
+.pbx-node[data-subgraph="1"] .pbx-subgraph-badge{border:1px solid color-mix(in srgb,var(--node-color,var(--pbx-accent)) 45%,transparent)}
 .pbx-unkv{display:flex;gap:5px;font-size:10.5px;min-width:0}
 .pbx-unkv .pbx-wlabel{flex:0 0 84px}
 .pbx-unkv-v{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary,inherit)}
@@ -6593,7 +7241,7 @@ window.__ModuleLoader__.load({
     const canvasMemo = React.memo || ((c) => c);
     const CanvasNodeCard = canvasMemo(function CanvasNodeCard(props) {
       const { node, schema, pendingSrc, linkType, onHeadDown, onRemove, onOutDown, onInClick, onWidget, onUploadImage, onPickImage,
-        onSetMode, onRename, onCycleColor } = props;
+        onSetMode, onRename, onCycleColor, subgraphDef, onExpandSubgraph } = props;
       // 改名用卡片内联输入框（不依赖 window.prompt：DSH 桌面 WebView 禁用了 prompt）
       const [titleEditing, setTitleEditing] = React.useState(false);
       const [titleDraft, setTitleDraft] = React.useState("");
@@ -6637,11 +7285,16 @@ window.__ModuleLoader__.load({
       }
       const outputs = Array.isArray(node.outputs) ? node.outputs : [];
       const widgets = schema ? schema.widgets : [];
-      const unknown = !schema;
-      const title = node.title || (schema ? schema.type : node.type);
+      const sgDef = subgraphDef && canvasIsObj(subgraphDef) ? subgraphDef : null;
+      const sgName = sgDef ? String(sgDef.name || sgDef.id || node.type) : "";
+      const unknown = !schema && !sgDef;
+      const title = node.title || (schema ? schema.type : (sgDef ? sgName : node.type));
 
       const children = [];
-      if (node.title && schema && node.title !== schema.type) children.push(h("div", { key: "t", className: "pbx-node-type" }, node.type));
+      if ((node.title && schema && node.title !== schema.type)
+        || (sgDef && (node.title || sgName !== node.type))) {
+        children.push(h("div", { key: "t", className: "pbx-node-type" }, node.type));
+      }
       // 节点简介：优先中文简介（data/canvas-descriptions.json），其次 object_info 的 description。
       // 放在节点标题下方，一眼能看出这个节点是干什么的。
       const nodeDesc = typeof props.desc === "string" ? props.desc.trim() : "";
@@ -6652,6 +7305,44 @@ window.__ModuleLoader__.load({
           className: "pbx-node-desc",
           title: descEn && descEn !== nodeDesc ? nodeDesc + "\n" + descEn : nodeDesc,
         }, nodeDesc));
+      }
+      if (sgDef) {
+        const nested = node._pbxSubgraph && Array.isArray(node._pbxSubgraph.chain) && node._pbxSubgraph.chain.length > 0;
+        children.push(h("div", { key: "sg", className: "pbx-subgraph-row" },
+          h("span", { className: "pbx-subgraph-badge" }, tc("fc.subgraph")),
+          h("span", { className: "pbx-subgraph-name", title: node.type }, sgName + (nested ? " · " + tc("fc.subgraphNested") : "")),
+          h("button", {
+            type: "button",
+            className: "pbx-mini-btn pbx-subgraph-expand",
+            "data-pbx-expand": node.id,
+            title: tc("fc.expandSubgraphHint"),
+            onPointerDown: (e) => e.stopPropagation(),
+            onClick: (e) => { e.stopPropagation(); if (typeof onExpandSubgraph === "function") onExpandSubgraph(node.id); },
+          }, tc("fc.expandSubgraph")),
+        ));
+        let sgEntries = [];
+        if (canvasIsObj(named) && Object.keys(named).length) sgEntries = Object.entries(named);
+        else {
+          const sgInputs = Array.isArray(sgDef.inputs) ? sgDef.inputs : [];
+          const wv = node.widgets_values;
+          if (Array.isArray(wv)) {
+            sgEntries = sgInputs.map((inp, i) => [inp && inp.name ? String(inp.name) : ("input_" + i), wv[i]])
+              .filter(([, v]) => v !== undefined);
+          } else if (wv !== undefined && wv !== null && sgInputs.length === 1) {
+            sgEntries = [[sgInputs[0] && sgInputs[0].name ? String(sgInputs[0].name) : "input_0", wv]];
+          }
+        }
+        if (sgEntries.length) {
+          children.push(h("div", { key: "sgv", className: "pbx-node-unknown pbx-subgraph-values" }, tc("fc.subgraphValues")));
+          for (const [k, v] of sgEntries) {
+            let txt = "";
+            try { txt = typeof v === "string" ? v : JSON.stringify(v); } catch { txt = String(v); }
+            children.push(h("div", { key: "sgu:" + k, className: "pbx-unkv", title: k },
+              h("span", { className: "pbx-wlabel" }, k),
+              h("span", { className: "pbx-unkv-v" }, txt === undefined ? "" : String(txt)),
+            ));
+          }
+        }
       }
       if (sockets.length) {
         children.push(h("div", { key: "ins", className: "pbx-ios" }, sockets.map((s) => {
@@ -6750,6 +7441,7 @@ window.__ModuleLoader__.load({
       return h("div", {
         className: "pbx-node",
         "data-pbx-node": node.id,
+        "data-subgraph": sgDef ? "1" : "0",
         "data-warn": unknown ? "1" : "0",
         "data-mode": node.mode === 2 || node.mode === 4 ? String(node.mode) : "0",
         "data-node-color": node._pbxColor || undefined,
@@ -8558,6 +9250,46 @@ window.__ModuleLoader__.load({
         }
       }, []);
 
+      /** 展开单个子图实例：一步 onGraphChange 完成（Ctrl+Z 直接回到未展开状态）。 */
+      const expandSubgraph = useCallback((nodeId) => {
+        const g = graphRef.current;
+        const res = canvasExpandSubgraphNode(g, nodeId, schemasRef.current || {});
+        if (!res || !res.ok) {
+          const code = res && res.code;
+          const msg = code === "cycle"
+            ? tc("fc.subgraphCycle")
+            : (code === "empty" ? tc("fc.subgraphEmpty") : tc("fc.subgraphMissing"));
+          onNoticeRef.current("warn", msg);
+          return;
+        }
+        onGraphChangeRef.current(() => res.graph);
+        onNoticeRef.current("info", tc("fc.subgraphExpanded") + " · " + res.expanded + " " + tc("fc.nodes"));
+        if (Array.isArray(res.warnings) && res.warnings.length) {
+          onNoticeRef.current("warn", tc("fc.subgraphWarn") + " · " + res.warnings.length);
+        }
+      }, []);
+
+      /** 工具栏「展开全部子图」：逐层展开，环定义用 chain 早停，不会死循环。 */
+      const expandAllSubgraphs = useCallback(() => {
+        const g = graphRef.current;
+        if (!g || !canvasSubgraphNodes(g).length) {
+          onNoticeRef.current("warn", tc("fc.subgraphNone"));
+          return;
+        }
+        const res = canvasExpandAllSubgraphs(g, schemasRef.current || {});
+        if (!res || !res.expanded) {
+          const cycle = res && ((res.errors || []).includes("cycle")
+            || (res.warnings || []).some((w) => w && w.code === "cycle"));
+          onNoticeRef.current("warn", tc(cycle ? "fc.subgraphCycle" : "fc.subgraphEmpty"));
+          return;
+        }
+        onGraphChangeRef.current(() => res.graph);
+        onNoticeRef.current("info", tc("fc.subgraphExpanded") + " · " + res.expanded + " " + tc("fc.nodes"));
+        if (Array.isArray(res.warnings) && res.warnings.length) {
+          onNoticeRef.current("warn", tc("fc.subgraphWarn") + " · " + res.warnings.length);
+        }
+      }, []);
+
       /** 一键清空画布上的全部节点与连线（先确认；清掉待命连线并重置视图）。 */
       const clearCanvas = useCallback(() => {
         const g = graphRef.current;
@@ -8848,6 +9580,8 @@ window.__ModuleLoader__.load({
       /* —— 连线路径 —— */
 
       const nodeMap = new Map((graph.nodes || []).map((n) => [n.id, n]));
+      const subgraphDefs = canvasSubgraphDefs(graph);
+      const hasSubgraphInstance = (graph.nodes || []).some((n) => n && subgraphDefs.has(String(n.type)));
       const linkPaths = [];
       for (const l of (graph.links || [])) {
         if (!Array.isArray(l)) continue;
@@ -8911,6 +9645,14 @@ window.__ModuleLoader__.load({
         }) : null,
         h("div", { className: "pbx-fc-bar" },
           h("button", { type: "button", className: "pbx-btn", disabled: busy === "starter", title: tc("starter.btnHint"), onClick: loadStarter }, busy === "starter" ? tc("starter.loading") : "✦ " + tc("starter.load")),
+          h("button", {
+            type: "button",
+            className: "pbx-btn",
+            "data-pbx-action": "expand-all-subgraphs",
+            disabled: !hasSubgraphInstance,
+            title: tc("fc.expandAllHint"),
+            onClick: expandAllSubgraphs,
+          }, tc("fc.expandAll")),
           h("button", { type: "button", className: "pbx-btn", title: tc("fc.clearConfirm"), onClick: clearCanvas }, tc("fc.clear")),
           h("button", { type: "button", className: "pbx-btn", onClick: () => { const el = fileRef.current; if (el) el.click(); } }, tc("fc.import")),
           h("button", { type: "button", className: "pbx-btn", onClick: exportUi }, tc("fc.export")),
@@ -9017,25 +9759,31 @@ window.__ModuleLoader__.load({
         },
           h("div", { className: "pbx-layer", style: { transform: `translate(${Math.round(view.x)}px, ${Math.round(view.y)}px) scale(${view.s})` } },
             h("svg", { className: "pbx-links", width: 1, height: 1 }, ...linkPaths, pendingPath),
-            ...(graph.nodes || []).map((n) => h(CanvasNodeCard, {
-              key: n.id,
-              node: n,
-              schema: schemas ? (schemas[n.type] || null) : null,
-              desc: canvasNodeDescText(n.type, schemas ? (schemas[n.type] || null) : null, nodeDescRef.current, nodeCatRef.current),
-              descEn: (schemas && schemas[n.type] && schemas[n.type].description) || "",
-              pendingSrc: !!(pending && pending.fromId === n.id),
-              linkType: pending ? (pending.type || "*") : "",
-              onHeadDown: startNodeDrag,
-              onRemove: removeNode,
-              onOutDown: startLink,
-              onInClick: clickInputPort,
-              onWidget: patchWidget,
-              onUploadImage: startUploadImage,
-              onPickImage: openPicker,
-              onSetMode: toggleNodeMode,
-              onRename: renameNode,
-              onCycleColor: cycleNodeColor,
-            })),
+            ...(graph.nodes || []).map((n) => {
+              const sgDef = subgraphDefs.get(String(n.type)) || null;
+              const sc = schemas ? (schemas[n.type] || null) : null;
+              return h(CanvasNodeCard, {
+                key: n.id,
+                node: n,
+                schema: sc,
+                subgraphDef: sgDef,
+                desc: sgDef ? tc("fc.subgraphDesc") : canvasNodeDescText(n.type, sc, nodeDescRef.current, nodeCatRef.current),
+                descEn: (sc && sc.description) || "",
+                pendingSrc: !!(pending && pending.fromId === n.id),
+                linkType: pending ? (pending.type || "*") : "",
+                onHeadDown: startNodeDrag,
+                onRemove: removeNode,
+                onOutDown: startLink,
+                onInClick: clickInputPort,
+                onWidget: patchWidget,
+                onUploadImage: startUploadImage,
+                onPickImage: openPicker,
+                onSetMode: toggleNodeMode,
+                onRename: renameNode,
+                onCycleColor: cycleNodeColor,
+                onExpandSubgraph: expandSubgraph,
+              });
+            }),
           ),
           graph.nodes && graph.nodes.length ? null : h("div", { className: "pbx-canvas-empty" },
             h("div", { className: "pbx-canvas-empty-hint" }, tc("fc.empty")),
