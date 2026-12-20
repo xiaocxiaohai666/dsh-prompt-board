@@ -4200,13 +4200,17 @@ window.__ModuleLoader__.load({
       ["fc.colored", "节点颜色已切换", "Node colour changed"],
       ["fc.cleared", "画布已清空", "Canvas cleared"],
       ["fc.reset", "100%", "100%"],
-      ["fc.hint", "滚轮缩放 · 空白拖动平移 · 从右圆点拖到左圆点连线 · 点击连线删除", "Wheel to zoom · drag blank to pan · drag right dot to left dot to link · click a link to delete it"],
+      ["fc.hint", "滚轮缩放 · 空格+拖动或中键拖动平移 · 空白拖动框选（与框相交即选中），单击空白取消选择 · Ctrl/Shift+点击切换选择 · 整组拖动选中节点、Delete 删除所选 · 从右圆点拖到左圆点连线 · 点击连线删除", "Wheel to zoom · Space+drag or middle-drag to pan · drag blank to box-select (nodes intersecting the box) · click blank to clear selection · Ctrl/Shift+click to toggle selection · drag selected nodes as a group, Delete to remove them · drag right dot to left dot to link · click a link to delete it"],
       ["fc.importfail", "导入失败：", "Import failed: "],
       ["fc.converting", "正在转换…", "Converting…"],
       ["fc.exportfail", "导出失败：", "Export failed: "],
       ["fc.empty", "画布是空的：在右侧「节点库」点一个节点，或载入工作流 / 导入 JSON", "Canvas is empty — add a node from the Nodes panel, load a workflow, or import JSON"],
       ["fc.nodes", "个节点", "nodes"],
       ["fc.del", "删除节点", "Delete node"],
+      ["fc.selCount", "已选 {n} 个", "{n} selected"],
+      ["fc.delSelected", "删除所选", "Delete selected"],
+      ["fc.clearSelection", "取消选择", "Clear selection"],
+      ["fc.selDeleted", "已删除 {n} 个节点", "Deleted {n} nodes"],
       ["fc.delLink", "点击删除这条连线", "Click to delete this link"],
       ["fc.unknownWidgets", "节点库未加载或没有该类型，控件只读展示", "Node library unavailable or unknown type — values shown read-only"],
       ["fc.pending", "松开在输入圆点上完成连线，或点击目标输入圆点；Esc 取消", "Release over an input dot to connect, or click the target input dot; Esc cancels"],
@@ -6258,6 +6262,7 @@ window.__ModuleLoader__.load({
 /* —— 全功能画布 —— */
 .pbx-fc{flex:1 1 0;min-height:0;display:flex;flex-direction:column;position:relative}
 .pbx-fc-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:none;padding:6px 8px;border-bottom:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.22))}
+.pbx-selbar{display:inline-flex;align-items:center;gap:5px;flex:none}
 .pbx-canvas{flex:1 1 0;min-height:0;position:relative;overflow:hidden;touch-action:none;user-select:none;cursor:grab;
   background-color:var(--dsw-alias-bg-layer-1,var(--pb-fb-bg,#1b1b20));
   /* 网格：一层大格（每 5 小格一条更明显的线）+ 一层小圆点；尺寸与偏移由 JS 按视图缩放/平移写入 */
@@ -6268,6 +6273,8 @@ window.__ModuleLoader__.load({
   background-repeat:repeat,repeat,repeat}
 .pbx-canvas[data-drag="pan"]{cursor:grabbing}
 .pbx-canvas[data-drag="node"]{cursor:grabbing}
+.pbx-canvas[data-drag="box"]{cursor:crosshair}
+.pbx-canvas[data-space="1"]{cursor:grab}
 .pbx-canvas[data-drop="1"]{box-shadow:inset 0 0 0 2px var(--pbx-accent,#4a7ee0)}
 .pbx-canvas[data-drop="1"]::after{content:"";position:absolute;inset:0;pointer-events:none;
   background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4a7ee0) 7%,transparent)}
@@ -6301,6 +6308,14 @@ window.__ModuleLoader__.load({
 @supports (color:color-mix(in srgb,red 50%,transparent)){
   .pbx-node[data-node-color]{background:color-mix(in srgb,var(--node-color) 9%,var(--dsw-alias-bg-layer-2,var(--pb-fb-bg,#222228)))}
 }
+.pbx-node[data-selected="1"]{border-color:var(--pbx-accent,#5b8fd6);
+  outline:2px solid color-mix(in srgb,var(--pbx-accent,#5b8fd6) 75%,transparent);outline-offset:1px}
+@supports not (color:color-mix(in srgb,red 50%,transparent)){
+  .pbx-node[data-selected="1"]{outline:2px solid var(--pbx-accent,#5b8fd6)}
+}
+.pbx-box-select{position:absolute;z-index:6;pointer-events:none;box-sizing:border-box;
+  border:1px dashed var(--pbx-accent,#4a7ee0);
+  background:color-mix(in srgb,var(--pbx-accent,#4a7ee0) 10%,transparent)}
 .pbx-node input,.pbx-node select,.pbx-node textarea{cursor:auto}
 .pbx-node button{cursor:pointer}
 .pbx-node .pbx-port{cursor:crosshair}
@@ -6482,7 +6497,7 @@ window.__ModuleLoader__.load({
     const canvasMemo = React.memo || ((c) => c);
     const CanvasNodeCard = canvasMemo(function CanvasNodeCard(props) {
       const { node, schema, pendingSrc, linkType, onHeadDown, onRemove, onOutDown, onInClick, onWidget, onUploadImage, onPickImage,
-        onSetMode, onRename, onCycleColor } = props;
+        onSetMode, onRename, onCycleColor, selected } = props;
       // 改名用卡片内联输入框（不依赖 window.prompt：DSH 桌面 WebView 禁用了 prompt）
       const [titleEditing, setTitleEditing] = React.useState(false);
       const [titleDraft, setTitleDraft] = React.useState("");
@@ -6641,11 +6656,14 @@ window.__ModuleLoader__.load({
         "data-pbx-node": node.id,
         "data-warn": unknown ? "1" : "0",
         "data-mode": node.mode === 2 || node.mode === 4 ? String(node.mode) : "0",
+        "data-selected": selected ? "1" : "0",
         "data-node-color": node._pbxColor || undefined,
         style: { left: Math.round(node.pos[0]) + "px", top: Math.round(node.pos[1]) + "px", ...(node._pbxColor ? { "--node-color": node._pbxColor } : {}) },
         onPointerDown: (e) => {
           // 整个节点卡片都可拖动（标题栏、正文、标签、简介、端口行文字等），
           // 只有输入控件 / 按钮 / 链接 / 端口圆点本身保留自己的交互（不触发节点拖动）。
+          // 中键拖动交给画布做平移（不拦在卡片里）。
+          if (e.pointerType === "mouse" && e.button === 1) return;
           e.stopPropagation();
           const t = e.target;
           // 连线待命中点控件行（标签/行空白）：不启动节点拖动，让 onClick 完成「控件转输入口」
@@ -7841,12 +7859,30 @@ window.__ModuleLoader__.load({
       const [dropHint, setDropHint] = useState(false);
       const [dropFile, setDropFile] = useState(false);
       const lastDropSigRef = useRef("");
+      // 多选 / 框选：只存节点 id 字符串，不持久化；graphEpoch 变化或节点被删后剔除幽灵 id。
+      const [selectedIds, setSelectedIds] = useState(() => new Set());
+      const selectedRef = useRef(selectedIds);
+      const [boxSel, setBoxSel] = useState(null);
+      const [spaceDown, setSpaceDown] = useState(false);
+      const spaceRef = useRef(false);
+      const hoverCanvasRef = useRef(false);
+      const setSelection = useCallback((ids) => {
+        const next = ids instanceof Set ? ids : new Set(ids || []);
+        const cur = selectedRef.current;
+        if (cur && cur.size === next.size) {
+          let same = true;
+          cur.forEach((id) => { if (!next.has(id)) same = false; });
+          if (same) return;
+        }
+        selectedRef.current = next;
+        setSelectedIds(next);
+      }, []);
       const actRef = useRef({});
       const completeLinkRef = useRef(null);
       const winRef = useRef(null);
       const attachWinRef = useRef(() => {});
       const detachWinRef = useRef(() => {});
-      const applyNodePosRef = useRef(() => {});
+      const applyMultiPosRef = useRef(() => {});
 
       // 窗口级 pointer 监听只建一次，靠 ref 读最新状态（避免闭包过期 / 反复增删同一个函数引用）
       if (!winRef.current) {
@@ -7877,13 +7913,25 @@ window.__ModuleLoader__.load({
                   });
                 }
               } else if (d.kind === "node") {
-                d.last = [d.nx + (e.clientX - d.sx) / d.scale, d.ny + (e.clientY - d.sy) / d.scale];
+                d.last = [(e.clientX - d.sx) / d.scale, (e.clientY - d.sy) / d.scale];
+                if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 3) d.moved = true;
                 if (!d.raf) {
                   d.raf = rafFn(() => {
                     d.raf = 0;
                     const p = d.last;
                     if (!p) return;
-                    applyNodePosRef.current(d.id, p[0], p[1]);
+                    applyMultiPosRef.current(d.items.map((it) => [it.id, it.x + p[0], it.y + p[1]]));
+                  });
+                }
+              } else if (d.kind === "box") {
+                d.last = [(e.clientX - d.sx) / d.scale, (e.clientY - d.sy) / d.scale];
+                if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 3) d.moved = true;
+                if (d.moved && !d.raf) {
+                  d.raf = rafFn(() => {
+                    d.raf = 0;
+                    const p = d.last;
+                    if (!p) return;
+                    setBoxSel({ x1: d.cx, y1: d.cy, x2: d.cx + p[0], y2: d.cy + p[1] });
                   });
                 }
               }
@@ -7927,11 +7975,15 @@ window.__ModuleLoader__.load({
       attachWinRef.current = attachWin;
       detachWinRef.current = detachWin;
 
-      applyNodePosRef.current = (id, x, y) => {
-        const nx = Math.round(x);
-        const ny = Math.round(y);
+      applyMultiPosRef.current = (items) => {
+        if (!Array.isArray(items) || !items.length) return;
+        const want = new Map();
+        for (const it of items) want.set(String(it[0]), [Math.round(it[1]), Math.round(it[2])]);
         onGraphChangeRef.current((prev) => Object.assign({}, prev, {
-          nodes: prev.nodes.map((n) => (n.id === id ? Object.assign({}, n, { pos: [nx, ny] }) : n)),
+          nodes: prev.nodes.map((n) => {
+            const p = want.get(String(n.id));
+            return p ? Object.assign({}, n, { pos: p }) : n;
+          }),
         }));
       };
 
@@ -7983,37 +8035,68 @@ window.__ModuleLoader__.load({
         onNoticeRef.current("info", tc("fc.colored"));
       }, []);
 
-      const removeNode = useCallback((nodeId) => {
-        if (pendingRef.current && pendingRef.current.fromId === nodeId) {
+      /** 批量删除节点：一次 onGraphChange（一步撤销），清掉相关连线与端口引用，并清理 pending / picker。 */
+      const removeNodes = useCallback((ids) => {
+        const set = new Set((Array.isArray(ids) ? ids : [ids]).map((id) => String(id)));
+        if (!set.size) return;
+        if (pendingRef.current && set.has(String(pendingRef.current.fromId))) {
           pendingRef.current = null;
           setPending(null);
           pendingGoneRef.current = true;
           detachWinRef.current();
         }
         // 选图面板正开着且目标节点被删：关掉面板并清目标，避免后续填入幽灵节点。
-        if (pickerTargetRef.current && pickerTargetRef.current.nodeId === nodeId) {
+        if (pickerTargetRef.current && set.has(String(pickerTargetRef.current.nodeId))) {
           pickerTargetRef.current = null;
           setPicker(null);
         }
+        setSelection(new Set());
         onGraphChangeRef.current((prev) => {
-          const gone = new Set(prev.links.filter((l) => l[1] === nodeId || l[3] === nodeId).map((l) => l[0]));
-          const nodes = prev.nodes.filter((n) => n.id !== nodeId).map((n) => {
+          const existing = new Set((prev.nodes || []).map((n) => String(n.id)));
+          let any = false;
+          set.forEach((id) => { if (existing.has(id)) any = true; });
+          if (!any) return prev;
+          const gone = new Set((prev.links || [])
+            .filter((l) => set.has(String(l[1])) || set.has(String(l[3])))
+            .map((l) => String(l[0])));
+          const nodes = (prev.nodes || []).filter((n) => !set.has(String(n.id))).map((n) => {
             if (!gone.size) return n;
             let nextN = n;
             let changed = false;
-            if (Array.isArray(n.inputs) && n.inputs.some((i) => i && gone.has(i.link))) {
-              nextN = Object.assign({}, nextN, { inputs: nextN.inputs.map((i) => (i && gone.has(i.link)) ? Object.assign({}, i, { link: null }) : i) });
+            if (Array.isArray(n.inputs) && n.inputs.some((i) => i && gone.has(String(i.link)))) {
+              nextN = Object.assign({}, nextN, { inputs: nextN.inputs.map((i) => (i && gone.has(String(i.link))) ? Object.assign({}, i, { link: null }) : i) });
               changed = true;
             }
-            if (Array.isArray(n.outputs) && n.outputs.some((o) => o && Array.isArray(o.links) && o.links.some((x) => gone.has(x)))) {
-              nextN = Object.assign({}, nextN, { outputs: nextN.outputs.map((o) => (o && Array.isArray(o.links) && o.links.some((x) => gone.has(x))) ? Object.assign({}, o, { links: o.links.filter((x) => !gone.has(x)) }) : o) });
+            if (Array.isArray(n.outputs) && n.outputs.some((o) => o && Array.isArray(o.links) && o.links.some((x) => gone.has(String(x))))) {
+              nextN = Object.assign({}, nextN, { outputs: nextN.outputs.map((o) => (o && Array.isArray(o.links) && o.links.some((x) => gone.has(String(x)))) ? Object.assign({}, o, { links: o.links.filter((x) => !gone.has(String(x))) }) : o) });
               changed = true;
             }
             return changed ? nextN : n;
           });
-          return Object.assign({}, prev, { nodes, links: prev.links.filter((l) => l[1] !== nodeId && l[3] !== nodeId) });
+          return Object.assign({}, prev, {
+            nodes,
+            links: (prev.links || []).filter((l) => !set.has(String(l[1])) && !set.has(String(l[3]))),
+          });
         });
-      }, []);
+      }, [setSelection]);
+
+      const removeNode = useCallback((nodeId) => { removeNodes([nodeId]); }, [removeNodes]);
+
+      const deleteSelected = useCallback(() => {
+        const cur = selectedRef.current;
+        const g = graphRef.current;
+        const alive = new Set((g && Array.isArray(g.nodes) ? g.nodes : []).map((n) => String(n.id)));
+        const targets = [];
+        if (cur) cur.forEach((id) => { if (alive.has(String(id))) targets.push(String(id)); });
+        if (!targets.length) {
+          setSelection(new Set());
+          return;
+        }
+        removeNodes(targets);
+        onNoticeRef.current("info", tc("fc.selDeleted", { n: targets.length }));
+      }, [removeNodes, setSelection]);
+
+      const clearSelection = useCallback(() => { setSelection(new Set()); }, [setSelection]);
 
       const removeLink = useCallback((linkId) => {
         onGraphChangeRef.current((prev) => {
@@ -8037,7 +8120,7 @@ window.__ModuleLoader__.load({
       }, []);
 
       const startNodeDrag = useCallback((node, e) => {
-        if (!e || (e.pointerType === "mouse" && e.button !== 0)) return;
+        if (!e || (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1)) return;
         if (e.target && e.target.closest && e.target.closest("button,input,select,textarea,a,option,[contenteditable='true'],[data-pbx-port],[data-pbx-in]")) return;
         e.stopPropagation();
         e.preventDefault();
@@ -8047,21 +8130,58 @@ window.__ModuleLoader__.load({
           setPending(null);
           detachWinRef.current();
         }
+        // 空格+左键 或 中键按在节点上：同样平移画布，不触发选择/拖动
+        if ((e.pointerType === "mouse" && e.button === 1) || spaceRef.current) {
+          const pv = viewRef.current;
+          dragRef.current = { kind: "pan", sx: e.clientX, sy: e.clientY, vx: pv.x, vy: pv.y, raf: 0, last: null };
+          setDragKind("pan");
+          attachWinRef.current();
+          return;
+        }
+        const id = String(node.id);
+        // Ctrl/Cmd/Shift + 点击节点：只切换选中态，不启动拖动（避免既拖动又误切换）
+        if (e.ctrlKey || e.metaKey || e.shiftKey) {
+          const next = new Set(selectedRef.current || []);
+          if (next.has(id)) next.delete(id); else next.add(id);
+          setSelection(next);
+          return;
+        }
+        const curSel = selectedRef.current;
+        let dragSet;
+        let collapseTo = "";
+        if (curSel && curSel.has(id)) {
+          // 已在多选里的节点被普通拖动：整组一起移动（保持相对位置）
+          dragSet = new Set(curSel);
+          // 没有拖动、只是普通单击：松手时收窄为只选中它
+          if (dragSet.size > 1) collapseTo = id;
+        } else {
+          // 未选中的节点被普通拖动：清掉其它选择，只选中并拖它
+          dragSet = new Set([id]);
+          setSelection(dragSet);
+        }
+        const g = graphRef.current;
+        const byId = new Map((g && Array.isArray(g.nodes) ? g.nodes : []).map((n) => [String(n.id), n]));
+        const items = [];
+        dragSet.forEach((nid) => {
+          const n = byId.get(String(nid));
+          if (n && Array.isArray(n.pos)) items.push({ id: String(nid), x: n.pos[0], y: n.pos[1] });
+        });
+        if (!items.length) { setSelection(new Set()); return; }
         const v = viewRef.current;
         dragRef.current = {
           kind: "node",
-          id: String(node.id),
+          items,
           sx: e.clientX,
           sy: e.clientY,
-          nx: node.pos[0],
-          ny: node.pos[1],
           scale: v.s || 1,
           raf: 0,
           last: null,
+          moved: false,
+          collapseTo,
         };
         setDragKind("node");
         attachWinRef.current();
-      }, []);
+      }, [setSelection]);
 
       const startLink = useCallback((node, slot, type, e) => {
         if (!e || (e.pointerType === "mouse" && e.button !== 0)) return;
@@ -8275,6 +8395,7 @@ window.__ModuleLoader__.load({
         if (!next) { onNoticeRef.current("error", tc("fc.importfail") + tc("fc.unrecognized")); return false; }
         pendingRef.current = null;
         setPending(null);
+        setSelection(new Set());
         onGraphChangeRef.current(next);
         setFitSeq((x) => x + 1);
         onNoticeRef.current("info", tc("fc.imported") + " · " + next.nodes.length + " " + tc("fc.nodes"));
@@ -8474,6 +8595,7 @@ window.__ModuleLoader__.load({
         pendingRef.current = null;
         setPending(null);
         pendingGoneRef.current = false;
+        setSelection(new Set());
         lastDropSigRef.current = "";
         detachWinRef.current();
         // 直接给规范空图，不继承旧图的 definitions / extra（否则导出会带上一张图的子图残留）
@@ -8555,9 +8677,42 @@ window.__ModuleLoader__.load({
         if (dragRef.current) return;
         e.preventDefault();
         const v = viewRef.current;
-        dragRef.current = { kind: "pan", sx: e.clientX, sy: e.clientY, vx: v.x, vy: v.y, raf: 0, last: null };
-        setDragKind("pan");
+        const wantPan = e.button === 1 || (e.button === 0 && spaceRef.current);
+        if (wantPan) {
+          dragRef.current = { kind: "pan", sx: e.clientX, sy: e.clientY, vx: v.x, vy: v.y, raf: 0, last: null };
+          setDragKind("pan");
+        } else {
+          // 空白左键拖动：拉出矩形框选（坐标换算到画布坐标系，与视图缩放/平移一致）
+          const wrap = wrapRef.current;
+          const wr = wrap ? wrap.getBoundingClientRect() : { left: 0, top: 0 };
+          const cx = (e.clientX - wr.left - v.x) / (v.s || 1);
+          const cy = (e.clientY - wr.top - v.y) / (v.s || 1);
+          dragRef.current = { kind: "box", sx: e.clientX, sy: e.clientY, cx, cy, scale: v.s || 1, moved: false, raf: 0, last: null };
+          setDragKind("box");
+        }
         attachWinRef.current();
+      }, []);
+
+      /** 框选判定：节点屏幕矩形换算回画布坐标，与框有交集即选中（不要求完全包含）。 */
+      const boxSelectIds = useCallback((rect) => {
+        const ids = new Set();
+        const wrap = wrapRef.current;
+        if (!wrap || !rect) return ids;
+        const wr = wrap.getBoundingClientRect();
+        const v = viewRef.current;
+        const els = wrap.querySelectorAll("[data-pbx-node]");
+        for (let i = 0; i < els.length; i++) {
+          const el = els[i];
+          const id = el.getAttribute("data-pbx-node");
+          if (!id) continue;
+          const b = el.getBoundingClientRect();
+          const x1 = (b.left - wr.left - v.x) / v.s;
+          const y1 = (b.top - wr.top - v.y) / v.s;
+          const x2 = (b.right - wr.left - v.x) / v.s;
+          const y2 = (b.bottom - wr.top - v.y) / v.s;
+          if (x1 <= rect.x2 && x2 >= rect.x1 && y1 <= rect.y2 && y2 >= rect.y1) ids.add(String(id));
+        }
+        return ids;
       }, []);
 
       actRef.current.finishPointer = (e, canceled) => {
@@ -8592,7 +8747,7 @@ window.__ModuleLoader__.load({
             win.caf(d.raf);
             d.raf = 0;
             if (!canceled && d.last) {
-              if (d.kind === "node") applyNodePosRef.current(d.id, d.last[0], d.last[1]);
+              if (d.kind === "node") applyMultiPosRef.current(d.items.map((it) => [it.id, it.x + d.last[0], it.y + d.last[1]]));
               else if (d.kind === "pan") {
                 const cur = viewRef.current;
                 const nv = { x: d.last[0], y: d.last[1], s: cur.s };
@@ -8601,8 +8756,27 @@ window.__ModuleLoader__.load({
               }
             }
           }
+          if (d.kind === "box") {
+            if (!canceled) {
+              if (d.moved && d.last) {
+                const rect = {
+                  x1: Math.min(d.cx, d.cx + d.last[0]),
+                  y1: Math.min(d.cy, d.cy + d.last[1]),
+                  x2: Math.max(d.cx, d.cx + d.last[0]),
+                  y2: Math.max(d.cy, d.cy + d.last[1]),
+                };
+                setSelection(boxSelectIds(rect));
+              } else {
+                // 空白处单击（没有拖动）：清空选择
+                setSelection(new Set());
+              }
+            }
+            setBoxSel(null);
+          }
           dragRef.current = null;
           setDragKind("");
+          // 普通点击多选里的某个节点（没有位移）：收窄为单选它
+          if (d.kind === "node" && !canceled && !d.moved && d.collapseTo) setSelection(new Set([d.collapseTo]));
           // 一次节点拖动落定 = 一个手势边界：把上一条历史的合并窗口关掉，
           // 下一次拖动/输入另起一条，避免「两次拖动被并成一步撤销」。
           if (d.kind === "node" && typeof onGestureEnd === "function") onGestureEnd();
@@ -8695,6 +8869,73 @@ window.__ModuleLoader__.load({
           setDragKind("");
         }
       }, [graphEpoch, win]);
+      // graphEpoch 变化（撤销/重做/载入外部图）：清空选择集与框选残留，避免选中幽灵节点
+      useEffect(() => {
+        setSelection(new Set());
+        setBoxSel(null);
+      }, [graphEpoch, setSelection]);
+
+      // 节点被删除/清空/导入替换后，剔除选择集中已不存在的 id（不持久化到 localStorage）
+      useEffect(() => {
+        const alive = new Set((graph && Array.isArray(graph.nodes) ? graph.nodes : []).map((n) => String(n.id)));
+        const cur = selectedRef.current;
+        if (!cur || !cur.size) return;
+        const next = new Set();
+        let changed = false;
+        cur.forEach((id) => {
+          const key = String(id);
+          if (alive.has(key)) next.add(key); else changed = true;
+        });
+        if (changed) setSelection(next);
+      }, [graph, setSelection]);
+
+      // Delete / Backspace 删除所选节点（输入框、可编辑区、弹层打开时不拦截）
+      useEffect(() => {
+        const onKey = (e) => {
+          if (!e) return;
+          if (e.key !== "Delete" && e.key !== "Backspace") return;
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
+          try { if (typeof document !== "undefined" && document.querySelector(".pbx-picker, .pbx-hist, .pbx-lightbox")) return; } catch { /* 忽略 */ }
+          const t = e.target;
+          if (t && typeof t.closest === "function" && t.closest("input,select,textarea,[contenteditable='true']")) return;
+          if (!selectedRef.current || !selectedRef.current.size) return;
+          e.preventDefault();
+          deleteSelected();
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+      }, [deleteSelected]);
+
+      // 空格键状态：按住空格 + 左键拖动 = 平移（中键拖动始终可平移；输入控件/按钮内不抢空格）
+      useEffect(() => {
+        const isSpace = (e) => e && (e.code === "Space" || e.key === " " || e.key === "Spacebar");
+        const inEditable = (t) => t && typeof t.closest === "function" && t.closest("input,select,textarea,[contenteditable='true']");
+        const inControl = (t) => t && typeof t.closest === "function" && t.closest("button,a,option");
+        const onDown = (e) => {
+          if (!isSpace(e) || inEditable(e.target)) return;
+          // 焦点停在按钮上时，鼠标在画布内才把空格让给平移；鼠标在按钮上则保留按钮的空格激活
+          if (inControl(e.target) && !hoverCanvasRef.current) return;
+          try { if (typeof document !== "undefined" && document.querySelector(".pbx-picker, .pbx-hist, .pbx-lightbox")) return; } catch { /* 忽略 */ }
+          spaceRef.current = true;
+          setSpaceDown(true);
+          if (e.cancelable) e.preventDefault();
+        };
+        const onUp = (e) => {
+          if (!isSpace(e)) return;
+          spaceRef.current = false;
+          setSpaceDown(false);
+        };
+        const onBlur = () => { spaceRef.current = false; setSpaceDown(false); };
+        window.addEventListener("keydown", onDown);
+        window.addEventListener("keyup", onUp);
+        window.addEventListener("blur", onBlur);
+        return () => {
+          window.removeEventListener("keydown", onDown);
+          window.removeEventListener("keyup", onUp);
+          window.removeEventListener("blur", onBlur);
+        };
+      }, []);
+
       useEffect(() => {
         if (!pendingOn) return undefined;
         const onKey = (e) => {
@@ -8777,6 +9018,12 @@ window.__ModuleLoader__.load({
         const a = portPosRef.current.get(canvasOutKey(pending.fromId, pending.fromSlot));
         if (a) pendingPath = h("path", { className: "pbx-link-pending", d: canvasLinkPath(a.x, a.y, pending.mx, pending.my) });
       }
+      const boxRect = boxSel ? {
+        x: Math.min(boxSel.x1, boxSel.x2),
+        y: Math.min(boxSel.y1, boxSel.y2),
+        w: Math.abs(boxSel.x2 - boxSel.x1),
+        h: Math.abs(boxSel.y2 - boxSel.y1),
+      } : null;
 
       return h("div", { className: "pbx-fc" },
         h("input", {
@@ -8813,6 +9060,11 @@ window.__ModuleLoader__.load({
           h("span", { className: "pbx-vsep" }),
           h("button", { type: "button", className: "pbx-btn", onClick: fitView }, tc("fc.fit")),
           h("button", { type: "button", className: "pbx-btn", onClick: resetView, title: tc("fc.reset") }, "100%"),
+          selectedIds.size ? h("span", { className: "pbx-selbar", "data-pbx-selection": "1" },
+            h("span", { className: "pbx-hint" }, tc("fc.selCount", { n: selectedIds.size })),
+            h("button", { type: "button", className: "pbx-btn", "data-variant": "danger", title: tc("fc.delSelected"), onClick: deleteSelected }, tc("fc.delSelected")),
+            h("button", { type: "button", className: "pbx-btn", title: tc("fc.clearSelection"), onClick: clearSelection }, tc("fc.clearSelection")),
+          ) : null,
           h("div", { className: "pbx-spacer" }),
           h("span", { className: "pbx-hint" }, (graph.nodes ? graph.nodes.length : 0) + " " + tc("fc.nodes") + " · " + tc("fc.hint")),
         ),
@@ -8823,6 +9075,7 @@ window.__ModuleLoader__.load({
           "data-drop": dropHint ? "1" : "0",
           "data-drop-file": dropFile ? "1" : "0",
           "data-linking": pending ? "1" : "0",
+          "data-space": spaceDown ? "1" : "0",
           // 网格跟着视图走：缩放时点距一起变，平移时整体跟着挪（和 ComfyUI 的手感一致）
           style: {
             // 大格每 5 个小格一条（110px），点阵每 22px 一个
@@ -8830,6 +9083,8 @@ window.__ModuleLoader__.load({
             backgroundPosition: `${view.x}px ${view.y}px, ${view.x}px ${view.y}px, ${view.x}px ${view.y}px`,
           },
           onPointerDown: onCanvasPointerDown,
+          onPointerEnter: () => { hoverCanvasRef.current = true; },
+          onPointerLeave: () => { hoverCanvasRef.current = false; },
           onDragOver: (e) => {
             // 接两类拖拽：节点库拖出来的节点，以及桌面拖进来的 .json 工作流文件。
             // 文件类（含非 JSON）统一接住：JSON 导入，非 JSON 在 drop 时给中文报错；
@@ -8920,6 +9175,7 @@ window.__ModuleLoader__.load({
               descEn: (schemas && schemas[n.type] && schemas[n.type].description) || "",
               pendingSrc: !!(pending && pending.fromId === n.id),
               linkType: pending ? (pending.type || "*") : "",
+              selected: selectedIds.has(String(n.id)),
               onHeadDown: startNodeDrag,
               onRemove: removeNode,
               onOutDown: startLink,
@@ -8931,6 +9187,17 @@ window.__ModuleLoader__.load({
               onRename: renameNode,
               onCycleColor: cycleNodeColor,
             })),
+            boxRect ? h("div", {
+              className: "pbx-box-select",
+              "data-pbx-box": "1",
+              style: {
+                left: Math.round(boxRect.x) + "px",
+                top: Math.round(boxRect.y) + "px",
+                width: Math.max(1, Math.round(boxRect.w)) + "px",
+                height: Math.max(1, Math.round(boxRect.h)) + "px",
+                borderWidth: (1 / (view.s || 1)) + "px",
+              },
+            }) : null,
           ),
           graph.nodes && graph.nodes.length ? null : h("div", { className: "pbx-canvas-empty" },
             h("div", { className: "pbx-canvas-empty-hint" }, tc("fc.empty")),
