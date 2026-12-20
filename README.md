@@ -5,7 +5,7 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 - Entry: an icon button at the top right of the conversation header; press **Esc** to close.
 - Requires a local ComfyUI (default `http://127.0.0.1:8188`).
 - Terms and the workflow index are read from the plugin's own `data/` directory.
-- Canvas (v0.5.0): a new left-sidebar entry with **Quick canvas** and **Full canvas** modes plus a shared, agent-prioritized job queue — see [docs/CANVAS.md](docs/CANVAS.md) (Chinese).
+- Canvas (v0.6.0): a new left-sidebar entry with **Quick canvas** and **Full canvas** modes plus a shared, agent-prioritized job queue — see [docs/CANVAS.md](docs/CANVAS.md) (Chinese).
 
 > 仓库地址：https://github.com/xiaocxiaohai666/dsh-prompt-board
 
@@ -27,8 +27,13 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 - 同步：监听工作流源目录，磁盘上新增/删除工作流后列表自动跟着变。
 - 面板外观：拖左边缘改宽度（会记住）；底部滑块调面板底色透明度 35%–100%，文字始终不透明。
 
-## 画布（v0.5.0）
+## 画布（v0.6.0）
 
+- **框选 / 多选与批量操作**（v0.6.0）：空白左键拖动拉框选节点（节点矩形与框有交集即选中），Ctrl/Cmd/Shift+点击切换选中，顶栏出现「已选 N 个 / 删除所选 / 取消选择」工具条；拖动任一选中节点整组移动，Delete/Backspace 批量删除（输入框内不拦截）；**空格+左键拖动或中键拖动平移**，滚轮缩放。选择集不持久化。
+- **撤销 / 重做 · 节点静音/旁路 · 改名/改色**：顶栏 `↶/↷` 或 Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z（最多 20 步）；节点标题栏 `●/◌/⇢` 循环 正常→静音(mode 2)→旁路(mode 4)；双击标题或 `✎` 改名（Enter 确认 / Esc 取消）；`◐` 换色。
+- **子图可视化展开**：子图实例卡片显示子图名与「展开子图」按钮，工具栏也有「展开全部子图」；展开后内部节点 id 带 `实例id/` 前缀、保留连线与参数、可继续编辑，Ctrl+Z 一步撤销；`definitions` 保留，Host `uiToApi` 递归处理嵌套子图定义（实例前缀、`-10`/`-20`、Reroute/Primitive/mode 2/4 追溯、防成环）。
+- **视频 / 音频 / 3D 输出预览**：队列汇总 `job.media`，出图条与快捷画布⑤用原生 `<video>`/`<audio>` 播放；`.glb` 3D 模型用手写 GLB 解析 + WebGL 预览（拖动旋转、滚轮缩放），其它 3D 扩展名或解析失败降级为文件名+下载链接；`/prompt-board/img` 透传 Range 并按扩展名兜底 content-type。
+- **多标签隔离**：每个浏览器标签独立保存画布状态（`sessionStorage` 标签 id + 按 id 分开的 `localStorage` key），刷新保留、关标签不复用；「最近提示」用全局面板历史（关标签再开仍可回看）。
 - **入口**：左侧栏新增「画布」行（与插件市场同列），点开是主区页面；**双模式**——「快捷画布」（五类卡片：提示词 / 底模 / LoRA / 采样 / 输出；**两种来源**：4 个内置家族文生图模板 + 工作流库全部 API 格式已存工作流——i2i/编辑/局部重绘/放大/姿势/多阶段；参考图槽位与旧画板同源：**姿势库 / 对话里的图 / ComfyUI 已有 / 上传**，槽位按旧画板规则标「姿势图/遮罩图/人脸图…」）与「全功能画布」（从 ComfyUI `/object_info` 取全部节点，自由增删节点、连线、改控件，**节点可从节点库拖到画布上落点新建**，载入已存工作流、拖入/导入 JSON、一键载入启动工作流），顶栏有「运行 / 停止 / 在 ComfyUI 打开（新标签）」。
 - **独立出图队列**：画布任务进 Host 侧共享队列，不依赖会话或 agent 回合；任何时刻 GPU 只跑一张、运行中不抢占；agent 通道优先、同通道 FIFO，公平上限 `maxAgentBurst` 默认 3（有用户任务等待时，连续 3 个 agent 之后放 1 个用户任务）；外部任务（agent 直连 8188、旧画板 `/run`、ComfyUI 网页端）出现时调度器等待避让。
 - **旧功能不动**：旧画板 3 个入口与浮层、旧 22 条路由全部保留；旧 `/prompt-board/run` 保持直连、不接队列。
@@ -625,7 +630,8 @@ dsh-prompt-board/
 │  │                        # --verify 会真的 POST 一次 /prompt 验证后立刻撤单
 │  ├─ compat-check.mjs   兼容层 + 语法 + 包元数据 + 物料检查
 │  ├─ verify.mjs         一条命令跑完全部检查
-│  ├─ check-canvas-core.mjs  check-canvas-queue.mjs  check-canvas-routes.mjs   画布离线自检
+│  ├─ check-canvas-core.mjs  check-canvas-subgraph.mjs  check-canvas-features.mjs  画布离线自检
+│  ├─ check-canvas-queue.mjs  check-canvas-routes.mjs  check-canvas-quick-wf.mjs  check-canvas-workflows.mjs  队列/路由/工作流自检
 │  └─ check-canvas-ui.mjs     真实浏览器两标签 UI e2e（Playwright + Chromium；需运行中的 DSH Web 与会话凭据，缺环境 SKIP）
 ├─ data/                 数据与示例（见 data/README.md）
 ├─ skills/               6 份实战手册（不参与打包，见 skills/README.md）
