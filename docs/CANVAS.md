@@ -1,0 +1,616 @@
+# 画布（Canvas）· v0.4.0 使用说明
+
+> 面向使用者的完整说明。适用版本：`dsh-prompt-board` **0.4.0**（2026-12-20）。
+>
+> 画布是 v0.4.0 在旧画板之外**新增**的功能：左侧栏一个「画布」入口、主区一个页面、一套独立的出图队列。**旧画板的 3 个入口（会话标题栏按钮 / 新对话空态胶囊 / 浮层）与旧的 22 条路由全部保留、行为不变**，本文只讲新增部分；旧画板怎么用见 [`README.md`](../README.md) 与 [`DETAIL.md`](DETAIL.md)。
+>
+> 本文所有行为按 0.4.0 源码与随包 `data/canvas-catalog.json` 核对；代码是权威，若与本文不一致以代码为准。
+
+---
+
+## 1. 这是什么、入口在哪
+
+### 1.1 入口
+
+| 项 | 说明 |
+|---|---|
+| 位置 | **左侧栏**出现一行「画布」（`sidebar.panellist`，`order: 2`，与插件 / 插件市场同一列；中文「画布」/ 英文「Canvas」） |
+| 打开后 | 切到主区页面（`main` 席位，key `prompt-board-canvas`），**不是浮层**，不覆盖旧画板也不切换会话 |
+| 旧入口 | 会话标题栏右上角图标、新对话空态胶囊、`shell.overlay` 浮层——**完全保留不变** |
+
+> **升级后看不到「画布」？** 本版给 Host 新增了 11 条路由，只刷新页面不够。请按 §8 重载插件或重启 DSH，再刷新页面。
+
+### 1.2 页面结构
+
+```
+┌ 顶栏：画布  [快捷画布 | 全功能画布]   ● ComfyUI 状态  [在 ComfyUI 打开]  [▶ 运行] [■ 停止] ┐
+├──────────────────────────────────────────────────┬───────────────────────────────────┤
+│ 主区：快捷画布 = 五类节点卡片                     │ 右侧栏（328px，窄屏折到下方）：    │
+│       全功能画布 = 自由节点编辑画布                │ 快捷：底模 / LoRA / 词库 / 资产     │
+│                                                   │ 全功能：节点库 / 已存工作流 / 底模 / LoRA / 词库 / 资产 │
+├──────────────────────────────────────────────────┴───────────────────────────────────┤
+│ 底部队列条：运行中 / 等待中 / 最近 6 条 / 计数 / 外部任务占用标记 / 最后错误          │
+└──────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+顶栏按钮：
+
+| 按钮 | 行为 |
+|---|---|
+| **快捷画布 / 全功能画布** | 两种模式切换（见 §2、§3）；切到全功能时按需拉取 ComfyUI `/object_info` 节点库 |
+| **状态灯** | 来自 `/canvas/boot` 的 `comfyOk`：「ComfyUI 已连接」/「ComfyUI 未连接」/「正在检查 ComfyUI…」；悬停显示当前 `comfyUrl` |
+| **在 ComfyUI 打开** | 新标签打开当前 `comfyUrl`（即 ComfyUI 原生界面，`window.open(..., "_blank", "noopener")`） |
+| **▶ 运行** | 把当前模式的内容交给画布队列（快捷模式发 `state`，全功能模式发节点图）；提交中显示「提交中…」 |
+| **■ 停止** | 取消队列中**正在运行**的那个任务；队列空闲时禁用 |
+
+页面状态保存在浏览器 `localStorage` 的 **`pb.canvas.v1`**（模式、快捷画布状态、全功能节点图、全功能视图偏移；拖动等改动防抖 400ms 写入）。注意 `localStorage` 是**同源共享**的：同一浏览器里的多个标签页共用这一份画布状态，后写覆盖先写；刷新或重开浏览器后还在。
+
+---
+
+## 2. 快捷画布
+
+五类固定节点卡片，按 ①→⑤ 排布：
+
+| 卡片 | 内容 |
+|---|---|
+| **① 提示词** | 正向 textarea、负向 textarea；两个「清空」按钮；「词库追加到：正向/负向」指示（点输入框或词库页顶部按钮切换焦点）；当前模板不支持负向时，负向框下方显示「当前模板未接入负向词」 |
+| **② 底模** | 底模家族下拉、模板下拉（同一家族内的模板）、模型文件下拉；下方只读显示该家族的加载器 / CLIP / VAE；家族标记不可用或文件缺失时提示 |
+| **③ LoRA** | 已选 LoRA 列表（显示名 + 权重输入 0–2 + × 移除）；「+ 添加 LoRA」跳到右侧「LoRA」页；未选时提示去右侧点选 |
+| **④ 采样** | 尺寸预设（832×1216 / 1216×832 / 1024×1024 / 512×512）、宽/高、步数、CFG、种子（旁边 🎲 按钮一键设回 `-1`）、降噪、采样器、调度器 |
+| **⑤ 输出** | 文件名前缀（默认 `pbx_`）；「最近任务」状态（来源 user/agent、状态、进度条、label）、失败原因、结果缩略图（点开新标签看原图，走旧 `/prompt-board/img` 代理） |
+
+「最近任务」优先显示**你自己正在运行**的任务；否则显示最近一条完成/失败的任务；都没有时显示正在跑的 agent 任务（agent 的任务也会显示在这里）。
+
+### 2.0 两种来源：内置模板 / 工作流库
+
+快捷画布顶部整行是「**来源**」下拉，分两组：
+
+| 来源 | 内容 | 说明 |
+|---|---|---|
+| **内置模板** | 4 个底模家族 · 文生图（§2.1） | 原有的「填表 + 固定节点链」模式，行为不变 |
+| **工作流库** | `workflows.json` 里 **API 格式、`exists !== false`、未标注 `disabled`** 的已存工作流（当前 50 条） | 按 `kind` 分组：`t2i`（文生图）/ `i2i`（图生图）/ `edit`（编辑换脸换装）/ `inpaint`（局部重绘）/ `pose`（姿势参考）/ `multistage`（多阶段/精修/高清）/ `upscale`（放大超分）。选项显示中文 label + kind，`needsRef` 的再标「需参考图」 |
+
+选中一条工作流后，前端调 `GET /prompt-board/canvas/quick-template?id=<id>` 拿到它的**能力与当前值**（`supports`/`values`），卡片随之自适应：
+
+- **① 提示词**：有提示词节点才有输入框；`supports.negative=false` 的工作流（如 Krea2/MOSS）隐藏负向框；没有提示词节点的工作流（如放大 `34-upscale-remacri`）两端都隐藏、也不要求填提示词。
+- **告警分级**：quick 面板的 warnings 与旧提示词画板共用 `classifyWfWarning` + `renderWfWarnings`，逐条显示 `【正常/异常/待核实】原文` 与 `↳ 理由`；工作流列表用紧凑版 `renderWfWarningInline`（理由进 `title`）。`cfg=1`、单输出编码器这类设计说明判为【正常】，真缺模型/节点/正向接线判为【异常】；选工作流时只对非 `ok` 告警弹顶部提示。
+- **② 底模**：显示工作流信息（label / kind / baseModel / family）+ notes/warnings；如果能从 catalog 反推家族且 `supports.model=true`，显示「底模」下拉（**只列同家族模型**）可换底模；否则只读。
+- **③ LoRA**：列出该工作流里的 `LoraLoader*` 节点（名字只读 + 权重 0–2 可调）；不显示「添加 LoRA」（不能给已存工作流凭空加 LoRA 节点——要加用全功能画布）。
+- **④ 采样**：按 `supports` 显示 seed / steps / cfg / width / height / denoise / sampler / scheduler（`supports.size=false` 的工作流不显示宽高）。采样器/调度器下拉选项来自 `/canvas/models`。
+- **参考图**（新增卡片，仅工作流有参考图槽位时显示）：每个 `LoadImage` / `LoadImageMask` 槽位一行，槽位角色**照抄旧画板 `roleOf` 判据**标中文：遮罩图 / 人脸图 / 身体图 / 服装图 / 背景图 / 手部图 / 姿势图 / 原图 / 参考图（多槽且全是「参考图」时按序号 `参考图 1/2`），并保留 `#节点id`；可手动改文件名、**选图**或**上传**（`/prompt-board/ref-import`）。选图弹层与旧画板一致，三个来源页签：**姿势库**（`/prompt-board/poses` + `/prompt-board/pose-img`，带分类筛选与分页 24、点选后 `ref-import {source:"pose",file}`）、**对话里的图**（`/prompt-board/attachments` + `/prompt-board/attachment-img`，点选后 `ref-import {source:"attachment",name:sha}`）、**ComfyUI 已有**（`/prompt-board/refs` + `/prompt-board/ref-img`，点选直接写名）；默认页签按角色：**姿势图 → 姿势库**，其他 → ComfyUI 已有。缩略图用 `/prompt-board/ref-img`。
+- **⑤ 输出**：`supports.prefix` 时显示前缀输入框，否则隐藏。
+
+**运行**：`POST /prompt-board/canvas/run`（`mode:"quick"`，`state.workflowId` 非空 + `refs`/`wfLoras`/`wfModel`）。Host 读工作流 JSON，**复用旧画板的 `patchWorkflow()`** 把提示词/采样参数/尺寸/前缀/参考图/LoRA 权重/底模写进对应节点（`overrides`），再入队；label 为「快捷画布 · &lt;工作流中文名&gt;」，`meta={mode:"quick", workflowId}`。转换/写入被跳过的地方（例如节点没有该键）会作为 `warnings` 返回并在页面顶部提示。
+
+**快捷画布的边界（工作流模式）**：
+
+- 只改**已存工作流里已有的节点参数**，不新增/删除节点、不改连线、不换节点类型——要改结构请用全功能画布；
+- LoRA 只能调权重，不能换 LoRA 文件；底模只能换**同家族且在 catalog 里**的模型；
+- 采样器/调度器/降噪只在采样节点有对应输入键时生效（否则记 warning）；
+- 工作流文件里的参考图槽位必须都有文件名（运行前前端校验，缺槽位提示缺失的 `#nodeId`）；
+- **UI 格式工作流**不进快捷选择器（`format` 非 api 的条目被过滤；要跑 UI 格式请在全功能画布载入，或按 §8 重扫后确认条目格式）；
+- 恢复页面（localStorage）时保留你上次填写的提示词/采样/参考图/权重；工作流文件更新默认值后，需要重新选一次该工作流才会刷新。
+
+通过这个模式，**快捷画布可运行的工作流类型与全功能画布一致**（全工作流库：t2i / i2i / edit / inpaint / pose / multistage / upscale）；结构级自由编辑仍归全功能画布。
+
+### 2.1 四个家族与模板
+
+随包 `data/canvas-catalog.json` 定义 4 个底模家族，每个家族一个文生图模板：
+
+| 家族 | 模板 ID | 显示名 | 默认参数（宽×高 / 步数 / CFG / 采样器 / 调度器 / 降噪） | 负向词 | 节点链 |
+|---|---|---|---|---|---|
+| `qwen-image-2.1` | `qwen-image-2.1/t2i` | Qwen-Image-2.1 · 文生图 | 832×1216 / 25 / 3 / `er_sde` / `beta` / 1 | **支持** | `UnetLoaderGGUF` + LoRA 链（`LoraLoaderModelOnly`，可空）+ `CLIPLoader` + `VAELoader`；`TextEncodeQwenImage21`（正/负两个输出）+ `EmptySD3LatentImage` → `KSampler` → `VAEDecode` → `SaveImage` |
+| `moss-image` | `moss-image/t2i` | MOSS-Image · 文生图 | 1024×1024 / 50 / 3 / `euler` / `simple` / 1 | **不支持**（负向固定接 `ConditioningZeroOut`） | `UNETLoader`（+ LoRA 链）+ `CLIPLoader` + `VAELoader`；`CLIPTextEncode` + `ConditioningZeroOut` + `EmptyLatentImage` → `KSampler` → `VAEDecode` → `SaveImage` |
+| `krea2` | `krea2/t2i` | Krea2 turbo · 文生图 | 832×1216 / 8 / 1 / `euler` / `simple` / 1 | **不支持**（同上） | 同 MOSS 链（模型与配套件不同） |
+| `sd15` | `sd15/t2i` | SD1.5 · 文生图 | 832×1216 / 30 / 7 / `euler_ancestral` / `normal` / 1 | **支持** | `CheckpointLoaderSimple` → `CLIPSetLastLayer(-2)` → 正/负 `CLIPTextEncode`；`EmptyLatentImage` → `KSampler` → `VAEDecode` → `SaveImage`；**不挂 LoRA** |
+
+各家族的模型文件与固定配套件（取自 catalog，**不能在快捷画布改** CLIP/VAE）：
+
+| 家族 | 加载器 | 可选底模文件 | 配套 CLIP / VAE |
+|---|---|---|---|
+| Qwen-Image-2.1 | `UnetLoaderGGUF` | `qwen-image-2.1-UC-Q4_K_M.gguf` | `qwen3vl_8b_int8_convrot.safetensors`（type `qwen_image`）/ `qwen_image_2.1_vae_bf16.safetensors` |
+| MOSS-Image | `UNETLoader` | `moss_image_sft_int8_convrot.safetensors`（默认）、`dirtyMoss_v2_int8.safetensors` | `qwen3.5_9b_w4a8_gptq.safetensors`（type `moss_image`）/ `flux2-vae_small.safetensors` |
+| Krea2 turbo | `UNETLoader` | `krea2_turbo_fp8_scaled.safetensors` | `qwen3vl_4b_fp8_scaled.safetensors`（type `krea2`）/ `qwen_image_vae.safetensors` |
+| SD1.5 | `CheckpointLoaderSimple` | `beretMixReal_v120VAE.safetensors` | 随 checkpoint 自带（模板不单独加载 CLIP / VAE） |
+
+### 2.2 切换家族 / 模板 / 模型时什么会变
+
+- **提示词保留**（正向、负向都保留）；**种子与输出前缀保留**。
+- **采样参数套回所选模板的默认值**（宽高、步数、CFG、采样器、调度器、降噪）。想自定义请切换后再改。
+- **底模**：换家族时自动选新家族第一个可用模型；同家族内换模型只换文件；同家族内换模板保留当前模型。
+- **已选 LoRA**：换家族时，catalog 里标为其他家族的 LoRA 会从已选列表里移出；catalog 里找不到归属的条目保留。
+- 首次打开（模型清单到达后）默认落在 `qwen-image-2.1`；没有它时取第一个可用家族。
+
+### 2.3 负向词
+
+- 模板标「支持」：Qwen-Image-2.1（`TextEncodeQwenImage21` 的负向输出）与 SD1.5（独立负向 `CLIPTextEncode`）。
+- 模板标「不支持」：MOSS-Image 与 Krea2 turbo。界面在模板下拉里标「· 无负向」，负向框下方与底模卡片都会提示「当前模板未接入负向词」；提交时后端也会回一条 warning「当前模板未接入负向词，negative 已忽略」。**填了也不会生效**，要负向词请用 Qwen-Image-2.1 或 SD1.5 模板。
+- `cfg=1` 时即使模板支持负向，负向分支在数学上也会被丢（Krea2 默认 `cfg=1`、且它本身也不接负向）。
+- **工作流模式（快捷画布）**：`analyzeWorkflow` 读图里实际 `cfg`；`cfg=1` 且负向可写时返回 `supports.negative=false` + `negativeReason:"cfg1"`，界面隐藏负向框并显示「cfg=1：负向提示词不生效（ComfyUI 会丢弃负向分支）；把 CFG 调到大于 1 后才生效」，用户把 CFG 调到 >1 后按当前值动态恢复。单输出编码器（正负共用同一节点）返回 `negativeReason:"unavailable"`，负向框始终隐藏。
+
+### 2.4 种子、参数范围与默认值
+
+| 参数 | 界面范围 / 默认 | 后端规则（`buildQuickPrompt`） |
+|---|---|---|
+| 种子 `seed` | 默认 `-1`；🎲 按钮设回 `-1` | **非负整数**原样使用；`-1`、负数、小数、缺失或非法值一律随机（`0..2^32-1`），提交时由 Host 生成 |
+| 宽 / 高 | 64–4096，步进 8 | 限制在 64–4096 并向下取 8 的倍数；非法值回模板默认 |
+| 步数 `steps` | 1–400 | 四舍五入并限制在 1–400 |
+| CFG | 0–50（界面） | 限制在 0–30 |
+| 降噪 `denoise` | 0–1 | 限制在 0–1 |
+| LoRA 权重 | 0–2，默认 1 | 限制在 0–2；缺省 1.0；`name` 为空的条目被忽略并告警 |
+| 输出前缀 | 默认 `pbx_` | 为空时服务端自动补 `pbx_<时间戳>_<随机>`，避免多个任务互相覆盖同一批图 |
+
+其他实际规则：
+
+- **内置模板模式必须先填正向提示词**，空正向点运行会提示「正向提示词是空的，填了再跑」；**工作流模式**只在 `supports.prompt=true` 时要求正向非空（如放大类工作流无提示词节点也能跑），且参考图槽位必须都有文件名。
+- **SD1.5 模板不挂 LoRA**：即使把 SD15 的 LoRA 加进了已选列表，模板也会丢弃它们并回一条 warning「SD1.5 模板不挂 LoRA，已忽略 N 个 LoRA」。
+- 模板的节点 id 沿用本机工作流库原工作流（Qwen `02`、MOSS `09`、Krea2 `08`、通用 `18`），旧画板的工作流指纹仍能认领这些提交。
+
+### 2.5 词库（右侧「词库」页）
+
+- 数据来自旧画板的 **`GET /prompt-board/library`**（也就是你现有的词库，不需要另外维护一份）。
+- 按旧词库的分组折叠列出；支持按 `en` / `zh` / `tags` 搜索；搜索时自动展开命中的组；展开的组一次最多显示 400 条（超出提示「还有未显示的词条」）。
+- **点词条**：追加到**当前聚焦**的正向或负向框（默认正向）。点输入框切换焦点，词库页顶部的「正向 / 负向」按钮也能直接切。
+- 追加时沿用旧词库的规则：按该分组的 `join` 连接符拼接；`multi: false` 的单选组再次点同组词条会**替换**上一个，不会并排。
+- 每条显示为 `English(中文)`；缺中文的只显示英文；敏感词不折叠隐藏，而是在词条末尾以橙色圆点标出（词条 `sensitive: true`）。
+- **全功能模式下点词条也写入快捷画布的正向/负向框**（两种模式共用同一份快捷状态与焦点）；要在快捷画布里才能看到、才能运行。
+
+### 2.6 LoRA 列表与兼容分组
+
+- 来源：在线时以 ComfyUI `/object_info` 的 `LoraLoaderModelOnly.lora_name`（节点缺失时退回 `LoraLoader.lora_name`）为权威；离线时按随包 catalog 生成「种子清单」。
+- 右侧「LoRA」页：默认**只列当前家族的兼容项**（「仅当前家族」/「全部」切换）；可按名称、显示名、文件夹、备注搜索；每枚显示家族标签与兼容标记（catalog 命中 →「兼容」；未命中 →「待确认」，家族标签为「未归类」）；点一下选中/取消，选中后可调权重。
+- **每枚 LoRA 旁边有一句中文简介**（如 `krea2_darkbrush` →「素人快照真实皮肤，与动漫向互斥」）。简介来自随包 `data/canvas-descriptions.json`，Host 的 `/canvas/models` 会把它挂到每个 LoRA 的 `desc` 字段上；「LoRA」页与快捷画布「③ LoRA」卡片都会显示，搜索也会匹配简介文字。没收录的 LoRA 不显示简介。来源：本机实测结论 + 按文件名推断（推断项在数据里带「（据文件名推断）」标注）。
+- 随包 catalog 按磁盘文件夹分了 4 组共 **53 枚**：
+
+| 磁盘文件夹（catalog 分组） | 枚数 | 兼容家族（`family`） | 说明 |
+|---|---|---|---|
+| `Krea2` | 16 | `krea2` | |
+| `MOSS` | 6 | `moss-image` | |
+| `Qwen-Image` | 19 | `qwen-image-2.1` | |
+| `SD15` | 12 | `sd15`（其中 1 枚除外，见下） | SD1.5 模板不挂 LoRA，选了也会被忽略 |
+| **合计** | **53** | | |
+
+- **`qwen_MCNL_v1.0.safetensors` 归 Qwen**：文件在磁盘 `SD15` 文件夹里，但 catalog 的 `loraOverrides` 把它标为 `qwen-image-2.1`（备注「文件名像 Qwen LoRA，磁盘放在 SD15 文件夹」）。所以按兼容家族归属是 **Qwen-Image 20 / Krea2 16 / MOSS 6 / SD15 11**；在「仅当前家族」筛选下，选 Qwen 时它会出现、选 SD1.5 时不会。
+- **离线种子清单里的 LoRA `name` 是 `文件夹/文件名` 拼出来的，不是 ComfyUI 的真实相对路径**，只能用于展示，不能拿去运行（ComfyUI 会拒绝）。等 ComfyUI 在线后点底模面板「刷新」拿到实时清单再选。
+- 怎么增删自己的 LoRA 分组：改 `stateDir/canvas-catalog.json`（整份覆盖随包种子，见 §6）；catalog 在服务启动后缓存，改完需重载插件（或重启 DSH）生效。
+
+---
+
+## 3. 全功能画布
+
+全功能画布是**自由节点编辑器**：节点类型来自 ComfyUI 的 `/object_info`（本机装了哪些节点就有哪些，不限于固定的五类）。它是 **MVP**，边界见 §3.5，务必先读。
+
+### 3.1 能做什么
+
+| 操作 | 怎么做 |
+|---|---|
+| 加节点 | 右侧「节点库」页：按节点类型名 / 分类 / 说明搜索（一次最多显示前 80 个匹配）。**两种加法**：① 点一下 → 加到画布中心（连续点会稍微错开）；② 直接**从节点库把条目拖到画布上** → 松手处就是落点（拖进画布时画布会亮一圈蓝框提示）。拖拽走 HTML5 DnD，浏览器不支持时点击照旧可用 |
+| 移动节点 | 按住节点标题栏拖动（画布是网格底，网格会跟着平移缩放，方便对齐） |
+| 连线 | 从节点右侧的输出圆点按住拖到目标节点左侧的输入圆点；端口类型不匹配或连到自己会被拦下并提示；拖动中按 **Esc** 取消 |
+| 删除连线 | 直接点那条连线 |
+| 删除节点 | 点节点右上角 **×**（连带删掉与它相连的线） |
+| 改参数 | 在节点卡片上直接改：下拉（combo）、数字、勾选、单行文本、多行文本、颜色；被连线占用的控件置灰只读并标「已连线」 |
+| 平移 / 缩放 | 空白处按住拖动平移；滚轮缩放（0.3–2 倍）；工具栏「适应视图」自动框住全部节点；「100%」复位 |
+| 载入已存工作流 | 右侧「已存工作流」页：列出旧 `workflows.json` 里的条目（标 API / UI、底座、是否标注失效、文件是否还在磁盘），点「载入」 |
+| 导入本地 JSON | 工具栏「导入 JSON」选文件（见 §3.3） |
+| 拖入本地 JSON | 把 `.json` 工作流文件从桌面**直接拖到画布上**松手即导入（与「导入 JSON」同一条转换链）；拖入时画布有「松开导入工作流 JSON」提示；非 `.json` 文件忽略，>10MB 报错，连续拖同一个文件会提示重复 |
+| 载入启动工作流 | 空白画布中央有「✦ 载入启动工作流」按钮（工具栏也有）：按当前底模家族向 Host 取一条可直接运行的文生图工作流（`GET /canvas/starter`），自动转成可见节点图并适应视图，之后点顶栏「▶ 运行」即可出图。画布已有节点时会先确认是否替换 |
+| 节点简介 | 每个节点卡片标题下方显示**中文**简介：`data/canvas-descriptions.json` 已覆盖本机 ComfyUI 全部 **1039 个节点类型**（每个一句中文）；没收录的新节点按「中文分类 + 类节点」兜底，**界面不直接显示英文**（英文原说明只在悬停提示里）。节点库列表也显示简介，**分类显示中文标签**（224 个分类全部有中文名），搜索同时匹配节点名、分类、简介 |
+| 导出工作流 JSON | 工具栏「导出工作流」下载 UI 格式的 ComfyUI 工作流（`pb-canvas-<时间戳>.json`，含节点、连线、控件值与 `definitions` 透传）；文件可再被「导入 JSON」读回，也可拿到 ComfyUI 原生界面打开（回导未做真机验证） |
+| 导出 API JSON | 工具栏「导出 API JSON」：前端把图归一成 UI 格式发给 Host `/canvas/convert` 转换，下载 API prompt（`pb-canvas-api-<时间戳>.json`）；转换时的 warning 会显示在页面顶部通知里 |
+| 运行 | 顶栏「▶ 运行」：要求图里至少有一个节点（否则提示「画布是空的」）；不要求填正向提示词 |
+
+### 3.2 载入已存工作流
+
+- 列表来自 `GET /prompt-board/canvas/workflows`：Host 优先读 `stateDir/workflows.json`，没有则读随包 `data/workflows.json`；每条返回 `id / name / format / baseModel / disabled / exists / warnings`。
+- 点「载入」→ 前端取 `GET /prompt-board/canvas/workflow?id=<id>` 拿完整文件内容，自动识别：
+  - **UI 格式**（顶层有 `nodes` 数组）：按 `/object_info` 的控件顺序把位置数组 `widgets_values` 对齐成带键名的值；位置数组优先，缺的键才用 `widgets_values_named` 补——只有 `COMFY_DYNAMICCOMBO_V3` 这类动态组合节点仍以 named 为准（与 ComfyUI 前端加载口径一致）；
+  - **API 格式**（节点是 `{class_type, inputs}` 的字典，或 `{ "prompt": {…} }` 包装）：转成节点图，按依赖层级自动布局。
+- 载入成功后自动切到**全功能画布**并停在「已存工作流」页，视图自动适应。
+- 文件不存在的条目「载入」按钮禁用；标注 `disabled` 的条目仍可载入查看。
+
+### 3.3 导入本地 JSON
+
+「导入 JSON」接受三种文件：
+
+1. **ComfyUI UI 格式工作流**（顶层 `nodes` 数组）——按当前节点库把控件值对齐命名；
+2. **ComfyUI API 格式**（`{nodeId: {class_type, inputs}}`）——转成节点图并自动布局；
+3. **`{ "prompt": {…} }` 包装的 API 格式**——自动拆包。
+
+两样都认不出时报「认不出这是 UI 还是 API 格式的工作流」；不是合法 JSON 报「不是合法 JSON 文件」。导入失败不会破坏当前画布上的图。
+
+### 3.4 运行链路
+
+```
+全功能画布（内部节点图）
+  │  前端按 /object_info 归一成 ComfyUI UI 格式（nodes / links / widgets_values_named / definitions 透传）
+  ▼
+POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
+  │  Host 取自己的 /object_info，调 lib/canvas-uiapi.js 的 uiToApi() 转成 API prompt
+  ▼
+入队（共享队列，§4）→ 调度器 POST ComfyUI /prompt → 轮询 /queue、/history → 出图
+```
+
+- 快捷画布链路更短：`state` → `POST /canvas/run { mode:"quick", state }` → Host 的 `buildQuickPrompt()` 按家族模板生成 API prompt → 入队。
+- 节点库来自缓存或不可用时，全功能运行/转换会附带 warning「节点库来自缓存/不可用，转换可能不完整」。
+- 运行后进度、结果、取消都在底部**队列条**与快捷画布的「⑤ 输出」卡片里看（出图预览复用旧 `/prompt-board/img` 代理）。
+- **资产工作栏（右侧栏「资产」tab，快捷/全功能都有）**：网格展示**最近完成的出图**，点开看大图（灯箱）。数据源是旧插件的 `GET /prompt-board/live`（ComfyUI history 的最近完成项），所以**画布、旧画板、外部任务**出的图都收进来，按 `promptId + filename` 去重；每张带来源标签、完成时间、工作流名与正向提示词。除浏览外还能：**按来源筛选**（全部 / 我的 / Agent / 外部）、**「用作参考图」**（把这张写进全功能画布第一个 `LoadImage` 节点的 image 控件；不在全功能画布或没有 LoadImage 节点会提示）、**下载**（`<a download>`）。刷新按钮重新拉 `/live`。
+- **空白画布也能直接出图**：「✦ 载入启动工作流」→ `GET /prompt-board/canvas/starter?family=<当前底模家族>` → Host 调 `buildQuickPrompt()` 生成一条 t2i 工作流（默认 `krea2`，出图最快；可带 `prompt` 提示词）→ 前端 `canvasApiToGraph()` 转成可见节点图 → 顶栏「▶ 运行」走 §3.4 的全功能链路出图。所以空白画布不再是"只能看、不能动"。
+
+### 3.5 能力边界（当前版本未支持）
+
+**当前版本未支持**：
+
+- **节点旁路 / 静音切换**：画布上没有 bypass / mute 开关。载入的工作流里如果本来就有静音/旁路节点（`mode` 为 2 / 4），转 API 时会被跳过并记一条 warning。
+- **多选、框选、批量移动/删除**：一次只能操作一个节点或一条连线。
+- **撤销 / 重做**：没有。删节点、删线都是即时生效，改了控件也没有回退栈。
+- ~~LoadImage 上传图片~~ **已支持，两个按钮**：`LoadImage` 节点的 `image` 控件右侧是「上传」+「选图」。
+  - **上传**：选本地 png/jpg/webp（≤32MB）→ 走旧插件的 `/prompt-board/ref-import`（`source:"upload"`）写进 ComfyUI `input/` → 文件名自动填回该控件。
+  - **选图**：弹层与旧画板参考图面板同源三页签——**姿势库**（`/prompt-board/poses`、`/prompt-board/pose-img`，分类+分页）、**对话里的图**（`/prompt-board/attachments`、`/prompt-board/attachment-img`）、**ComfyUI 已有**（`/prompt-board/refs`、`/prompt-board/ref-img`）；姿势/附件点选后走 `ref-import` 再填入，ComfyUI 已有直接填。默认页签：控件当前文件名含 `pose` → 姿势库，否则 ComfyUI 已有。**比下拉更全**：`/object_info` 的 combo 是 ComfyUI 启动时扫的，刚丢进目录、刚上传或刚从姿势库导入的图可能还不在里面。
+  - 画布只存文件名，节点上不渲染图片预览；要看图去底部出图条或 ComfyUI 原生界面。
+- **子图可视化展开**：子图实例在画布上以「未知节点」只读展示（只读显示它已有的控件值），不能进到子图内部编辑；但 `definitions` 会原样透传，运行与导出 API 时由 Host 的 `uiToApi` 展开子图（实例 id 作前缀，`-10` 外部输入、`-20` 子图输出按定义解析）。
+- **Reroute / PrimitiveNode / Note 等纯 UI 节点的图形化编辑**：它们不在普通执行节点库里，画布上作为未知节点只读展示；转 API 时由 Host 处理（`Note` / `MarkdownNote` / `Reroute` / `PrimitiveNode` / `ImageCompare` / `Painter` / `PreviewBridge` / `MaskPreview` 跳过；`PrimitiveNode` 的字面量直接写进下游输入；依赖浏览器内存编辑器状态的节点整体丢弃并记 warning）。
+- **节点外观类功能**：节点分组框、颜色、自定义标题编辑、Note 的可视化便签、节点尺寸调整；节点卡片固定宽 260px。画布也不渲染 ComfyUI 的节点皮肤。
+- **视频工作流、依赖官方前端私有控件的长尾扩展节点**：没有专门适配与验证；节点按 `/object_info` 的普通控件展示，是否可用取决于该节点的控件是否被画布支持，拿不准请走「在 ComfyUI 打开」。
+- **全功能画布里的模板/快捷参数面板**：底模、LoRA、词库页只服务于快捷画布；全功能画布有「载入启动工作流」这一条按家族生成文生图节点的入口（见 §3.1），其余用节点库/已存工作流/拖入或导入 JSON、或载入启动工作流后改参数。
+- **全功能画布的词库**：点词仍写进快捷画布的正/负向框（见 §2.5），不会直接改节点里的文本控件。
+
+---
+
+## 4. 共享队列与优先级
+
+### 4.1 独立出图
+
+- 画布任务进的是 **Host 侧共享队列**（`lib/canvas-queue.js`，每个 Host 进程一份单例），**不依赖会话或 agent 回合**：没有会话在跑、没选中会话、甚至关掉浏览器标签页，已入队的任务仍由 Host 继续调度（页面只是每秒读一次快照）。
+- 队列条每秒刷新一次（页面隐藏时暂停轮询，切回来立即补一次）。
+
+### 4.2 调度规则
+
+| # | 规则 | 说明 |
+|---|---|---|
+| 1 | **单飞** | 任何时刻本队列最多只有 **1 个**任务在 ComfyUI 运行（针对 8G 显存：GPU 只跑一张我们的任务） |
+| 2 | **不抢占** | 正在运行的任务绝不被打断；槽位空了才派下一个 |
+| 3 | **agent 优先、同通道 FIFO** | 槽位空出后先取 agent 通道队头，没有 agent 任务才取用户通道队头；同一通道按入队顺序 |
+| 4 | **公平上限 `maxAgentBurst`（默认 3）** | **只要有用户任务在等待**：连续派发 3 个 agent 任务后，下一次派发**必须**取 1 个用户任务（即使 agent 队列仍非空），随后计数清零重新开始。**没有用户任务等待时 agent 不受限**。设成 `0` 表示有用户等待时始终优先用户 |
+| 5 | **外部任务避让** | 调度器每次派发前先查 ComfyUI `/queue`：只要队列里出现任何**不属于本队列当前 running 任务**的 promptId（agent 直连 8188、旧画板 `/run`、ComfyUI 网页端提交），就视为外部任务，**不把排队中的任务提前塞进 ComfyUI**，等 ComfyUI 队列里只剩自己的任务或清空；此时队列条显示「外部任务占用中」。已在 ComfyUI 里的外部任务无法被 agent 优先/公平上限约束 |
+| 6 | **提交失败区分** | 网络失败/连不上：任务留在 queued 并记 `lastError`，下一轮重试（不丢任务）；ComfyUI 明确拒绝（HTTP 非 2xx）：标 `error` + `comfy_rejected`，不无限重试；HTTP 200 但没有 `prompt_id`：标 `error` + `comfy_no_prompt_id` |
+| 7 | **完成对账** | 运行中轮询 `/queue`；`promptId` 还在队列里就保持 running；不在队列里就查 `/history/{promptId}`：有输出图 → `done` + 图列表；`status=error` 或 `execution_error` → `error` + `comfy_error`；连续 2 个 tick 在 `/queue` 与 `/history` 都找不到 → `lost` + `job_lost` |
+| 8 | **上限** | 等待队列（pending）上限 **20** 条（running 与最近完成不算在内），满了新提交回 `429 queue_full` |
+
+补充：
+
+- **旧画板 `/prompt-board/run` 保持直连 ComfyUI，不改、不接队列**；它提交的任务被本调度器当作外部任务避让。旧画板的画板按钮/面板不吃队列、不显示在队列条里。
+- **agent 通道**：`POST /prompt-board/canvas/run`，请求体带 `"source": "agent"`（不填默认 `"user"`；前端页面只会发 `"user"`）。若 agent 直接 POST ComfyUI 8188，则不进入本队列，只被当作外部任务避让。
+- 同源校验沿用旧画板：带 `Origin` 且与 `Host` 不一致回 `403 cross_origin`；`Origin: null` 直接拒；**没有 `Origin` 请求头的本机调用（脚本 / curl）直接放行**——所以本机 agent 脚本可以不带 Origin 调 `/canvas/run`。
+- 竞态提醒：调度器在两个 tick 之间若恰好有人直连 ComfyUI，可能有一张用户任务先被送进 ComfyUI；此时后到的 agent 任务会排在它后面（运行中的不抢占）。窗口是毫秒级；**要精确执行 agent 优先与公平上限，agent 应走 `/canvas/run` 的 agent 通道**，不要直连 8188。
+- 0.4.0 **没有**注册 DSH 工具/命令（插件只注入 `webServer`）；agent 走 HTTP 接口。
+
+### 4.3 队列条（底部）
+
+| 区域 | 内容 |
+|---|---|
+| 运行中 | 来源标记（`agent` / `用户`）、label、状态、进度条与百分比（WebSocket 进度可用时）、「取消」按钮；空闲时显示「GPU 空闲，没有在跑的任务」 |
+| 等待中 | `#位置`、来源（agent 标「agent（优先）」）、label、「取消」按钮 |
+| 最近 | 最近 6 条的终态与 label（失败/丢失显示原因前 80 字） |
+| 计数 | `排队 N · agent A · 用户 U` |
+| 其他 | 「外部任务占用中」标记、最后一条队列错误、`updatedAt` 时间 |
+
+### 4.4 取消语义
+
+| 任务状态 | 取消行为 |
+|---|---|
+| **排队中**（pending） | 直接从队列移除，状态标 `canceled` |
+| **运行中**（running） | 调 ComfyUI `POST /api/jobs/{promptId}/cancel`（原子，仅作用于该 promptId，不会中断整机）。ComfyUI 返回 `cancelled: true` → 本地标 `canceled`；返回 404（版本过旧）→ `502 cancel_unsupported`，**不假装取消成功**，提示去 ComfyUI 界面手动停止；返回 200 但 `cancelled !== true`（多半刚好跑完）→ 去 `/history` 对账：有结果就按 `done`/`error` 结算，否则回 `409 not_running` |
+| 已结束 / 不存在 | `404 unknown_job` |
+| 缺 `jobId` | `400 missing_job_id` |
+
+- 队列条里**运行中与等待中的每一条**都能点取消（包括 agent 任务）；顶栏「■ 停止」取消的是队列当前 running 的那一条（队列空闲时禁用）。
+- 当前本机 ComfyUI 版本（0.43.x）已支持 `/api/jobs/{id}/cancel`；旧版本会走 `cancel_unsupported`。
+
+### 4.5 持久化与重启恢复
+
+- 队列每次变化都落盘到 **`stateDir/canvas-queue.json`**（先写临时文件再 rename；写失败只 warn，不影响运行）。
+- 文件内容：`{ version: 1, jobs: [...], recent: [...], consecutiveAgent, savedAt }`；`jobs` 里是 running 与 pending（带完整 `apiPrompt` 以便恢复后继续提交），`recent` 最多 20 条终态（不带 `apiPrompt`）；`consecutiveAgent` 也一起保存。
+- 重启后恢复流程：读文件（损坏/格式异常 → 忽略并重建，记一条 warn）→ 只允许一个 running（多出来的降级为 queued）→ **启动对账**：
+  - 恢复的 running 仍在 ComfyUI `/queue` 里 → 保持 running 继续跟踪；
+  - 不在 `/queue` 但 `/history` 有记录 → 直接结算（`done` / `error`，带出图）；
+  - `/queue` 与 `/history` 都没有 → 标 `lost`（`job_lost`）；
+  - ComfyUI 离线 → 保持原状，等下一轮 ticker 再对账。
+- 等待中的任务恢复后继续排队，等 ComfyUI 空闲按同样规则派发。
+
+### 4.6 错误响应与错误码
+
+画布路由失败统一回 `{ ok: false, code, error, ... }`；前端按 `code` 查 `CANVAS_ERR_TEXT` 显示中文/英文文案（未知 code 退回 `data.error`，再退回 HTTP 状态）。常用错误码：
+
+| code | HTTP | 触发场景 |
+|---|---|---|
+| `comfy_offline` | 503 | `/canvas/object-info` 拿不到节点库且没有内存/磁盘缓存（ComfyUI 未连接） |
+| `models_failed` | 500 | `/canvas/models` 内部失败 |
+| `object_info_failed` | 500 | `/canvas/object-info` 内部失败 |
+| `template_failed` | 500 | 快捷模板生成时抛出无稳定 code 的异常 |
+| `missing_canvas_state` | 400 | 快捷模式缺 `state`，或 `state` 里既没 `templateId` 也没 `family` |
+| `bad_state` | 400 | `state` 无法序列化或不是对象 |
+| `unknown_template` | 400 | 模板 id 不存在，或 `family` / `base.family` 与模板不一致 |
+| `unknown_base_model` | 400 | 底模文件不在 catalog 该家族清单里 |
+| `bad_source` | 400 | `source` 不是 `user` / `agent` |
+| `bad_mode` | 400 | `mode` 不是 `quick` / `full` |
+| `missing_graph` | 400 | 全功能模式缺 `graph`（或 `/convert` 缺 `graph`） |
+| `empty_graph` | 400 | 模板/节点图没有可提交的节点 |
+| `convert_failed` | 400 | `uiToApi` 抛错或没返回 API 工作流 |
+| `missing_workflow_id` | 400 | `/canvas/workflow` 缺 `id` |
+| `workflow_not_found` | 404 | 已存工作流列表里找不到该 id |
+| `workflow_file_missing` | 404 | 工作流条目没有 `path`，或文件读不到 |
+| `workflow_path_forbidden` | 403 | `/canvas/workflow` 的 `path` 落在了配置的工作流目录白名单之外（挡路径穿越 / 符号链接逃逸） |
+| `unknown_family` | 404 | `/canvas/starter` 的 `family` 不在底层家族清单里（`/canvas/run` 快捷模式同名 code 为 400） |
+| `starter_unavailable` | 500 | `/canvas/starter` 生成启动工作流失败（catalog 为空或模板没生成节点） |
+| `workflow_disabled` | 400 | `/canvas/run` 选了已标注 `disabled` 的工作流 |
+| `workflow_ui_format` | 400 | 选了 UI 格式工作流（`/canvas/quick-template` 与 `/canvas/run` 都拒绝） |
+| `workflow_parse_failed` | 500 | 工作流 JSON 解析失败（文件损坏） |
+| `queue_full` | 429 | 等待队列已满（20） |
+| `missing_job_id` | 400 | `/canvas/cancel` 缺 `jobId` |
+| `unknown_job` | 404 | 取消的任务不存在或已清理 |
+| `not_running` | 409 | 运行中取消时任务刚好已结束 |
+| `cancel_unsupported` | 502 | ComfyUI 没有 `/api/jobs/{id}/cancel`（版本旧） |
+| `cancel_failed` | 500 | 取消请求网络失败或 ComfyUI 返回非 2xx |
+| `enqueue_failed` | 500 | 入队过程异常 |
+| `body_too_large` | 413 | 请求体超限（`/canvas/run` 上限 8 MiB；`/canvas/convert` 等走默认 2 MiB） |
+| `bad_json` / `bad_body` | 400 | 请求体不是合法 JSON 或读流失败 |
+| `cross_origin` / `bad_origin` | 403 | 同源校验失败 |
+| `method_not_allowed` | 405 | 方法不对 |
+| `internal_error` | 500 | 未预期异常 |
+
+队列任务自身还会带 `errorCode`（出现在队列快照的 `running` / `recent` 里，不是 HTTP 响应）：`comfy_rejected`、`comfy_no_prompt_id`、`comfy_error`、`job_lost`；`cancel_unsupported` / `not_running` 也会以 HTTP 码形式返回给取消调用方。
+
+---
+
+## 5. Host 路由表（11 条）
+
+全部在 `lib/canvas-routes.js` 注册，路径前缀 `/prompt-board/canvas/`，走旧画板同一套 `sameOriginAllowed` / `sendJson` / `fail` 约定；请求体与响应均为 JSON。失败一律 `{ ok: false, code, error, ... }`。
+
+| 方法 | 路径 | 用途 | 关键响应字段 / 错误 |
+|---|---|---|---|
+| GET | `/prompt-board/canvas/boot` | 画布页启动信息 | `ok`、`comfyUrl`、`comfyOk`、`comfy:{ok,url,error?}`、`catalogVersion`、`templates:[{id,family,label,negativeSupport,defaults}]`、`nodeDescriptions:{节点类型:中文简介}`、`nodeCategories:{分类:中文标签}`、`env`（宿主 env-probe 结果，可为 null）、`queue`（队列快照） |
+| GET | `/prompt-board/canvas/models`（`?refresh=1` 强制刷新） | 底模家族 / LoRA / 采样器 / 调度器清单 | `ok`、`source`（`live` / `cache` / `seed`）、`fetchedAt`、`offline`、`catalogVersion`、`families[]`（含 `models[{name,available}]`、`templates[]`）、`loras[{name,file,folder,family,label,compat,note?,desc?}]`、`samplers[]`、`schedulers[]`、`nodeDescriptions`；失败 `500 models_failed` |
+| GET | `/prompt-board/canvas/object-info`（`?refresh=1` 强制刷新） | ComfyUI 节点库（全功能画布用） | `ok`、`objectInfo`、`source`、`fetchedAt`、`offline`；离线但有旧缓存 → `200` + `offline:true`；无任何缓存 → `503 comfy_offline`；内部失败 `500 object_info_failed` |
+| GET | `/prompt-board/canvas/workflows` | 已存工作流摘要列表 | `ok`、`workflows:[{id,name,format,baseModel,disabled,exists,warnings[]}]` |
+| GET | `/prompt-board/canvas/workflow?id=<id>`（前缀路由） | 读某条已存工作流完整 JSON | `ok`、`workflow:{id,name,format,data,fileMtime}`；缺 id `400 missing_workflow_id`；找不到 `404 workflow_not_found`；文件读不到 `404 workflow_file_missing` |
+| GET | `/prompt-board/canvas/starter`（`?family=<家族>&prompt=<可选正向词>`） | 生成一条可直接运行的文生图启动工作流（API prompt） | `ok`、`family`（默认 `krea2`，否则第一个家族）、`templateId`、`label`、`api`、`warnings[]`；未知家族 `404 unknown_family`；catalog 缺失 `500 starter_unavailable` |
+| GET | `/prompt-board/canvas/quick-template?id=<工作流 id>` | 快捷画布「工作流模式」：分析一条已存工作流，返回可编辑字段与当前值 | `ok`、`id`、`name`、`label`、`kind`、`baseModel`、`family`、`notes[]`、`supports{prompt,negative,seed,steps,cfg,size,prefix,lora,model,sampler,scheduler,denoise}`、`values{prompt,sampler,refs[],loras[],model{current,nodeId,key,options[]},prefix}`、`warnings[]`；缺 id `400 missing_workflow_id`；找不到 `404 workflow_not_found`；UI 格式 `400 workflow_ui_format`；文件缺失 `404 workflow_file_missing` |
+| POST | `/prompt-board/canvas/convert` | 把前端节点图（UI 格式）转成 API prompt（导出 API JSON 用） | 请求 `{graph}`；`ok`、`api`、`warnings[]`；缺图 `400 missing_graph`、转换失败 `400 convert_failed`、请求体上限默认 `maxBodyBytes` |
+| POST | `/prompt-board/canvas/run` | 提交任务入队（用户/agent 共用） | 请求 `{source?, mode?, state?, graph?, label?}`；`ok`、`job:{jobId,status,position?,source,label}`、`warnings[]`、`queue`；`mode` 缺省时有 `state` 按 quick、有 `graph` 按 full；请求体上限 8 MiB |
+| GET | `/prompt-board/canvas/queue` | 读队列快照 | `ok` + 快照：`updatedAt`、`comfyUrl`、`running`、`pending[]`、`recent[]`、`counts:{queued,agentQueued,userQueued}`、`waitingExternal`、`fairness:{maxAgentBurst,consecutiveAgent}`、`lastError?` |
+| POST | `/prompt-board/canvas/cancel` | 取消任务 | 请求 `{jobId}`；`ok`、`canceled:true`、`job`、`queue`；失败 `400 missing_job_id` / `404 unknown_job` / `409 not_running` / `502 cancel_unsupported` / `500 cancel_failed` |
+
+`running` 快照：`{jobId, source, label, status, promptId, createdAt, startedAt, progress, images, warnings?}`；`pending` 项：`{jobId, source, label, position, createdAt, warnings?}`；`recent` 项：`{jobId, source, label, status, promptId, images, createdAt, startedAt, finishedAt, error?, errorCode?, meta?, warnings?}`。
+
+旧的 22 条路由（`index.js` 15 条 + `lib/refimage.js` 7 条）路径与行为均未改动；加上画布 11 条，插件现在共注册 **33 条**路由。
+
+---
+
+## 6. 数据来源与离线行为
+
+> **画布复用旧画板的基础设施，不另起一套。** 它和提示词画板是同一个插件（`dsh-prompt-board`），
+> 下面这些能力全部来自旧画板已有模块，画布只是调用：
+>
+> | 能力 | 旧插件的实现 | 画布怎么用 |
+> |---|---|---|
+> | ComfyUI 端口自动发现 | `lib/comfy-discover.js` + `comfyAlive()`（配置地址不通时扫本机监听端口，命中就改运行时 `CFG.comfyUrl`，不写回配置；失败 15 秒负缓存） | `/canvas/boot` 调 `comfyAlive()`，前端状态条显示真实地址与「端口自动发现」标记；`/canvas/run` 入队前强制探一次，保证和旧画板看的是同一个 ComfyUI |
+> | 工作流目录实时扫描 | `lib/sync.js`（文件监听 + `lib/scan-workflows.js`，成功才写 `stateDir/workflows.json`） | `/canvas/workflows` 先催 `SYNCER.refresh()` 再读索引——往目录里新丢的 JSON 不用重启就能出现在「已存工作流」里 |
+> | 环境探测 | `lib/env-probe.js`（`/system_stats` 版本/显存 + 各模型目录是否就位 + hints） | `/canvas/boot` 返回 `env` 字段（`skipModels:true`，模型清单画布自己有），30 秒缓存；`level:"error"` 的 hint 在页面顶部提示 |
+> | 词库 | `/prompt-board/library` | 画布「词库」页直接读它，不复制一份 |
+> | 参考图上传 | `/prompt-board/ref-import`（`source:"upload"`，dataUrl → 写进 ComfyUI `input/`，32MB 上限，png/jpg/webp 文件头校验） | `LoadImage` 节点上的「上传」按钮；传完把文件名写回节点控件 |
+> | 参考图选图 | `/prompt-board/poses` + `/prompt-board/pose-img`（姿势库，分类/分页）、`/prompt-board/attachments` + `/prompt-board/attachment-img`（对话附件）、`/prompt-board/refs` + `/prompt-board/ref-img`（ComfyUI input 目录）；姿势/附件选择走 `/prompt-board/ref-import` | 快捷画布工作流参考图槽位与全功能画布 `LoadImage` 的「选图」共用同一套三来源选择器与旧画板角色判据（姿势图→默认姿势库），不另起一套参考图库 |
+> | 出图代理 | `/prompt-board/img?filename=&subfolder=&type=` | 画布所有缩略图/大图都走它（含 `type=output`） |
+> | 进度跟踪 | `lib/progress-tracker`（WS + `/history` 兜底） | 队列的 `progress` 字段来自它；画布只做百分比渲染 |
+> | 节点 / LoRA 简介 | 随包 `data/canvas-descriptions.json`（1039 节点中文简介 + 224 分类中文标签 + 53 LoRA 简介；`stateDir/canvas-descriptions.json` 可整份覆盖） | Host 的 `/canvas/models` 给每枚 LoRA 挂 `desc`、`/canvas/boot` 返回 `nodeDescriptions` / `nodeCategories`；前端节点卡片、节点库、LoRA 页与快捷画布 LoRA 卡片显示 |
+>
+> 所以画布**没有**自己的端口扫描、工作流扫描、模型目录探测、图片服务。这些都只有一份实现。
+
+### 6.1 节点库 `/object_info`
+
+| 行为 | 细节 |
+|---|---|
+| 数据来源 | 实时 `GET {comfyUrl}/object_info`（超时 15 秒） |
+| 内存缓存 | 30 秒 TTL；并发请求 in-flight 去重；`?refresh=1` 或前端「刷新」绕过缓存 |
+| 磁盘缓存 | 成功抓取后写 `stateDir/canvas-object-info.json`（`{fetchedAt, objectInfo}`，tmp + rename） |
+| 失败降级顺序 | 内存旧值 → 磁盘缓存 → 无缓存。用旧缓存时返回 `ok:false` + `source:"cache"` + `offline:true`，路由层转成 `200 { ok:true, offline:true, objectInfo }`；**无任何缓存时 `/canvas/object-info` 回 `503 comfy_offline`** |
+| 用途 | 全功能画布的节点定义（控件、端口、类型）、快捷画布的模型/LoRA/采样器清单、全功能运行/转换时的 `uiToApi` |
+
+### 6.2 模型清单 `/canvas/models`
+
+返回的 `source` 三种值：
+
+| source | 含义 | 界面表现 |
+|---|---|---|
+| `live` | 刚从 `/object_info` 抓取 | 底模页标签「实时」+ 更新时间 |
+| `cache` | 用了 30 秒内的内存缓存（ComfyUI 在线时）或内存/磁盘里的旧 `/object_info`（ComfyUI 离线，`offline: true`） | 标签「缓存」；离线时另显示「ComfyUI 未连接（显示上次缓存清单）」 |
+| `seed` | 完全没有 `/object_info`，按随包 catalog 生成 | 标签「种子清单」；LoRA 的 `name` 是 `文件夹/文件名`，**只能展示、不能运行** |
+
+- 在线时：底模可选性（`available`）与 LoRA 列表都以 `/object_info` 为准；catalog 只提供「谁属于哪个家族」的映射与兜底模型名。
+- `source` 只说明本次是否真的去抓了 `/object_info`；ComfyUI 连不连得上要看 `offline` 字段。
+- 采样器 / 调度器：在线取 `KSampler` 的 `sampler_name` / `scheduler` 选项；离线用 catalog 的 `samplersFallback`（`euler`、`euler_ancestral`、`er_sde`、`dpmpp_2m`、`dpmpp_2m_sde`、`ddim`）与 `schedulersFallback`（`simple`、`normal`、`beta`、`karras`）。
+- `getModels` 永不抛错：即使 ComfyUI 离线也返回 `200 ok:true` + `source: "seed"|"cache"`；模型清单里没有任何可用家族时页面显示「没有可用的底模家族」。
+
+### 6.3 catalog：`data/canvas-catalog.json`
+
+- 随包种子，字段：`version`、`verifiedAt`、`families`（4 个家族：id / label / loader / models / clip / clipType / vae / negative）、`loraGroups`（4 组 53 枚）、`loraOverrides`（人工校正，目前把 `qwen_MCNL_v1.0.safetensors` 归到 `qwen-image-2.1`）、`samplersFallback`、`schedulersFallback`。
+- 用户覆盖：把同名文件放到 **`stateDir/canvas-catalog.json`** 即可**整份替换**随包种子（适合加自己的模型/LoRA 分组）；覆盖文件损坏或不是对象时回退随包种子并记 warn。
+- 现场清单（2026-12-20 核对自本机 `D:/ComfyUI/ComfyUI_windows_portable/ComfyUI/models`）：4 个家族（模型文件见 §2.1）、有效 LoRA 53 枚（Krea2 16 / MOSS 6 / Qwen-Image 19 / SD15 12，按兼容家族归属 Qwen-Image 20 / Krea2 16 / MOSS 6 / SD15 11）。catalog 的 `version` 会出现在 `/canvas/boot` 的 `catalogVersion` 与 `/canvas/models` 的 `catalogVersion` 里；catalog 在服务启动后缓存，**改完需重载插件（或重启 DSH）生效**，只刷新页面不一定读到新内容。
+
+### 6.4 离线时各块的表现
+
+| 页面区域 | ComfyUI 离线时 |
+|---|---|
+| 顶栏状态灯 | 红点 +「ComfyUI 未连接」 |
+| 底模 / LoRA / 采样器 | 有旧缓存 → 列出缓存并标「缓存」；无缓存 → 列出 catalog 种子并标「种子清单」（LoRA 种子 `name` 不能运行） |
+| 节点库（全功能） | 有旧缓存 → 正常列出、可编辑；无缓存 → `503 comfy_offline`，节点库页显示错误 +「重试」，画布里已有/导入的节点按「未知节点」只读展示 |
+| 已存工作流 | 不依赖 ComfyUI（读 `workflows.json` 与磁盘文件），照常列出、载入、编辑、导出 |
+| 点「运行」 | `/canvas/run` 不先探活，条件满足就**照常入队**（`ok:true`）：快捷模式按当前 state + 模板生成；全功能模式仍会先取一次 `/object_info`，失败则拿空节点库转换（结果可能不完整，甚至 `convert_failed` / `empty_graph`）。入队后调度器发现连不上 ComfyUI 就把任务留在 queued 并记 `lastError`，队列条显示「队列错误：连不上 ComfyUI…」；ComfyUI 启动后自动派发（前提是清单/节点库也在线刷新过） |
+
+---
+
+## 7. 配置
+
+### 7.1 新增：`maxAgentBurst`
+
+| 项 | 说明 |
+|---|---|
+| 字段 | `maxAgentBurst`，非负整数，**默认 `3`** |
+| 作用 | 公平上限：有用户任务等待时，连续派发多少个 agent 任务后放 1 个用户任务（见 §4.2）；`0` = 有用户等待时始终优先用户 |
+| 读取位置 | `lib/canvas-routes.js` 的 `resolveBurst()`，直接从插件 `config` 读 |
+| 优先级 | `config.maxAgentBurst` > 环境变量 `PROMPT_BOARD_MAX_AGENT_BURST` > 默认 `3`（非法/负数/空串忽略，落到下一级） |
+
+```yaml
+- insert:
+    - id: dsh-prompt-board
+      name: dsh-prompt-board
+      config:
+        enabled: true
+        comfyUrl: http://127.0.0.1:8188
+        maxAgentBurst: 3
+```
+
+### 7.2 其余配置
+
+沿用旧画板：`comfyUrl`（画布的 ComfyUI 地址、模型/节点库抓取、队列提交、`/canvas/boot` 返回的 `comfyUrl` 都来自它）、`workflowDirs`（画布不直接用它；已存工作流走 `workflows.json` 索引）等，其余字段见 [`README.md`](../README.md#配置)。环境变量 `PROMPT_BOARD_COMFY_URL` 等照旧生效。
+
+**改配置后需要重载插件（插件页关/开）或重启 DSH**：`comfyUrl` 等在原插件启动时解析，`maxAgentBurst` 在画布服务创建时读取；环境变量随 DSH 进程，改后必须重启 DSH。
+
+---
+
+## 8. 启用 / 升级生效
+
+### 8.1 生效步骤
+
+本版在 Host 侧新增了 11 条路由（以及 `client.js` 里的左侧栏入口与主区页面注册），**只刷新页面不会出现画布**：
+
+1. 更新插件源码 / 包到 **0.4.0**（本机：`profile` 的 `profiles/desktop/node_modules/dsh-prompt-board` 是指向 `D:\dsh-plugins-src\dsh-prompt-board` 的符号链接，改 L4 源码即是更新已装版本；其他机器按 README 的安装方式更新）。
+2. **重载插件**：在 Plugins（插件）面板把 `dsh-prompt-board` **关掉再打开**；或者直接**重启 DSH**。
+3. **刷新页面**。
+4. 左侧栏出现「画布」行；点开是主区页面。旧画板的 3 个入口、浮层、22 条路由不受影响。
+
+> 如果没重载插件就刷新页面：页面里只有旧画板的代码，看不到「画布」；若前端已是新版而 Host 还没重载，画布路由会 404，页面提示「接口不存在：宿主版本可能太旧，还没挂载画布路由」。
+
+> **画布挂载失败不会拖垮旧画板。** `index.js` 用动态 `import()` 加载 `lib/canvas-routes.js`：这个模块自身出错（文件缺失、语法问题、依赖导入失败）只会让画布路由缺席，旧画板的 22 条路由与 3 个前端入口照常工作，宿主日志里留一条 `prompt-board 画布模块加载失败（旧画板不受影响）：…` 的警告。看到这条警告就说明画布没起来，旧功能是好的。
+
+### 8.2 数据放在哪
+
+| 数据 | 位置 |
+|---|---|
+| 队列状态 | `stateDir/canvas-queue.json` |
+| 节点库缓存 | `stateDir/canvas-object-info.json` |
+| 用户 catalog 覆盖（可选） | `stateDir/canvas-catalog.json` |
+| 已存工作流索引（画布读取） | 优先 `stateDir/workflows.json`，没有则读随包 `data/workflows.json` |
+| 词库 | 旧画板词库（`GET /prompt-board/library`，用户态 `userDir/library.json`；首次使用从随包 `data/library.json` 播种） |
+| 画布页面状态 | 浏览器 `localStorage` 的 `pb.canvas.v1`（不在磁盘上） |
+
+`stateDir` 的取值按 `lib/storage.js` 的规则：
+
+1. 环境变量 `PROMPT_BOARD_STATE_DIR`（`userDir` 对应 `PROMPT_BOARD_USER_DIR`）；
+2. `PROMPT_BOARD_DATA_DIR` 下的 `state/` 与 `user/` 子目录；
+3. **作者本机**保留原 L5 落点：`stateDir = D:\DeepSeekHar\_dshstate\prompt-board\`，`userDir = D:\DeepSeekHar\_dshdata\prompt-board\`；
+4. 其他机器：`~/.dsh/prompt-board/state` 与 `~/.dsh/prompt-board/user`；
+5. 都写不了时退回插件包内 `data/` 兜底（`/prompt-board/boot` 会告警：升级/重装会覆盖个人数据，请设 `PROMPT_BOARD_DATA_DIR` 等环境变量）。
+
+---
+
+## 9. 自检与验证
+
+全部离线可跑（命令里的 `node` 用 PATH 里的 Node ≥ 18 即可；作者机上它在 `D:\DeepSeekHar\node\node.exe`）：
+
+| 命令 | 验证什么 | 预期 |
+|---|---|---|
+| `node scripts/check-canvas-core.mjs` | `canvas-uiapi` / `canvas-templates` / `canvas-models` + catalog 的离线单测（模板状态→API、UI→API 转换、缓存 TTL/in-flight/降级、catalog 覆盖、与参考工作流全等、长尾控件 AUTOGROW/forceInput/自定义控件、Reroute 透传与 mode 2/4 旁路/静音、悬空引用不变量） | `结果：PASS 34 / FAIL 0`（本机有工作流库与 LoRA 目录时多跑静态一致性断言；没有则 SKIP，不算失败） |
+| `node scripts/check-canvas-queue.mjs` | 队列离线单测（假 ComfyUI：单飞、agent 优先、同通道 FIFO、公平上限、外部任务避让、取消、持久化恢复、对账、错误码、幽灵任务补偿、等待字段、savedAt/version/progress 校验、非图片输出边界） | `26 passed, 0 failed, 26 total` / `ALL PASS` |
+| `node scripts/check-canvas-routes.mjs` | 11 条画布路由的离线集成测试（假 helper + 真实队列模块，ComfyUI 地址指向不可达端口；boot 环境探测参数、工作流路径白名单、starter 启动工作流、节点/LoRA 简介、分类中文名、quick-template） | `RESULT 34 passed, 0 failed` |
+| `node scripts/check-canvas-features.mjs` | 新功能边界（简介数据契约、1039 节点全量中文、224 分类全中文、拖放 JSON 源码静态检查、资产工作要求、nodes 简介无 HTML、拖放大小/后缀白名单） | `RESULT 25 passed, 0 failed, 0 warned` |
+| `node scripts/check-canvas-quick-wf.mjs` | 快捷画布工作流模式（quick-template 字段与错误码、workflows 摘要增强、真实 `patchWorkflow` 写 prompt/ref/lora/model/seed、run quick + workflowId 入队与拒绝码） | `RESULT 43 passed, 0 failed`（缺工作流库/workflows.json 时 SKIP） |
+| `node scripts/check-canvas-workflows.mjs --index` | 全功能画布「已存工作流 → 节点图 → UI 格式 → uiToApi」roundtrip 保真（镜像前端 `canvasApiToGraph` / `canvasBuildUiExport`，与在线或缓存的 object_info 比对） | `RESULT 50 passed, 0 failed`（工作流库 41 条 + 索引里 ComfyUI 目录的 API 条目 9 条；UI 格式跳过；无 object_info 时 SKIP） |
+| `node scripts/check-canvas-e2e.mjs` | 真机逐类出图（需要 ComfyUI 8188 + 工作流库：i2i / edit / pose / inpaint / upscale / multistage 各跑一条，经转换后提交，验证出图并报告产物路径） | 全量 `RESULT 6 passed, 0 failed`（约 10 分钟；支持 `--only=tag`、`--timeout=` 默认 600 秒；ComfyUI 离线时 SKIP）。本轮 6 类已用手工 runner 全部真机跑通；脚本自身用 `--only=upscale` 实测 PASS |
+| `node scripts/compat-check.mjs --no-net` | 旧画板兼容层 + 语法 + 包元数据 + 物料（`--no-net` 跳过 ComfyUI 在线探测） | `合计 47 项：PASS 45 / WARN 1 / SKIP 1 — 可以发布` |
+| `node scripts/verify.mjs --no-net` | 一条命令跑完全部发布前检查（含 compat-check 全量、构建脚本 `--help`、`guard-workflows` 等） | `统计 58 项：PASS 56 / FAIL 0 / WARN 1 / SKIP 1`，退出码 0 |
+
+说明：
+
+- 唯一 WARN 是本机允许的：源码里的 `D:\` 硬编码默认值（都可被环境变量覆盖/有存在性门控）；干净机器上的项数会略有不同，**只要没有 FAIL 即通过**。
+- 上面是 2026-12-20 在本机实跑的结果；改动代码或数据后请重跑。五个离线 `check-canvas-*.mjs` 自检脚本会自建临时目录、跑完即删，不修改仓库数据（`check-canvas-e2e.mjs` 需 ComfyUI；默认不搬移产物，留在 ComfyUI 输出目录，只有显式设 `PROMPT_BOARD_E2E_SAVE_DIR` 才额外拷贝）。
+- **实验草稿清理（2026-12-20）**：工作流库 `_wfconfig/` 里 106 个实验对照/中间稿（cfg 扫描、A/B 对照、风格中间稿等）已移出并备份到 `D:/vibe-coding/生图/_bak/wfconfig-experiments-20261220-170602/`；库内只保留 README 收录的 41 个编号精选（Krea2/MOSS/Qwen/SAM/通用），状态索引重建为 58 条（41 库内 + 17 外部，0 missing）。清掉后 `guard-workflows` 0 硬错误、`verify` 全绿。
+- **真机出图已验证（2026-12-20）**：
+  - 内置模板 krea2/t2i 出图 `pbx_canvas_test_00001_.png`（1.6MB）；启动工作流 `GET /canvas/starter` 生成的 krea2 工作流出图 `pbx_starter_00001_.png`（1.1MB）。
+  - **全功能画布逐类真机**（API prompt 经 `uiToApi` 同链路、ComfyUI 8188）：`i2i-krea`（Krea2 图生图 62s）、`upscale`（Remacri 4K 16s）、`edit-qwen`（Qwen 编辑 305s）、`pose-qwen`（Qwen 姿势参考 ~350s，轮询超时但图已产出）、`inpaint-qwen`（Qwen 局部重绘 171s）、`3stage-krea`（Krea2 三阶段 90s）——6 类各出 1 张图、0 个非图片输出。产物留在 ComfyUI 输出目录（`krea_i2i_00002_`、`qwen_edit_00004_`、`posekit_photo_00001_`、`qwen_inpaint_00003_`、`DSH/34-upscale-4k_0000*_`、`krea3s_00002_`）。
+  - **快捷画布工作流模式真机**（走 Host 服务 + 真实队列 + patchWorkflow）：`34-upscale-remacri`（16s）与 `11-krea-i2i`（62s，含参考图 `photo_ref.png`/提示词/LoRA 权重/seed 修补）均 `status=done` 并拿到图，产物 `34-upscale-4k_0000*_` / `krea_i2i_00003_`（ComfyUI 输出目录）。
+- **真机取消在途 + 排队顺序（2026-12-20）**：用真实队列服务 + 真实 ComfyUI 8188 跑了一轮 17 项断言全过：① 提交慢任务 A 运行中，再提交用户 B 与 agent C —— pending 顺序为 **C（agent）在 B（user）前**；② 取消在途 A（`POST /canvas/cancel`）返回 200 `canceled:true`，A 进 recent 且 `status=canceled`，ComfyUI 队列里它的 prompt 确实消失；③ A 取消后自动派发 C（agent 优先），C 跑完才轮到 B，C/B 都正常出图；④ 全程 ComfyUI `queue_running` 始终 ≤1（无并发）；⑤ 取消排队中的 E → 从 pending 移除并进 recent(canceled)；收尾取消在途 D 成功。
+- **仍未逐一点验**：视频/音频/3D 输出（画布只收 `images`，已用队列单测钉住边界）；UI 格式工作流的嵌套子图转换仍有已知悬空引用（见 §10）。
+
+---
+
+## 10. 已知限制与后续可做
+
+**当前版本未支持 / 未做**：
+
+- **全功能画布是 MVP**，边界见 §3.5：没有节点旁路/静音开关、没有多选/框选、没有撤销/重做、没有节点分组/颜色/标题编辑；子图、Reroute、Primitive、Note 不做可视化编辑（只读展示 + 转换时由 Host 处理）。`LoadImage` 上传已支持（走旧插件 `ref-import`）。
+- **子图可视化暂不做**：`definitions` 透传、由 Host 的 `uiToApi` 展开；画布上只显示子图实例为只读未知节点。视频类与依赖官方前端私有控件的扩展节点也未专门验证。
+- **旧画板按钮不进队列**：旧 `/prompt-board/run` 保持直连；旧画板提交的任务以及 agent 直连 8188、ComfyUI 网页端提交的任务都只被当作「外部任务」避让，不受 agent 优先/公平上限约束。旧画板浮层仍只能提交 API 格式工作流，画布不受此限（UI 格式可载入编辑、转换再运行）。
+- **没有注册 DSH 工具/命令**：agent 提交走 `POST /prompt-board/canvas/run`（`source:"agent"`）；计划里的 `canvas_run` 工具、模板/预设管理（`preset` 路由）**当前版本未支持**。
+- **快捷画布**：内置模板仍只有 4 个家族文生图；但「工作流库」模式已覆盖全部已存 API 工作流（i2i / 编辑 / 局部重绘 / 放大 / 姿势 / 多阶段），支持参考图槽位选图/上传、提示词/采样参数/尺寸/前缀/LoRA 权重/同家族底模/采样器/降噪。**不能**在快捷模式里新增/删除节点、改连线、换节点类型或换 LoRA 文件（要改结构用全功能画布）；UI 格式工作流不进快捷选择器。
+- **UI 格式工作流的嵌套子图仍有已知悬空引用**（2026-12-20 扫描 131 个 UI 工作流发现 11 个）：子图实例输入口来源未加当前层前缀、子图输出源若是 Reroute/Primitive/mode 2/4 未追溯。Reroute/mode 2/4/UI-only 作为**普通节点**来源的悬空已修复并测试；嵌套子图属于后续项（遇到请用 ComfyUI 原生界面或全功能画布手动调整）。
+- **未发布到 npm / GitHub**：0.4.0 目前只在本机源码（L4），尚未发布（等审核/发布）；已装用户要靠重载插件生效（见 §8）。
+- **Windows 桌面版内嵌 ComfyUI 未做**：顶栏「在 ComfyUI 打开」只是新标签打开 `comfyUrl`，不内嵌 iframe。
+- **画布状态不是多标签隔离的**：同一浏览器的所有标签页共用 `pb.canvas.v1`，后写覆盖先写。
+- **队列状态单 Host 进程**：队列在 Host 进程内存 + 单份 `canvas-queue.json`；不要同时起两个 DSH 实例共用同一 `stateDir`（未验证，可能互相覆盖）。
+- **全功能转换依赖 `/object_info`**：节点库来自缓存/不可用时的转换可能不完整（会带 warning）；未知节点、动态控件与私有控件可能缺参数，遇到请在 ComfyUI 原生界面处理或补齐节点库后重试。
+- **离线时不能真出图**：`/canvas/run` 会先入队，但没 ComfyUI 就一直排队；离线种子清单里的 LoRA 名称仅展示、不能运行。
+
+**后续可做（按需排期）**：节点旁路/静音切换、多选与框选、撤销/重做、LoadImage 上传后的节点内预览、子图可视化、模板/预设、agent 工具入口、旧画板接入队列（需旭明确同意后改旧行为）、Windows 桌面版内嵌 ComfyUI。
+
+---
+
+## 11. 文件地图
+
+| 文件 | 变更 | 作用 |
+|---|---|---|
+| `lib/canvas-routes.js` | 新增 | 画布 Host 服务：11 条 `/prompt-board/canvas/*` 路由、错误码映射、请求体校验；快捷画布工作流模式（quick-template + run quick workflowId） |
+| `lib/canvas-quick-wf.js` | 新增 | 快捷画布工作流模式纯函数：工作流分类 `classifyKind`、主模型/采样节点定位、`analyzeWorkflow`（quick-template 描述）、`planWorkflowRun`（运行 payload 与 overrides 计划） |
+| `lib/canvas-queue.js` | 新增 | 共享队列调度器（单飞、agent 优先、公平上限、外部避让、取消、持久化、启动对账） |
+| `lib/canvas-templates.js` | 新增 | 4 个家族模板 `state → API prompt`、默认参数、参数 clamp |
+| `lib/canvas-models.js` | 新增 | catalog 加载/用户覆盖、`/object_info` 内存+磁盘缓存与降级、`/canvas/models` 汇总 |
+| `lib/canvas-uiapi.js` | 新增 | 纯函数 UI 格式工作流 → API prompt（从 `scripts/ui2api.mjs` 抽出的库版本：子图展开、widget 对齐、UI_ONLY 跳过、Primitive 字面量、mode 2/4 跳过；Reroute 透传、mode 4 旁路同类输入透传、mode 2 静音断开并告警、悬空引用消除） |
+| `data/canvas-catalog.json` | 新增 | 随包 catalog：4 家族、53 枚 LoRA 分组与兼容归属、`loraOverrides`、采样器/调度器离线兜底 |
+| `data/canvas-descriptions.json` | 新增 | 节点中文简介（1039 个节点类型全覆盖）+ 224 个分类中文标签 + LoRA 一句话简介（53 枚，实测/文件名推断标注） |
+| `scripts/check-canvas-core.mjs` | 新增 | 画布核心库 + catalog 离线自检（34 PASS；含长尾控件与悬空引用） |
+| `scripts/check-canvas-queue.mjs` | 新增 | 队列离线自检（26 PASS） |
+| `scripts/check-canvas-routes.mjs` | 新增 | 11 条路由离线集成自检（34 PASS） |
+| `scripts/check-canvas-features.mjs` | 新增 | 新功能边界自检（25 PASS） |
+| `scripts/check-canvas-quick-wf.mjs` | 新增 | 快捷画布工作流模式离线自检（43 PASS） |
+| `scripts/check-canvas-workflows.mjs` | 新增 | 已存工作流转换 roundtrip 回归（`--index` 156 PASS；`apiToGraph`/`buildUiExport`/`canonicalize` 可复用） |
+| `scripts/check-canvas-e2e.mjs` | 新增 | 全功能画布逐类真机出图 e2e（需 ComfyUI + 工作流库，6 类工作流；`--only=` 可选） |
+| `docs/CANVAS.md` | 新增 | 本文 |
+| `client.js` | **追加** | 画布组件（`CanvasPage` / 快捷画布（含工作流库模式、参考图卡片）/ 全功能画布 / 资产栏 / 侧栏面板 / 队列条）、`pbx-` 前缀 CSS、`prompt-canvas` locale、错误码文案 `CANVAS_ERR_TEXT`；`apply` 末尾注册 `sidebar.panellist`（order 2）与 `main`（key `prompt-board-canvas`）。旧画板代码未改 |
+| `index.js` | **追加** | `patchWorkflow` 加 export 并注入 canvas helper；`apply` 末尾新增 `ctx.effect` 调 `createCanvasService({ rawConfig, stateDir, pluginDir, helper, logger })` 并注册 11 条路由；旧 `routeSpecs` 与旧路由不动 |
+| `package.json` | 修改 | `version` → `0.4.0`；`files` 增加 `data/canvas-catalog.json`、`data/canvas-descriptions.json`（`lib`/`scripts`/`docs` 整目录本就包含） |
+| `README.md` | 修改 | 增加「画布（v0.4.0）」小节、更新路由数与相关说明 |
+
+---
+
+## 12. 常见问题（FAQ）
+
+| 症状 | 原因 / 怎么办 |
+|---|---|
+| 左侧栏没有「画布」 | 插件还没重载（本版新增了 Host 路由）。插件页关/开 `dsh-prompt-board` 或重启 DSH，再刷新页面 |
+| 画布页提示「接口不存在：宿主版本可能太旧」 | 前端已是新版、Host 未重载；同上 |
+| 页面顶部/队列条说连不上 ComfyUI | 启动 ComfyUI，确认 `http://127.0.0.1:8188/system_stats` 能打开；端口改过就改配置 `comfyUrl` 并重载插件/重启。离线时可用缓存清单，但不能真出图 |
+| 点了运行一直排队，队列条显示「外部任务占用中」 | 当前 ComfyUI `/queue` 里有别的任务（旧画板、agent 直连、ComfyUI 网页端）。调度器等它结束才会派发；要优先就取消或等它跑完 |
+| 点运行提示「队列已满」 | 等待队列已有 20 个任务；等跑完一些或先取消 |
+| LoRA 标签是「种子清单」，名字像 `SD15/xxx` | 当前离线、按 catalog 生成的种子清单：LoRA `name` 只是展示，不能运行。启动 ComfyUI 后在底模页点「刷新」，拿到实时清单再选 |
+| LoRA 标「待确认」/「未归类」 | 这是实时 `/object_info` 里有、但随包 catalog 未收录的 LoRA：能选，但兼容性未确认；可在 `stateDir/canvas-catalog.json` 里补进分组 |
+| 选了 SD15 的 LoRA 没效果 | SD1.5 模板不挂 LoRA（CheckpointLoaderSimple 链），提交时会被忽略并回 warning |
+| 负向框填了没效果 / 负向框不见了 | 当前模板（MOSS-Image / Krea2 turbo）未接负向；或工作流负向接到了单输出编码节点。工作流模式下 `cfg=1` 时会隐藏负向框并显示「cfg=1：负向提示词不生效」，把 CFG 调到 >1 后自动恢复；换 Qwen-Image-2.1 / SD1.5 模板或带独立负向槽的工作流 |
+| 全功能画布运行报 `convert_failed` / 节点只读带「!」 | 节点库没加载或节点类型不在当前 `/object_info` 里；启动 ComfyUI 后点节点库「重试」。Reroute / PrimitiveNode / Note 这类只读节点由 Host 转换处理，不影响运行 |
+| 取消运行中的任务报「版本过旧 / 取消不了」 | ComfyUI 不支持 `/api/jobs/{id}/cancel`（`cancel_unsupported`）；去 ComfyUI 界面手动停止 |
+| 全功能画布点词库没反应 | 词条写入的是**快捷画布**的正/负向框；切回「快捷画布」就能看到 |
+| 刷新/重启后画布上的图或参数丢了 | 画布状态存浏览器 `localStorage`（`pb.canvas.v1`）；换浏览器、清站点数据、无痕窗口会丢。全功能画布的图请用「导出工作流」存成文件 |
+| 重启 DSH 后队列里的任务状态变了 | 队列会与 ComfyUI `/queue`、`/history` 对账：已完成入 recent，找不到的标「任务丢失」`job_lost` |
+
+---
+
+*本文按 `dsh-prompt-board` 0.4.0 源码（`lib/canvas-*.js`、`index.js`、`client.js` 画布追加区、`scripts/check-canvas-*.mjs`、`package.json`）与 `data/canvas-catalog.json` 核对，实跑自检日期 2026-12-20。*

@@ -648,7 +648,7 @@ const LABELS = {
   // ComfyUI 默认空工作流（Z-Image 模板），缺模型且 disabled，只为消掉自检缺 label 提示
   "default-workflow": "通用·ComfyUI默认空工作流·不可用",
   "01-qwen-t2i": "真人·默认文生图最稳",
-  "02-qwen-t2i-negcfg3": "真人·负向生效版cfg3.0",
+  "02-qwen-t2i-negcfg3": "真人·默认文生图负向版cfg3.0",
   "03-qwen-edit": "通用·指令改图（需参考图）",
   "04-qwen-edit-keep": "通用·低重绘保原图（需参考图）",
   "05-qwen-faceswap": "通用·双图换脸保面部（需参考图）",
@@ -660,7 +660,7 @@ const LABELS = {
   "09c-dirty-moss-fast": "真人·脏感微调12步快出",
   "10-qwen-pose-ref": "真人·参考图锁姿势开箱可跑",
   "11-krea-i2i": "真人·Krea2图生图可调重绘（需参考图）",
-  "12-sam-auto-inpaint-fast": "通用·SAM自动重绘节点缺失·不可用",
+  "12-sam-auto-inpaint-fast": "通用·SAM抠衣重绘12步快出（需参考图）",
   "12-sam-auto-inpaint": "通用·SAM自动抠衣重绘（需参考图）",
   "13-krea2-3stage": "真人·Krea2三段放大1248宽",
   "14-sam-clothswap": "通用·SAM抠衣换装强重绘（需参考图）",
@@ -674,7 +674,7 @@ const LABELS = {
   "18-illustrious-checkpoint": "动漫·半写实厚涂·SDXL甜妹写真",
   "19-krea2-personalmix": "真人·Krea2换个人风格LoRA",
   "qwen21-mcnl": "真人·MCNL越狱版改Unchained解禁",
-  "qwen21-negcfg3": "真人·负向生效版cfg3.0",
+  "qwen21-negcfg3": "真人·Qwen越狱负向生效版cfg3.0",
   qwen21: "真人·Qwen越狱默认版",
   "moss-api": "真人·MOSS文生图25步标准版",
   "qwen21-api": "真人·Qwen旧版20步无LoRA",
@@ -694,6 +694,16 @@ const LABELS = {
   "22-pose-photo": "真人·线稿锁姿势负向真生效",
   "23-pose-anime-moss": "动漫·线稿锁姿势赛璐璐16步",
   "24-aurora-dual": "真人·极光旧梦光影双采",
+  "25-krea2-photo": "真人·Krea2+darkbrush写实默认",
+  "26-krea2-cel": "动漫·Krea2裸底座赛璐璐",
+  "27-moss-art": "插画·MOSS厚涂绘本",
+  "28-krea2-bluehour": "场景·Krea2蓝调建筑夜景",
+  "29-krea2-jade": "静物·Krea2青瓷静物",
+  "30-moss-cloudferry": "绘本·MOSS云海飞船跨页",
+  "31-aurora-original-dual": "动漫·极光造物成片默认（双采）",
+  "32-aurora-single": "动漫·极光造物快速草稿（单采8步）",
+  "33-aurora-i2i": "通用·极光旧梦图生图精修（需参考图）",
+  "34-upscale-remacri": "通用·4K超分默认Remacri+lanczos（需参考图）",
 };
 
 /** 每条的人工结论：status 覆写 / reason / fix / 额外 notes。key 用 name（id 有重名）。 */
@@ -705,16 +715,16 @@ const VERDICTS = {
     notes: ["cfg=3.0，负向 [4,1] 接的是 negative 槽，真正生效"],
   },
   "03-qwen-edit": {
-    fix: "把参考图上传到 ComfyUI 的 input\\ 并命名为 src.png（或把节点 10 的 image 改成已有文件名）",
+    fix: "参考图走节点 10 的 image，现指 input\\photo_ref.png（已存在）；换自己的图就传进 input\\ 并改该节点的 image",
   },
   "04-qwen-edit-keep": {
-    fix: "上传参考图为 input\\src.png；denoise 0.7 比 03 更保守，改动更小",
+    fix: "参考图走节点 10 的 image，现指 input\\photo_ref.png（已存在）；denoise 0.7 比 03 更保守，改动更小",
   },
   "05-qwen-faceswap": {
-    fix: "上传两张图：input\\body.png（身体/底图）+ input\\face.png（脸来源）",
+    fix: "两个 LoadImage 节点 10/12 现分别指 input\\photo_ref.png 与 input\\pose_ref.png（都已存在）；换图时改这两个节点的 image",
   },
   "06-qwen-inpaint": {
-    fix: "上传 input\\src.png 与 input\\mask.png（遮罩走 LoadImageMask，红色通道）",
+    fix: "节点 10 LoadImage 现指 input\\photo_ref.png、节点 14 LoadImageMask 现指 input\\pose_ref.png（都已存在）；换图时改这两个节点的 image（遮罩走 LoadImageMask，红色通道）",
   },
   "07-qwen-refine-2stage": {
     notes: ["两段 KSampler：节点 6 是 25 步初采，节点 32 是 12 步 denoise 0.35 细化；画板显示的是细化段"],
@@ -733,25 +743,26 @@ const VERDICTS = {
   "10-qwen-pose-ref": {
     notes: ["input\\pose_ref.png 已存在，可直接跑", "参考图走 TextEncodeQwenImage21 的 images.image_1"],
   },
-  "11-krea-i2i": { fix: "上传参考图为 input\\src.png；denoise 0.6 可调" },
+  "11-krea-i2i": { fix: "参考图走节点 10 的 image，现指 input\\photo_ref.png（已存在）；denoise 0.6 可调" },
   "12-sam-auto-inpaint-fast": {
     // 2026-12-13 已修：原 SAM2 节点（DownloadAndLoadSAM2Model / Sam2Segmentation）
     // 本机没装，已换成 comfyui_segment_anything 的 SAMModelLoader + GroundingDino
     // 文字定位链路（节点 20/21/22，23.mask 接 22 slot 0），模型与节点本机都在。
-    // 删掉写死的 reason，交给实时体检定档；参考图仍需上传 input\src.png。
-    notes: ["已改用 SAM1+GroundingDino 文字定位（原 SAM2 节点本机未装），上传 input\\src.png 即可跑"],
-    fix: "上传参考图为 input\\src.png（SAM/GroundingDINO 模型与节点都已就位）",
+    // 删掉写死的 reason，交给实时体检定档；节点 10 LoadImage 现指 input\photo_ref.png。
+    // 2026-12-20：label 仍沿用旧的「节点缺失·不可用」，已与 runnable 状态矛盾，改回功能名。
+    notes: ["已改用 SAM1+GroundingDino 文字定位（原 SAM2 节点本机未装）；节点 10 现指 input\\photo_ref.png（已存在），可直接跑"],
+    fix: "节点 10 的 image 现指 input\\photo_ref.png（已存在）；换自己的图上传到 input\\ 并改该节点（SAM/GroundingDINO 模型与节点都已就位）",
   },
-  "12-sam-auto-inpaint": { fix: "上传 input\\src.png（SAM/GroundingDINO 模型都已就位）" },
+  "12-sam-auto-inpaint": { fix: "节点 10 的 image 现指 input\\photo_ref.png（已存在）；SAM/GroundingDINO 模型都已就位" },
   "13-krea2-3stage": { notes: ["8 步首采 → 12 步分段二采(start_at_step 6) → lanczos 放大到 1248×1824"] },
-  "14-sam-clothswap": { fix: "上传 input\\cloth_src.png；GrowMask expand=10 / Feather 12 是最强重绘那版" },
-  "14b-sam-clothswap-safe": { fix: "上传 input\\src.png；expand=6、Feather 8、denoise 0.82" },
-  "14c-sam-clothswap-nogrow": { fix: "上传 input\\src.png；expand=0、不羽化，遮罩边界最硬" },
-  "14d-sam-clothswap-softedge": { fix: "上传 input\\src.png；遮罩经 ImageBlur(6,3) 再 ImageToMask 做柔边" },
-  "15-sam-bgswap": { fix: "上传 input\\bg_src.png；人物遮罩经 InvertMask 取背景，expand=-4 内缩" },
-  "16-sam-handfix": { fix: "上传 input\\hand_src.png；denoise 0.55 只动遮罩内" },
-  "17-auto-undress-low": { fix: "上传 input\\src_up.png；双遮罩（衣物 + 手部扣除）合成后重绘" },
-  "17-auto-undress-up": { fix: "上传 input\\src.png；双遮罩（上衣 + 手部扣除）合成后重绘" },
+  "14-sam-clothswap": { fix: "节点 10 LoadImage 现指 input\\ref_a_green.png（已存在）；GrowMask expand=10 / Feather 12 是最强重绘那版" },
+  "14b-sam-clothswap-safe": { fix: "节点 10 LoadImage 现指 input\\photo_ref.png（已存在）；expand=6、Feather 8、denoise 0.82" },
+  "14c-sam-clothswap-nogrow": { fix: "节点 10 LoadImage 现指 input\\photo_ref.png（已存在）；expand=0、不羽化，遮罩边界最硬" },
+  "14d-sam-clothswap-softedge": { fix: "节点 10 LoadImage 现指 input\\photo_ref.png（已存在）；遮罩经 ImageBlur(6,3) 再 ImageToMask 做柔边" },
+  "15-sam-bgswap": { fix: "节点 10 LoadImage 现指 input\\landscape_snow__00001_.png（已存在）；人物遮罩经 InvertMask 取背景，expand=-4 内缩" },
+  "16-sam-handfix": { fix: "节点 10 LoadImage 现指 input\\pose_ref.png（已存在）；denoise 0.55 只动遮罩内" },
+  "17-auto-undress-low": { fix: "节点 10 LoadImage 现指 input\\photo_ref.png（已存在）；双遮罩（衣物 + 手部扣除）合成后重绘" },
+  "17-auto-undress-up": { fix: "节点 10 LoadImage 现指 input\\photo_ref.png（已存在）；双遮罩（上衣 + 手部扣除）合成后重绘" },
   "18-illustrious-checkpoint": {
     notes: ["SDXL 整包 beretMixReal_v120VAE，CLIPSetLastLayer -2，euler_ancestral 30 步 cfg7"],
   },
@@ -778,6 +789,12 @@ const VERDICTS = {
     ],
   },
   "moss-api": { notes: ["带 SkipLayerGuidanceDiTSimple 单层 22（0→0.5），MOSS 官方跳层引导生效"] },
+  "moss-api-3": {
+    // 2026-12-20：ui2api 旧实现优先 widgets_values_named，把 UI 位置数组的
+    // 50 步 / CFG 3.0 / euler / simple 转成了 named 里的 25 步 / 2.5 / er_sde。
+    // 已修 ui2api（位置数组优先）并重转本 API 文件；此注留痕，防止再对不上。
+    notes: ["50 步 / CFG 3.0 / euler / simple；2026-12-20 按 UI 位置数组重转（旧 API 误写成 25 步 / 2.5 / er_sde）"],
+  },
   "qwen21-api": {
     // 2026-12-11 现场复核：节点 6 的 negative 已是 ["4",1]。这条比 01 号更旧——
     // 20 步 euler/simple、不挂 LoRA（model 直接接 ["1",0]），画质弱是设计如此，不是坏。
@@ -819,8 +836,8 @@ const VERDICTS = {
   },
   "MOSS-色彩深度控制": {
     reason:
-      "① format=ui 不能提交 API；② 子图 Geometry Estimation (MoGe 3) 里 LoadMoGeModel 的 model_name 枚举是空数组（options: []），models\\geometry_estimation\\ 下也只有占位文件，没有任何 moge 权重；③ 还缺两张图：input\\fashion_portrait_red_canyon.png 与 Painter 节点的 painter-81-*.png",
-    fix: "要跑得先补 MoGe 3 权重（moge_3_vitg_fp16.safetensors）到 models\\geometry_estimation\\，再补两张输入图，最后导出 API 格式",
+      "① format=ui 不能提交 API；② 子图 Geometry Estimation (MoGe 3) 里 LoadMoGeModel 的 model_name 枚举是空数组（live /object_info options: []），models\\geometry_estimation\\ 下只有占位文件、没有 moge 权重，而该子图经节点 79 接进 MOSSImageControl.depth_map（不是挂着的装饰节点），缺权重跑不了；③ 节点 81 Painter 的 painter-81-1793022443249.png 不在 input\\，但该节点没有任何连线、不阻塞执行；节点 55 LoadImage 用的 photo_ref.png 已在 input\\",
+    fix: "要跑得先补 MoGe 3 权重（moge_3_vitg_fp16.safetensors）到 models\\geometry_estimation\\，再在 ComfyUI 里「导出(API)」存成 api 格式",
   },
 };
 
@@ -989,6 +1006,12 @@ async function main() {
     // 标了待修但 status===runnable、且 patch 为空、且 fix 为空 → 自检失败。
     const claimsPending = /待修/.test(label);
     const hasRealProblem = status !== "runnable" || Boolean(v.fix) || Boolean(v.patch);
+    // 其它「结论性后缀」同样要有机检依据，否则手写的标签会在文件修好后继续骗人。
+    // 2026-12-20 实测：12-sam-auto-inpaint-fast 早在 12-13 修好（status=runnable、
+    // missingNodes=[]），label 却还挂着 ·不可用——旧闸门只查「待修」，漏了它。
+    const claimsUnavailable = /不可用/.test(label);
+    const claimsUiOnly = /仅UI/.test(label);
+    const claimsNeedsRef = /需参考图/.test(label);
 
     // ── patch ──
     let promptForPatch = null;
@@ -1032,6 +1055,18 @@ async function main() {
     if (claimsPending && !hasRealProblem && !patch) {
       staleLabels.push(`${w.name}：label 写了「待修」，但 status=runnable 且 fix/patch 全空`);
     }
+    // 「不可用」却在体检里 runnable → 标签过期（broken/fixable 才算真不可用）
+    if (claimsUnavailable && status === "runnable") {
+      staleLabels.push(`${w.name}：label 写了「不可用」，但体检 status=runnable`);
+    }
+    // 「仅UI」却已经是 api 格式 → 标签过期
+    if (claimsUiOnly && rec.format === "api") {
+      staleLabels.push(`${w.name}：label 写了「仅UI」，但 format=api`);
+    }
+    // 「需参考图」却没有 LoadImage/LoadImageMask → 标签过期
+    if (claimsNeedsRef && !rec.needsRef) {
+      staleLabels.push(`${w.name}：label 写了「需参考图」，但体检没有参考图节点（needsRef=false）`);
+    }
   }
 
   const stats = { runnable: 0, fixable: 0, broken: 0 };
@@ -1053,7 +1088,7 @@ async function main() {
     total: items.length,
     idCollisions: collisions,
     sensRule: "high=有解禁 LoRA 或解禁底座；mid=只有结构向 LoRA；low=纯底模或只有风格向 LoRA；blocked=跑不起来。判据只看节点上的真实值（lora_name / unet_name / ckpt_name / cfg / 负向槽），不读提示词与文件名备注。caveat 记「负向是否真生效」这类使用前提。",
-    labelRule: "英文名旁边的小括号内容，≤18 汉字；首段为风格前缀（真人· / 动漫· / 通用·），个别可加限定（如 动漫·半写实厚涂），后接功能描述；不可跑标 ·不可用 / ·需参考图 / ·仅UI / ·待修——但这些后缀必须有机检依据，见 staleLabels 闸门",
+    labelRule: "英文名旁边的小括号内容，≤18 汉字；首段为风格/主题前缀（真人· / 动漫· / 通用·，主题类可用 插画· / 场景· / 静物· / 绘本·），个别可加限定（如 动漫·半写实厚涂），后接功能描述；不可跑标 ·不可用 / ·仅UI / ·待修，需参考图标（需参考图）——这些结论性后缀必须有机检依据，见 staleLabels 闸门",
     staleLabels,
     items,
   };

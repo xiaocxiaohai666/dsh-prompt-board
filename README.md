@@ -5,6 +5,7 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 - Entry: an icon button at the top right of the conversation header; press **Esc** to close.
 - Requires a local ComfyUI (default `http://127.0.0.1:8188`).
 - Terms and the workflow index are read from the plugin's own `data/` directory.
+- Canvas (v0.4.0): a new left-sidebar entry with **Quick canvas** and **Full canvas** modes plus a shared, agent-prioritized job queue — see [docs/CANVAS.md](docs/CANVAS.md) (Chinese).
 
 > 仓库地址：https://github.com/xiaocxiaohai666/dsh-prompt-board
 
@@ -26,13 +27,26 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 - 同步：监听工作流源目录，磁盘上新增/删除工作流后列表自动跟着变。
 - 面板外观：拖左边缘改宽度（会记住）；底部滑块调面板底色透明度 35%–100%，文字始终不透明。
 
+## 画布（v0.4.0）
+
+- **入口**：左侧栏新增「画布」行（与插件市场同列），点开是主区页面；**双模式**——「快捷画布」（五类卡片：提示词 / 底模 / LoRA / 采样 / 输出；**两种来源**：4 个内置家族文生图模板 + 工作流库全部 API 格式已存工作流——i2i/编辑/局部重绘/放大/姿势/多阶段；参考图槽位与旧画板同源：**姿势库 / 对话里的图 / ComfyUI 已有 / 上传**，槽位按旧画板规则标「姿势图/遮罩图/人脸图…」）与「全功能画布」（从 ComfyUI `/object_info` 取全部节点，自由增删节点、连线、改控件，**节点可从节点库拖到画布上落点新建**，载入已存工作流、拖入/导入 JSON、一键载入启动工作流），顶栏有「运行 / 停止 / 在 ComfyUI 打开（新标签）」。
+- **独立出图队列**：画布任务进 Host 侧共享队列，不依赖会话或 agent 回合；任何时刻 GPU 只跑一张、运行中不抢占；agent 通道优先、同通道 FIFO，公平上限 `maxAgentBurst` 默认 3（有用户任务等待时，连续 3 个 agent 之后放 1 个用户任务）；外部任务（agent 直连 8188、旧画板 `/run`、ComfyUI 网页端）出现时调度器等待避让。
+- **旧功能不动**：旧画板 3 个入口与浮层、旧 22 条路由全部保留；旧 `/prompt-board/run` 保持直连、不接队列。
+- **复用旧画板的基础设施**：画布不另起一套——ComfyUI 端口自动发现（`lib/comfy-discover.js`）、工作流目录实时扫描（`lib/sync.js`，画布「重扫目录」会催它重扫）、环境探测（`lib/env-probe.js`）、词库、参考图（姿势库 `/prompt-board/poses`、对话附件 `/prompt-board/attachments`、ComfyUI input `/prompt-board/refs`、导入 `/prompt-board/ref-import`，角色判据同旧画板）、出图代理（`/prompt-board/img`）、进度跟踪（`lib/progress.js`）全部沿用旧实现，只有一份代码。
+- **资产工作栏**：右侧栏「资产」tab（快捷/全功能都有）网格展示最近完成的出图，点开看大图。数据源复用旧 `/prompt-board/live`，画布/旧画板/外部任务出的图都收进来；还能按来源筛选（全部/我的/Agent/外部）、**用作参考图**（填入全功能画布第一个 LoadImage 节点）、下载。
+- **拖入 JSON**：把 `.json` 工作流文件从桌面直接拖到画布上即导入成可见节点图（与「导入 JSON」同一条转换链；>10MB 报错、非 JSON 忽略）。
+- **节点与 LoRA 简介**：全功能画布每个节点卡片标题下显示**中文**简介——`data/canvas-descriptions.json` 覆盖本机 ComfyUI 全部 1039 个节点类型，没收录的新节点按中文分类兜底（英文原说明只放悬停提示）；节点库列表也显示简介并带中文分类名；LoRA 列表与快捷画布 LoRA 卡片显示一句话中文简介（53 枚）。
+- **空白画布一键启动工作流**：空白画布中央「✦ 载入启动工作流」按当前底模家族生成一条可直接运行的文生图工作流（`GET /prompt-board/canvas/starter`），转成节点图后点「运行」出图。
+- **升级生效**：本版新增了 Host 路由——装好后需**重载插件**（插件页关/开 `dsh-prompt-board`）或重启 DSH，并刷新页面，左侧栏才会出现「画布」。
+- 完整说明（双模式功能、快捷画布工作流模式、队列与错误码、11 条画布路由、数据来源与离线行为、配置、已知限制）见 [`docs/CANVAS.md`](docs/CANVAS.md)。
+
 ---
 
 ## 前置条件
 
 | 项 | 要求 |
 |---|---|
-| DSH | `dsh.engines.dsh` 声明为 `>=0.2.1-rc.1 <0.3.0`；插件要注册 `conversation.session.header.utilities` 与 `shell.overlay` 两个席位 |
+| DSH | `dsh.engines.dsh` 声明为 `>=0.2.1-rc.1 <0.3.0`；插件要注册 `conversation.session.header.utilities`、`conversation.hero.frame`、`shell.overlay`、`sidebar.panellist` 与 `main` 五个席位 |
 | ComfyUI | 必须在本机跑着，默认 `http://127.0.0.1:8188`。前端不直连它，一切经 Host 中转 |
 | Node | ≥ 18（`package.json` 的 `engines.node`）。只用于跑构建/自检脚本，插件运行时用 dsh 自带的运行时 |
 | 数据 | `data/library.json` 与 `data/workflows.json` 至少有一个可解析版本；没有时按「首次使用」一节处理 |
@@ -120,7 +134,7 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
 
 **只配 `comfyUrl` 与 `workflowDirs` 两项就能跑。** 其余路径都能推导：`comfyInputDir` 从 ComfyUI 根推、`attachmentsDir` 从 `$DSH_HOME` 推，`poseRoot` 是可选功能。装在非默认位置（`/opt/ComfyUI`、`E:\AI\ComfyUI`）时，把 `workflowDirs` 指对即可，`/prompt-board/env` 会反推出真正的安装根并显示在提示条里。上面两个路径仅为示意，按实际环境替换。
 
-九个字段（默认值取自 `index.js` 顶部的 `default*` 函数与 `resolveConfig`）：
+十个字段（前九个默认值取自 `index.js` 顶部的 `default*` 函数与 `resolveConfig`；`maxAgentBurst` 由 `lib/canvas-routes.js` 直接读取）：
 
 | 字段 | 类型 | 默认值 | 作用 |
 |---|---|---|---|
@@ -133,8 +147,9 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
 | `jobTtlMs` | number | `21600000`（6 小时） | 内存里任务记录的保留时长，超时清理 |
 | `draftTtlMs` | number | `600000`（10 分钟） | 草稿有效期。过期的草稿在 `/prompt-board/state` 里被丢弃，避免几小时前的推送突然改掉输入框 |
 | `maxJobs` | number | `500` | 任务记录条数上限，超了按开始时间从旧到新删 |
+| `maxAgentBurst` | number | `3`（环境变量 `PROMPT_BOARD_MAX_AGENT_BURST` 次之） | 画布公平上限：有用户任务等待时，连续派发多少个 agent 任务后放 1 个用户任务；`0` 表示有用户等待时始终优先用户。非负整数，改后需重载插件/重启 |
 
-共同规则：字符串留空 / 非数组 / 数字 ≤ 0 一律退回默认值，不抛错；路径配错不拦插件加载，而是收进 `warnings` 让 `/prompt-board/boot` 与 `/prompt-board/ping` 如实回报。
+共同规则（前九个字段）：字符串留空 / 非数组 / 数字 ≤ 0 一律退回默认值，不抛错；路径配错不拦插件加载，而是收进 `warnings` 让 `/prompt-board/boot` 与 `/prompt-board/ping` 如实回报。`maxAgentBurst` 例外：`0` 是合法取值（有用户等待时始终优先用户），负数与非数字才退回默认 3。
 
 ### 环境变量
 
@@ -150,6 +165,7 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
 | `PROMPT_BOARD_POSE_ROOT` | `poseRoot` |
 | `PROMPT_BOARD_ATTACHMENTS` | `attachmentsDir` |
 | `PROMPT_BOARD_LORA_ROOT` | LoRA 校验用的 `models/loras` 根（只影响告警文案校正，不影响出图） |
+| `PROMPT_BOARD_MAX_AGENT_BURST` | 画布队列公平上限 `maxAgentBurst`（默认 3） |
 
 构建与自检脚本（`scripts/*.mjs`）另有一组变量，跑 `<script> --help` 会列出该脚本支持的全部参数与当前生效值。
 
@@ -168,6 +184,7 @@ dsh plugin --profile web add "link:<clone 下来的绝对路径>"
 | `zh-map.json`、`zh-map-extra.json` | 人工确认的英文→中文对照（398 条国籍/族裔等专名） | **随包发布**，人工维护 |
 | `nsfw-map.json` | 成人向补充组（私处 / 乳首 / 阴毛，39 条）与胸型对照 | **随包发布**，人工维护 |
 | `vocab-local.json` | 本地素材库提取的词表（9 组 / 838 条），每条带 `src` 可溯源 | **随包发布**；`build-library.mjs` 会读它 |
+| `canvas-catalog.json` | 画布随包 catalog：4 个底模家族、4 组 53 枚 LoRA 与兼容归属（`qwen_MCNL_v1.0` 归 Qwen-Image-2.1）、采样器/调度器离线兜底 | **随包发布**；用户可放 `stateDir/canvas-catalog.json` 整份覆盖（见 `docs/CANVAS.md`） |
 | `library.example.json`、`workflows.example.json` | 小规模示例（14 组 / 74 条词 + 2 条工作流条目） | 手写，随仓库提交 |
 
 四个构建脚本只读源目录、只覆盖写自己的输出，不改任何既有词库或工作流。**唯一要注意的是 `build-library.mjs` 的输出名就是 `data/library.json`，会把随包默认词库换成按本地素材生成的那份**——重生成前先 `cp data/library.json data/library.local-bak.json` 留一份（`.gitignore` 已覆盖这个名字）。
@@ -332,7 +349,8 @@ node scripts/ui2api.mjs --scan
 
 | 节点 | 处理 | 为什么 |
 |---|---|---|
-| `widgets_values_named` 存在的节点 | **优先用它**，不用位置数组 | 位置数组遇 `COMFY_DYNAMICCOMBO_V3` 这类"一个 widget 展开成多个子键"必然错位。实测 `TextGenerate` 的 `0.95` 被写给了 `mtp` |
+| 同时有 `widgets_values_named` 和位置数组的普通节点 | **位置数组优先**（按 `/object_info` 的 widgetOrder 对齐），位置数组缺的键才用 named 补 | ComfyUI 前端只认 `widgets_values` 位置数组，named 只是便利视图、可能过期。2026-12-20 实测：`MOSS-文生图-扁平版.json` 的 named 写 25 步/2.5/er_sde，位置数组与节点说明都是 50 步/3.0/euler；旧实现按 named 转出的 API 参数与 label 冲突 |
+| `COMFY_DYNAMICCOMBO_V3` 这类"一个 widget 展开成多个子键"的节点 | 仍以 `widgets_values_named` 为准 | 位置数组在这种节点上会错位。实测 `TextGenerate` 的 `0.95` 被写给了 `mtp` |
 | `PrimitiveNode` | 收成「id → 字面量」映射，**不产出节点** | 丢了它会让下游指向不存在的 id（实测报 `'18/13'`、`'25'`） |
 | `ImageCompare` / `Painter` / `CreateBoundingBoxes` | **整节点丢弃** | 必填输入（`compare_view` / `editor_state` / `last_incoming`）是浏览器内存里的编辑器状态，无法序列化 |
 | `PreviewAny` | **必须保留** | 它输出 STRING 且会被 `CLIPTextEncode` 消费；丢了会让下游断链（实测报 `'18/13'`） |
@@ -481,15 +499,18 @@ ComfyUI 不在默认位置时，只需把 `workflowDirs` 指对，`/prompt-board
 
 ## HTTP 接口
 
-Host 侧注册 `webServer.register`，全部走同源校验：带 `Origin` 且与 `Host` 不一致时回 `403 cross_origin`。共 19 条。
+Host 侧注册 `webServer.register`，全部走同源校验：带 `Origin` 且与 `Host` 不一致时回 `403 cross_origin`。共 33 条（旧画板 22 条 + 画布 11 条）。
 
-**`index.js` 的 `routeSpecs`（12 条）**
+**`index.js` 的 `routeSpecs`（15 条）**
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
 | GET | `/prompt-board/boot` | 一次取齐：词库、工作流索引、ComfyUI 是否在线、姿势分类与总数、工作流中文标注、参考图槽位、数据文件版本（mtime）、功能开关、配置健康度 `warnings` |
+| GET | `/prompt-board/checks` | 后台体检快照：工作流元信息与 guard 结果、存储落点（`stateDir`/`userDir`/是否退回随包目录） |
+| GET | `/prompt-board/update` | 检查 npm 上的新版本（只对 npm 包名安装的副本生效；查询失败静默返回 `updateAvailable: false`） |
 | GET | `/prompt-board/state` | 轮询用：数据版本、当前任务进度、待取草稿、ComfyUI 在线状态 |
 | POST | `/prompt-board/draft` | 推一份草稿（`workflowId`、`positive`、`negative`、`seed`、`steps`、`size`、`refImage`、`note`），画板下一轮取走并填进输入框 |
+| GET / POST | `/prompt-board/personal` | 读写用户个人数据 `personal.json`（GET 读；POST 只接受 `runs` / `presets` / `recent` / `favorites` 四个数组字段） |
 | GET / POST | `/prompt-board/library` | GET 读词库；POST 整体写词库（写前备份 `library.bak-<时间戳>.json`，先写临时文件再 rename，并校验 `terms` 非空、每条有 `en`、`group` 必须在 `groups` 里存在） |
 | GET | `/prompt-board/workflows` | 读工作流索引 |
 | POST | `/prompt-board/run` | 提交任务：按 `workflowId`（先匹配 `name` 再退回 `id`）读工作流 JSON、写入提示词与参数、修正 `lora_name` 斜杠、POST 给 ComfyUI，返回 `promptId` 与被跳过的字段 `skipped` |
@@ -512,6 +533,8 @@ Host 侧注册 `webServer.register`，全部走同源校验：带 `Origin` 且�
 | GET | `/prompt-board/attachments` | 列出对话附件里的图片 |
 | GET | `/prompt-board/attachment-img` | 代理单张附件图，`sha` 或 `name` |
 
+**画布 `lib/canvas-routes.js` 注册的 11 条**（路径前缀 `/prompt-board/`，明细与字段见 [`docs/CANVAS.md`](docs/CANVAS.md) §5）：`GET /canvas/boot`、`GET /canvas/models`、`GET /canvas/object-info`、`GET /canvas/workflows`、`GET /canvas/workflow?id=`、`GET /canvas/starter`、`GET /canvas/quick-template?id=`、`POST /canvas/convert`、`POST /canvas/run`、`GET /canvas/queue`、`POST /canvas/cancel`。
+
 错误统一为 `{ ok: false, code, error, ... }`，`code` 可分类显示（`no_workflows`、`workflow_not_found`、`workflow_ui_format`、`comfy_offline`、`comfy_rejected`、`workflow_file_missing` 等）。环境探测那条不报错，任何一项探不到都只把原因写进 `hints`，保证面板总能拿到可渲染的数据。
 
 ---
@@ -526,10 +549,11 @@ Host 侧注册 `webServer.register`，全部走同源校验：带 `Origin` 且�
 | 提交被拒或运行报错 `Invalid image file` | 工作流 `LoadImage` 节点的默认文件名（`src.png` / `body.png` 之类）在本机 `input` 目录里不存在 | 在「参考图」里选一张，或用 `/prompt-board/ref-import` 导入。`/prompt-board/boot` 的 `refSlots` 已经标了每个槽位 `missing: true`，选好后变 `false` |
 | 出图页显示「任务已丢失」 | `/prompt-board/job` 在 ComfyUI 的 `/history` 和 `/queue` 里都找不到这个 `promptId`——通常是 ComfyUI 重启过、历史被清过 | 重新提交即可。这个状态是刻意的，不会一直报 `running` 把运行按钮永久灰掉 |
 | 工作流分页提示「该工作流是 UI 格式，不能提交」 | `workflows.json` 里这条 `format` 不是 `api`。UI 格式只能在 ComfyUI 界面里打开 | 在 ComfyUI 里用「导出（API）」重新存一份 API 格式 JSON，再跑 `node scripts/build-workflows.mjs` 重建索引，或手工把该条的 `path` 指到 API 文件 |
-| 面板打不开 / 标题栏图标消失 | 宿主升级后 `conversation.session.header.utilities` 或 `shell.overlay` 席位改名/移位，或主题令牌缺失 | 跑 `node scripts/compat-check.mjs`（`node scripts/verify.mjs` 也会包它）：它会逐项检查 `dsh.engines.dsh` 是否仍覆盖宿主版本、两个 slot 是否还在官方目录、用到的 16 个主题令牌、`webServer.register` 与 `locale.register/bind` 是否还在。哪项 `FAIL` 就按它指的名字改 |
+| 面板打不开 / 标题栏图标消失 | 宿主升级后 `conversation.session.header.utilities` 或 `shell.overlay` 席位改名/移位，或主题令牌缺失 | 跑 `node scripts/compat-check.mjs`（`node scripts/verify.mjs` 也会包它）：它会逐项检查 `dsh.engines.dsh` 是否仍覆盖宿主版本、5 个 slot 是否还在官方目录、用到的 16 个主题令牌、`webServer.register` 与 `locale.register/bind` 是否还在。哪项 `FAIL` 就按它指的名字改 |
+| 左侧栏没有「画布」/ 画布页提示「接口不存在：宿主版本可能太旧」 | v0.4.0 新增了 Host 路由，只刷新页面不会加载 | 在插件页把 `dsh-prompt-board` 关掉再打开，或重启 DSH，然后刷新页面；旧画板不受影响。详见 [`docs/CANVAS.md`](docs/CANVAS.md) §8 |
 | 词库、工作流都显示 0 | `data/library.json` / `data/workflows.json` 不存在或 JSON 坏了（少一个括号就会解析失败，退回空骨架） | `GET /prompt-board/ping`，或看 `/prompt-board/boot` 的 `warnings` 里有没有「数据文件解析失败」；有就修 JSON，或跑对应构建脚本重生成 |
 | 写了词库但面板不刷新 | 面板按文件 mtime 判断变化 | 手工改完文件后 mtime 会变，正常会刷新；如果是替换成了相同 mtime 的副本，重开面板 |
-| 负向框填了但没效果 | 该工作流 `cfg=1.0`（负向分支数学上被丢弃），或负向接到了单输出编码节点、没有负向槽 | 工作流分页会直接把这条写在告警里；换一个带负向槽、`cfg>1` 的工作流，或把 CFG 调上去 |
+| 负向框填了但没效果 | `cfg=1.0` 时负向分支数学上被丢弃；或负向接到了单输出编码节点、没有负向槽 | 画布快捷模式在 `cfg=1` 时会隐藏负向框并给出「cfg=1：负向提示词不生效」，把 CFG 调到 >1 后自动恢复；单输出编码器工作流则不显示负向框。告警区按【正常/异常】分级并附理由，设计说明不再用告警色吓人 |
 
 ---
 
@@ -548,6 +572,7 @@ Host 侧注册 `webServer.register`，全部走同源校验：带 `Origin` 且�
 - **配置告警只有一处权威来源。** 目录不存在、`comfyUrl` 写错、数据文件解析失败都汇总在 `/prompt-board/boot` 的 `warnings` 里；排障时以它和 `/prompt-board/ping` 为准，不要靠面板上的空列表反推。
 - **`/prompt-board/*` 走同源校验，不走宿主登录态。** 每个请求都检查 `Origin` 与 `Host` 是否一致（跨源回 `403 cross_origin`，`Origin: null` 直接拒），但不校验宿主 cookie —— 宿主自己的 401 只作用在 `/`、`/connect`、`/plugins/*` 上，插件的自定义路由拿不到那个中间件。所以**任何能在本机发请求的进程都能调这些接口**，和 ComfyUI 的 8188 是同一级别。这决定了它只适合绑在 `127.0.0.1`：`webServer` 一旦监听公网地址，这些接口就等于对外开放，包括 `/prompt-board/ref-import`（往 ComfyUI 的 input 目录写图）与 `/prompt-board/run`（提交任务）。**不要把 dsh 的 Web 服务暴露到局域网或公网。**
 - **`ref-import` 能把图写进 ComfyUI 的 `input` 目录。** 三个来源：姿势库、对话附件、前端直传的 dataURL。写入前统一按文件头嗅探格式、限 32 MiB、重名加序号、Windows 保留名加前缀。这是设计功能，但意味着调用方能往 ComfyUI 的工作目录落文件 —— 结合上一条，别把服务暴露出去。
+- **画布（v0.4.0）的全功能编辑是 MVP。** 当前未支持：节点旁路/静音切换、多选与框选、撤销/重做、子图可视化展开（`definitions` 透传、由 Host `uiToApi` 转换）、视频/音频/3D 输出预览与长尾扩展控件；快捷画布内置模板仍是 4 个家族文生图，但工作流库模式已能跑全部已存 API 工作流（i2i/编辑/局部重绘/放大/姿势/多阶段），不支持在快捷模式里增删节点/改连线/换节点类型/换 LoRA 文件。`LoadImage` 已可上传本地图片（走旧插件 `/prompt-board/ref-import`）。旧画板按钮不进队列。完整边界见 [`docs/CANVAS.md`](docs/CANVAS.md) §2.0、§3.5 与 §10。
 
 ---
 
@@ -569,8 +594,8 @@ Host 侧注册 `webServer.register`，全部走同源校验：带 `Origin` 且�
 
 ```
 dsh-prompt-board/
-├─ index.js              Host 侧：注册 /prompt-board/* 路由，代理 ComfyUI，写工作流节点
-├─ client.js             Client 侧：注册两个 UI 槽位（标题栏图标按钮 + shell.overlay 浮层）
+├─ index.js              Host 侧：注册 /prompt-board/* 路由（旧画板 22 条 + 画布 11 条），代理 ComfyUI，写工作流节点
+├─ client.js             Client 侧：旧画板三个入口（标题栏图标按钮 / 新对话胶囊 / shell.overlay 浮层）+ 画布入口（sidebar.panellist 左侧栏行 + main 页面）
 ├─ cordis.patch.yml      组合包 patch：insert 一行 dsh-prompt-board 条目
 ├─ package.json          清单：exports / files / dsh.bundle / dsh.client / dsh.engines
 ├─ icon.svg              插件图标，64×64 viewBox，经 exports["./icon"] 暴露（见下）
@@ -584,7 +609,12 @@ dsh-prompt-board/
 │  ├─ progress.js        ComfyUI WebSocket 节点级进度
 │  ├─ sync.js            工作流目录监听与索引重建
 │  ├─ scan-workflows.js  工作流 JSON 解析：找采样器、正负向键、尺寸节点、graph
-│  └─ neg-wiring.js      负向接线体检
+│  ├─ neg-wiring.js      负向接线体检
+│  ├─ canvas-routes.js   画布 Host 路由（11 条 /prompt-board/canvas/*）与错误码映射
+│  ├─ canvas-queue.js    画布共享出图队列（单飞 / agent 优先 / 公平上限 / 持久化对账）
+│  ├─ canvas-templates.js 画布 4 个底模家族模板（state → API prompt）
+│  ├─ canvas-models.js   画布 catalog + /object_info 缓存与降级
+│  └─ canvas-uiapi.js    画布 UI 格式图 → API prompt 转换库（uiToApi）
 ├─ scripts/
 │  ├─ build-library.mjs  build-workflows.mjs  build-poses.mjs  build-workflow-meta.mjs
 │  ├─ guard-workflows.mjs   # 工作流防线：模型/LoRA维度/节点/槽位/孤立节点/占位词/恒等遮罩链
@@ -592,12 +622,14 @@ dsh-prompt-board/
 │  ├─ ui2api.mjs            # UI 格式转 API 格式：展开子图、还原 widget、丢编辑器节点
 │  │                        # --verify 会真的 POST 一次 /prompt 验证后立刻撤单
 │  ├─ compat-check.mjs   兼容层 + 语法 + 包元数据 + 物料检查
-│  └─ verify.mjs         一条命令跑完全部检查
+│  ├─ verify.mjs         一条命令跑完全部检查
+│  └─ check-canvas-core.mjs  check-canvas-queue.mjs  check-canvas-routes.mjs   画布离线自检
 ├─ data/                 数据与示例（见 data/README.md）
 ├─ skills/               6 份实战手册（不参与打包，见 skills/README.md）
 └─ docs/
    ├─ DETAIL.md          功能细节说明
-   └─ UNLOCK.md          解禁机制说明书：三条路线的权重、代价、负向词生效条件
+   ├─ UNLOCK.md          解禁机制说明书：三条路线的权重、代价、负向词生效条件
+   └─ CANVAS.md          画布（v0.4.0）使用说明：双模式、队列、路由、数据与限制
 ```
 
 `icon.svg` 是 64×64 `viewBox` 的内联 SVG，带 `xmlns`、`viewBox`、`role="img"` 与 `aria-label`，体积远低于 dsh 的 256 KiB 上限，`exports["./icon"]` 指向它——Plugin Manager 与 Settings 会直接读这个导出，不需要激活插件。
@@ -611,7 +643,7 @@ node scripts/verify.mjs --no-net   # 无 ComfyUI 的环境（CI）
 node scripts/verify.mjs --json     # 机器可读
 ```
 
-`verify.mjs` 先用 `import { runChecks }` 复用 `compat-check.mjs` 的全部检查（dsh 版本与引擎范围、两个 slot 席位、主题令牌、`webServer.register` 与 `locale.register/bind`、ComfyUI 在线、`index.js`/`client.js`/`lib/*.js` 的 `node --check`、`package.json` 字段与 `files` 各项存在性、`data/*.json` 可解析、`locale` 双语 `meta`、`icon.svg` 合法性、`*.bak-*` 残留、源码里残留的硬编码盘符），再用 `--help` 验证四个构建脚本能被解析（不会真生成数据）。
+`verify.mjs` 先用 `import { runChecks }` 复用 `compat-check.mjs` 的全部检查（dsh 版本与引擎范围、5 个 slot 席位、主题令牌、`webServer.register` 与 `locale.register/bind`、ComfyUI 在线、`index.js`/`client.js`/`lib/*.js` 的 `node --check`、`package.json` 字段与 `files` 各项存在性、`data/*.json` 可解析、`locale` 双语 `meta`、`icon.svg` 合法性、`*.bak-*` 残留、源码里残留的硬编码盘符），再用 `--help` 验证四个构建脚本能被解析（不会真生成数据）。画布另有三个离线自检脚本：`node scripts/check-canvas-core.mjs`、`node scripts/check-canvas-queue.mjs`、`node scripts/check-canvas-routes.mjs`（预期结果见 [`docs/CANVAS.md`](docs/CANVAS.md) §9）。
 
 **改代码的边界**
 

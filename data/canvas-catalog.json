@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "verifiedAt": "2026-12-20",
+  "note": "提示词画布随包 catalog：底模家族、LoRA 分组与兼容归属、sampler/scheduler 离线兜底。清单现场核对自本机 D:/ComfyUI/ComfyUI_windows_portable/ComfyUI/models（2026-12-20，有效 LoRA 53 枚）。用户可在 stateDir 放同名 canvas-catalog.json 整份覆盖。",
+  "families": [
+    {
+      "id": "qwen-image-2.1",
+      "label": "Qwen-Image-2.1",
+      "loader": "UnetLoaderGGUF",
+      "models": [
+        "qwen-image-2.1-UC-Q4_K_M.gguf"
+      ],
+      "clip": "qwen3vl_8b_int8_convrot.safetensors",
+      "clipType": "qwen_image",
+      "vae": "qwen_image_2.1_vae_bf16.safetensors",
+      "negative": true
+    },
+    {
+      "id": "moss-image",
+      "label": "MOSS-Image",
+      "loader": "UNETLoader",
+      "models": [
+        "moss_image_sft_int8_convrot.safetensors",
+        "dirtyMoss_v2_int8.safetensors"
+      ],
+      "clip": "qwen3.5_9b_w4a8_gptq.safetensors",
+      "clipType": "moss_image",
+      "vae": "flux2-vae_small.safetensors",
+      "negative": false
+    },
+    {
+      "id": "krea2",
+      "label": "Krea2 turbo",
+      "loader": "UNETLoader",
+      "models": [
+        "krea2_turbo_fp8_scaled.safetensors"
+      ],
+      "clip": "qwen3vl_4b_fp8_scaled.safetensors",
+      "clipType": "krea2",
+      "vae": "qwen_image_vae.safetensors",
+      "negative": false
+    },
+    {
+      "id": "sd15",
+      "label": "SD1.5",
+      "loader": "CheckpointLoaderSimple",
+      "models": [
+        "beretMixReal_v120VAE.safetensors"
+      ],
+      "clip": null,
+      "clipType": null,
+      "vae": null,
+      "negative": true
+    }
+  ],
+  "loraGroups": [
+    {
+      "family": "krea2",
+      "folder": "Krea2",
+      "loras": [
+        "Detailer-KREA2.safetensors",
+        "Krea2PersonalMix_loraVERSION.safetensors",
+        "TheLook-Krea2Turbo.safetensors",
+        "k2_nice_body.safetensors",
+        "krea2_auroraNostalgia_极光旧梦_AURORAL-1.1_rank32_svd.safetensors",
+        "krea2_darkbrush.safetensors",
+        "krea2_nsfw_v02.safetensors",
+        "krea2_pantyhose_218M.safetensors",
+        "krea2_rainywindow.safetensors",
+        "krea2_sunsetblur.safetensors",
+        "krea2_textfusion_unlock.safetensors",
+        "lenovo_krea2.safetensors",
+        "neo_cheongsam-KreaTurob.safetensors",
+        "neo_tangzhuang-KreaRaw-V2.safetensors",
+        "nicegirls_krea2.safetensors",
+        "rh_stocking_pantyhose_footjob_krea2.safetensors"
+      ]
+    },
+    {
+      "family": "moss-image",
+      "folder": "MOSS",
+      "loras": [
+        "The Look Moss_000002750.safetensors",
+        "axiom_moss_anime.safetensors",
+        "lenovo_moss.safetensors",
+        "moss_image_color_depth_control.safetensors",
+        "moss_image_edit_lora_rank_64_bf16.safetensors",
+        "nicegirls_v2_moss.safetensors"
+      ]
+    },
+    {
+      "family": "qwen-image-2.1",
+      "folder": "Qwen-Image",
+      "loras": [
+        "QWEN-2.1-Unchained-V1.safetensors",
+        "Qwen-Image-2.1-Natural-Exposure-LoRA-4000.safetensors",
+        "RealStockings_QWEN.safetensors",
+        "The_Look_Qwen1.0_3072dim.safetensors",
+        "akhaliq_qwen21_multi_angles.safetensors",
+        "ausboss_qwen21_outfit_swap.safetensors",
+        "bmads_qwen21_battle_pose_gear.safetensors",
+        "chatrlabs_qwen21_omni_uncensored.safetensors",
+        "f23gg_NSFW_Qwen_Lora.safetensors",
+        "flymy_realism.safetensors",
+        "lenovo.safetensors",
+        "nsfw_qwen_21.safetensors",
+        "p3x_qwen21_genitalia_anatomy_fix.safetensors",
+        "p3x_qwen21_tumblr_nudeshot_v3.safetensors",
+        "qwen21_hisilk_fishnet.safetensors",
+        "qwen_detail_fix_v2.safetensors",
+        "qwen_image_lora_poster.safetensors",
+        "wba_qwen21_anything2real.safetensors",
+        "xianxia_gufeng_meixue.safetensors"
+      ]
+    },
+    {
+      "family": "sd15",
+      "folder": "SD15",
+      "loras": [
+        "20denBlackPantyhose20D_v10.safetensors",
+        "Chinese style illustration v2.safetensors",
+        "Twill_pantyhose.safetensors",
+        "add_detail.safetensors",
+        "bridalLingerieClothes.safetensors",
+        "jacquard_pantyhose_v3.safetensors",
+        "jk uniform.safetensors",
+        "more_details.safetensors",
+        "pantyhose_c1.safetensors",
+        "pantyhose_v20.safetensors",
+        "polyhedron_new_skin_v1.1.safetensors",
+        "qwen_MCNL_v1.0.safetensors"
+      ]
+    }
+  ],
+  "loraOverrides": {
+    "qwen_MCNL_v1.0.safetensors": {
+      "family": "qwen-image-2.1",
+      "folder": "SD15",
+      "note": "文件名像 Qwen LoRA，磁盘放在 SD15 文件夹"
+    }
+  },
+  "samplersFallback": [
+    "euler",
+    "euler_ancestral",
+    "er_sde",
+    "dpmpp_2m",
+    "dpmpp_2m_sde",
+    "ddim"
+  ],
+  "schedulersFallback": [
+    "simple",
+    "normal",
+    "beta",
+    "karras"
+  ]
+}

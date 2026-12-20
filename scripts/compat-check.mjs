@@ -84,7 +84,13 @@ const SPEC = [
 ];
 
 /** 本插件实际用到的 API 面，改代码时同步改这里。 */
-const SLOTS = ["conversation.session.header.utilities", "shell.overlay"];
+const SLOTS = [
+  "conversation.session.header.utilities",
+  "conversation.hero.frame",
+  "shell.overlay",
+  "sidebar.panellist",
+  "main",
+];
 const TOKENS = [
   "bg-layer-1", "bg-layer-2", "bg-layer-3",
   "border-l2", "border-l3",

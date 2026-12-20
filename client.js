@@ -5,6 +5,10 @@
  *   - conversation.session.header.utilities → 会话标题栏右上角、… 菜单左边的图标按钮
  *   - conversation.hero.frame（hero=true）→ 新对话空态页右下角的画板入口（无会话/空白草稿会话）
  *   - shell.overlay → 点击后展开的画板浮层（帧级，不新开窗口、不新开网址）
+ *   - sidebar.panellist（id prompt-board-canvas，v0.4.0）→ 左侧栏「画布」行
+ *   - main（key prompt-board-canvas，v0.4.0）→ 左侧栏点开后的主区画布页面
+ *     （快捷画布 / 全功能节点画布双模式；代码是本文件末尾的「画布追加区」，
+ *      不改动上面任何旧画板函数、样式或注册）
  *
  * 数据与动作全部经 Host 的 /prompt-board/* 路由，前端不直连 ComfyUI。
  *
@@ -1207,6 +1211,9 @@ window.__ModuleLoader__.load({
         return { level: "ok", verdict: "正常", why: "占位图，用时传一张到 ComfyUI input 即可" };
       }
       // 负向接单输出编码节点：这类工作流正负同节点，本就没有独立负向槽
+      // 旧/新文案都含「负向接了单输出编码节点」「没有负向槽」两个锚点，正则无需分叉：
+      //   旧：…没有负向槽，负向框填了无效（历史快照）
+      //   新：…只有 1 个 CONDITIONING 输出、没有负向槽，负向不生效
       if (/负向接了单输出编码节点|没有负向槽/.test(s)) {
         return { level: "ok", verdict: "正常", why: "这类工作流正负同节点，本就没有独立负向槽，是设计说明" };
       }
@@ -1223,26 +1230,47 @@ window.__ModuleLoader__.load({
       return { level: "unknown", verdict: "待核实", why: "未识别此告警，请核对工作流" };
     }
 
+    /**
+     * 工作流告警逐条渲染成「【正常/异常/待核实】原文 + ↳ 理由」的行。
+     * 旧画板 renderWfWarnings 与画布快捷面板共用这一份，避免两处口径漂移。
+     */
+    function renderWfWarningRows(warnings) {
+      return warnings.map((w, i) => {
+        const v = classifyWfWarning(w);
+        return h(
+          "div",
+          { key: i, style: { marginBottom: 6, lineHeight: 1.5 } },
+          h("span", {
+            className: v.level === "error" ? "pb-err" : v.level === "ok" ? "pb-ok" : "pb-warn",
+            style: { fontWeight: 600, marginRight: 6 },
+          }, `【${v.verdict}】`),
+          h("span", null, String(w)),
+          h("div", { style: { fontSize: 10, opacity: 0.75, paddingLeft: 4 } }, `↳ ${v.why}`)
+        );
+      });
+    }
+
     /** 把工作流自带的告警逐条渲染成「【正常/异常】告警 — 理由」的形式。 */
     function renderWfWarnings(warnings) {
       if (!Array.isArray(warnings) || !warnings.length) return null;
       return h(
         "div",
         { className: "pb-warn", style: { marginBottom: 8 } },
-        warnings.map((w, i) => {
-          const v = classifyWfWarning(w);
-          return h(
-            "div",
-            { key: i, style: { marginBottom: 6, lineHeight: 1.5 } },
-            h("span", {
-              className: v.level === "error" ? "pb-err" : v.level === "ok" ? "pb-ok" : "pb-warn",
-              style: { fontWeight: 600, marginRight: 6 },
-            }, `【${v.verdict}】`),
-            h("span", null, String(w)),
-            h("div", { style: { fontSize: 10, opacity: 0.75, paddingLeft: 4 } }, `↳ ${v.why}`)
-          );
-        })
+        renderWfWarningRows(warnings)
       );
+    }
+
+    /** 列表用的紧凑版：每条告警标【等级】+原文，理由放 title；判断口径同 renderWfWarnings。 */
+    function renderWfWarningInline(warnings) {
+      if (!Array.isArray(warnings) || !warnings.length) return null;
+      return h("span", { className: "pbx-hint" }, ...warnings.map((x, i) => {
+        const v = classifyWfWarning(x);
+        return h("span", {
+          key: i,
+          className: v.level === "error" ? "pbx-err" : v.level === "ok" ? "pbx-hint" : "pbx-warn",
+          title: v.why || "",
+        }, (i ? " · " : "") + `【${v.verdict}】${String(x)}`);
+      }));
     }
 
     /** 下拉解锁标记的字符上限：option 文本在 select 里不换行，太长等于把工作流名藏了。 */
@@ -3716,6 +3744,5428 @@ window.__ModuleLoader__.load({
       } catch { /* 读不到样式就留给 CSS 自己的深色默认值 */ }
     }
 
+    /* ============================================================
+     * 画布（Canvas）· 追加区
+     *
+     * 全部是追加的新代码：不改动旧画板任何函数 / 样式 / 状态 / 注册。
+     *   - 快捷画布（五类固定卡片）+ 全功能节点画布（自由增删节点/连线/改参）
+     *   - 共用底模/LoRA 清单、词库、队列、运行/取消、结果预览
+     *   - 样式全部 pbx- 前缀；文案走 CANVAS_NS（canvas.*）；错误码走 CANVAS_ERR_TEXT
+     * ============================================================ */
+
+    const CANVAS_NS = "prompt-canvas";
+    /** 从左侧节点库拖节点到画布的 dataTransfer 类型（同时写 text/plain 兜底）。 */
+    const CANVAS_DRAG_MIME = "application/x-pbx-node";
+    let tc = (key) => key;
+
+    /**
+     * 画布用的后端错误码 → 中文/英文文案。
+     * Host 的画布路由失败响应是 { ok:false, code, error }（4xx/5xx 或 200+ok:false），
+     * 客户端只认 code；未知码退回 data.error，再退回 HTTP <status>。
+     */
+    const CANVAS_ERR_TEXT = {
+      comfy_offline: [
+        "连不上 ComfyUI（{url}），确认它已经启动、端口没被别的进程占着",
+        "Cannot reach ComfyUI ({url}) — make sure it is running and the port is free",
+      ],
+      comfy_unreachable: [
+        "连不上 ComfyUI（{url}），检查它是否还在跑、防火墙有没有拦本地端口",
+        "Cannot reach ComfyUI ({url}) — check that it is running and the local port is not blocked",
+      ],
+      comfy_timeout: [
+        "ComfyUI 响应超时（{url}），它可能正卡在某个节点上；去 ComfyUI 界面看队列",
+        "ComfyUI timed out ({url}) — it may be stuck on a node; check its queue view",
+      ],
+      comfy_rejected: [
+        "ComfyUI 拒绝了这次提交：通常是模型或 LoRA 文件缺失、节点类型没装",
+        "ComfyUI rejected this submission — usually a missing model/LoRA file or node type",
+      ],
+      comfy_no_prompt_id: [
+        "ComfyUI 收下了请求却没返回 prompt_id，这次任务跟不了进度；去 ComfyUI 界面确认它有没有真的在跑",
+        "ComfyUI accepted the request but returned no prompt_id, so progress cannot be tracked; check its queue view",
+      ],
+      missing_canvas_state: [
+        "缺少画布状态（state），没法生成工作流",
+        "Missing canvas state — the workflow cannot be built",
+      ],
+      unknown_template: [
+        "找不到模板：{name}。刷新模型清单后重选",
+        "Unknown template: {name}. Refresh the model list and pick again",
+      ],
+      starter_unavailable: [
+        "还没有可用的启动工作流模板：模型清单或模板目录是空的",
+        "No starter workflow is available — the model catalog or template list is empty",
+      ],
+      unknown_base_model: [
+        "找不到底模模型：{name}。在「底模」面板重选，或点刷新",
+        "Unknown base model: {name}. Pick another in the Base panel, or refresh",
+      ],
+      missing_graph: [
+        "缺少节点图（graph）",
+        "Missing graph",
+      ],
+      empty_graph: [
+        "节点图是空的：先加节点或载入工作流",
+        "The graph is empty — add a node or load a workflow first",
+      ],
+      convert_failed: [
+        "节点图转成 ComfyUI API 失败：检查未知节点、缺失连线或节点库版本",
+        "Could not convert the graph into a ComfyUI API prompt — check for unknown nodes or missing links",
+      ],
+      queue_full: [
+        "用户队列已满，等正在跑的任务结束后再提交",
+        "The user queue is full — wait for running jobs to finish, then submit again",
+      ],
+      missing_job_id: [
+        "缺少任务 id（jobId）",
+        "Missing job id",
+      ],
+      unknown_job: [
+        "找不到这个任务：它可能已经结束或被清理了",
+        "Unknown job — it may have finished or been cleaned up",
+      ],
+      cancel_unsupported: [
+        "这个任务取消不了：它可能已经开始在 ComfyUI 里运行；去 ComfyUI 界面手动停",
+        "This job cannot be canceled — it may already be running in ComfyUI; stop it in the ComfyUI UI",
+      ],
+      bad_source: [
+        "任务来源参数不对（source 只能是 user 或 agent）",
+        "Bad job source (source must be user or agent)",
+      ],
+      workflow_not_found: [
+        "找不到工作流：{name}",
+        "Workflow not found: {name}",
+      ],
+      workflow_file_missing: [
+        "工作流文件不在了：{path}",
+        "Workflow file is missing: {path}",
+      ],
+      missing_workflow_id: [
+        "缺少工作流 id",
+        "Missing workflow id",
+      ],
+      workflow_disabled: [
+        "这个工作流已被标注失效：{name}。到工作流目录确认文件还在，或重新扫描后再试",
+        "This workflow is marked disabled: {name}. Check the file in the workflow folder or rescan and try again",
+      ],
+      workflow_ui_format: [
+        "这个工作流是 UI 格式（含界面节点），画布只能跑 API 格式；请先在 ComfyUI 里导出 API JSON，或换一条 API 格式的工作流",
+        "This workflow uses UI format (contains UI-only nodes), but the canvas can only run API-format workflows — export an API JSON in ComfyUI or pick an API workflow",
+      ],
+      internal_error: [
+        "宿主内部出错，看 dsh 日志里 prompt-board 那几行",
+        "The host hit an internal error — check the prompt-board lines in the dsh log",
+      ],
+      body_too_large: [
+        "请求体太大（节点图或状态过大）",
+        "Request body too large (graph or state is too big)",
+      ],
+      invalid_json: [
+        "请求体不是合法 JSON",
+        "Request body is not valid JSON",
+      ],
+      // 后端 replyBodyError / sameOriginAllowed 的 code（PRC-000002 判据2：按 code 全覆盖）
+      bad_json: [
+        "请求体不是合法 JSON",
+        "Request body is not valid JSON",
+      ],
+      body_aborted: [
+        "请求体传输中断，重新提交一次",
+        "Request body transfer was interrupted — please retry",
+      ],
+      bad_body: [
+        "请求体格式不对",
+        "Malformed request body",
+      ],
+      cross_origin: [
+        "跨站请求被拒绝，请从画板页面内操作",
+        "Cross-origin request blocked — use the board page",
+      ],
+      bad_origin: [
+        "请求来源无法识别，请从画板页面内操作",
+        "Unrecognized request origin — use the board page",
+      ],
+      not_found: [
+        "接口不存在：宿主版本可能太旧，还没挂载画布路由",
+        "Endpoint not found — the host may be too old and lack the canvas routes",
+      ],
+      method_not_allowed: [
+        "请求方法不对",
+        "Method not allowed",
+      ],
+      bad_request: [
+        "请求参数不对",
+        "Bad request",
+      ],
+      // 模板层预留 code（当前不可达，防御性覆盖，避免模板以后抛出时冒英文原文）
+      invalid_state: [
+        "画布状态不合法",
+        "Invalid canvas state",
+      ],
+      unknown_family: [
+        "未知的底座家族",
+        "Unknown base-model family",
+      ],
+      unknown_lora: [
+        "未知的 LoRA",
+        "Unknown LoRA",
+      ],
+      workflow_path_forbidden: [
+        "工作流路径不在允许目录内",
+        "Workflow path is outside the allowed directories",
+      ],
+      invalid_loras: [
+        "LoRA 列表不合法",
+        "Invalid LoRA list",
+      ],
+      lora_not_found: [
+        "找不到 LoRA 文件：{name}",
+        "LoRA file not found: {name}",
+      ],
+      unknown_model: [
+        "未知模型：{name}",
+        "Unknown model: {name}",
+      ],
+      workflow_ui_format: [
+        "这是 UI 格式的工作流，画布会按节点图载入",
+        "This is a UI-format workflow; the canvas loads it as a node graph",
+      ],
+      no_workflows: [
+        "工作流索引是空的",
+        "The workflow index is empty",
+      ],
+      bad_mode: [
+        "mode 只能是 quick 或 full",
+        "mode must be quick or full",
+      ],
+      bad_state: [
+        "画布状态格式异常，没法生成工作流",
+        "Canvas state is malformed and cannot build a workflow",
+      ],
+      models_failed: [
+        "读取模型清单失败。确认 ComfyUI 在跑，或稍后点刷新重试",
+        "Failed to load the model list — check ComfyUI is running, or refresh again later",
+      ],
+      object_info_failed: [
+        "读取节点库（/object_info）失败。确认 ComfyUI 在跑，或稍后重试",
+        "Failed to load the node library (/object_info) — check ComfyUI is running and retry",
+      ],
+      template_failed: [
+        "画布模板生成工作流失败。看 dsh 日志里 prompt-board 那几行",
+        "The canvas template failed to build the workflow — check the prompt-board lines in the dsh log",
+      ],
+      enqueue_failed: [
+        "任务入队失败。看 dsh 日志里 prompt-board 那几行",
+        "Failed to enqueue the job — check the prompt-board lines in the dsh log",
+      ],
+      cancel_failed: [
+        "取消失败。任务可能还在跑，去 ComfyUI 界面看一眼",
+        "Cancel failed — the job may still be running; check the ComfyUI UI",
+      ],
+      not_running: [
+        "任务已经不在运行中了（可能刚完成或被取消）",
+        "The job is no longer running (it may have just finished or been canceled)",
+      ],
+      workflow_parse_failed: [
+        "工作流文件解析失败：文件不是合法 JSON",
+        "Workflow file parse failed — not valid JSON",
+      ],
+      workflow_invalid_shape: [
+        "工作流 JSON 顶层必须是对象",
+        "Workflow JSON must be an object at the top level",
+      ],
+      workflow_empty: [
+        "工作流没有任何节点",
+        "The workflow has no nodes",
+      ],
+      client_timeout: [
+        "请求超时，宿主可能正忙；稍等再试一次",
+        "Request timed out — the host may be busy; retry in a moment",
+      ],
+    };
+
+    /** 平面 key 字典（与旧 ZH/EN 同风格）；[key, zh, en] 三元组生成两份字典，避免手抄漂移。 */
+    const CANVAS_TEXT = [
+      ["nav", "画布", "Canvas"],
+      ["title", "画布", "Canvas"],
+      ["mode.quick", "快捷画布", "Quick canvas"],
+      ["mode.full", "全功能画布", "Full canvas"],
+      ["run", "运行", "Run"],
+      ["running", "提交中…", "Submitting…"],
+      ["stop", "停止", "Stop"],
+      ["cancel", "取消", "Cancel"],
+      ["cancel.ok", "已取消", "Canceled"],
+      ["cancel.fail", "取消失败：", "Cancel failed: "],
+      ["refresh", "刷新", "Refresh"],
+      ["retry", "重试", "Retry"],
+      ["loading", "加载中…", "Loading…"],
+      ["open.comfy", "在 ComfyUI 打开", "Open in ComfyUI"],
+      ["comfy.ok", "ComfyUI 已连接", "ComfyUI connected"],
+      ["comfy.offline", "ComfyUI 未连接", "ComfyUI offline"],
+      ["comfy.offline.models", "ComfyUI 未连接（显示上次缓存清单）", "ComfyUI offline (showing cached list)"],
+      ["comfy.checking", "正在检查 ComfyUI…", "Checking ComfyUI…"],
+      ["comfy.auto", "端口自动发现", "port auto-detected"],
+      ["boot.fail", "画布启动信息读取失败：", "Failed to read canvas boot info: "],
+      ["models.loading", "正在读取模型清单…", "Loading model list…"],
+      ["models.err", "模型清单读取失败：", "Failed to load model list: "],
+      ["source.live", "实时", "live"],
+      ["source.cache", "缓存", "cache"],
+      ["source.seed", "种子清单", "seed"],
+      ["fetched", "更新于", "updated"],
+      ["tab.base", "底模", "Base"],
+      ["tab.lora", "LoRA", "LoRA"],
+      ["tab.library", "词库", "Terms"],
+      ["tab.nodes", "节点库", "Nodes"],
+      ["tab.workflows", "已存工作流", "Workflows"],
+      ["tab.assets", "资产", "Assets"],
+      ["assets.title", "资产工作栏", "Asset workbar"],
+      ["assets.hint", "最近完成的出图（含画布、旧画板与外部任务），点开看大图", "Recently finished images (canvas, board and external jobs); click to view full size"],
+      ["assets.loading", "读取出图记录…", "Loading image history…"],
+      ["assets.empty", "还没有出图记录。跑一次画布或画板任务后，图会出现在这里", "No images yet. Run a canvas or board job and images will appear here"],
+      ["assets.reload", "刷新", "Reload"],
+      ["assets.err", "出图记录读取失败：", "Failed to load image history: "],
+      ["assets.source.panel", "画板", "Board"],
+      ["assets.source.external", "外部", "External"],
+      ["assets.source.user", "我的", "Mine"],
+      ["assets.source.agent", "Agent", "Agent"],
+      ["assets.count", "张图", "images"],
+      ["assets.filter.all", "全部", "All"],
+      ["assets.filterEmpty", "这个来源下没有图", "No images from this source"],
+      ["assets.useRef", "用作参考图", "Use as ref"],
+      ["assets.download", "下载", "Download"],
+      ["assets.needFull", "请先在全功能画布放一个 LoadImage 节点", "Place a LoadImage node in the Full canvas first"],
+      ["assets.refSet", "已填入参考图：", "Reference image set: "],
+      ["assets.open", "在 ComfyUI 打开", "Open in ComfyUI"],
+      ["base.family", "底模家族", "Model family"],
+      ["base.none", "没有可用的底模家族（模型清单是空的）", "No model families available (empty model list)"],
+      ["base.hint", "点家族切换模板与默认参数；点模型切换文件", "Click a family to switch templates and defaults; click a model to switch files"],
+      ["base.template", "模板", "Template"],
+      ["base.model", "模型文件", "Model file"],
+      ["base.loader", "加载器", "Loader"],
+      ["base.pickFamily", "切换到这个底模家族", "Switch to this family"],
+      ["base.unavailable", "未找到", "missing"],
+      ["base.current", "当前", "current"],
+      ["base.missing", "文件缺失", "missing"],
+      ["base.unknown", "未知", "unknown"],
+      ["tpl.noneg", "无负向", "no negative"],
+      ["tpl.negativeHint", "当前模板未接入负向词", "This template has no negative prompt input"],
+      ["prompt.pos", "正向提示词", "Positive prompt"],
+      ["prompt.neg", "负向提示词", "Negative prompt"],
+      ["prompt.clear", "清空", "Clear"],
+      ["prompt.target", "词库追加到", "Append terms to"],
+      ["prompt.focusPos", "正向", "positive"],
+      ["prompt.focusNeg", "负向", "negative"],
+      ["prompt.posPh", "写下画面内容…", "Describe the image…"],
+      ["prompt.negPh", "不想出现的内容…（可留空）", "What to avoid… (optional)"],
+      ["prompt.current", "当前", "current"],
+      ["lora.title", "LoRA", "LoRA"],
+      ["lora.add", "+ 添加 LoRA", "+ Add LoRA"],
+      ["lora.none", "尚未添加 LoRA；在右侧「LoRA」面板点选添加", "No LoRA yet — pick some in the LoRA panel on the right"],
+      ["lora.weight", "权重", "Weight"],
+      ["lora.remove", "移除", "Remove"],
+      ["lora.onlyFamily", "仅当前家族", "Current family"],
+      ["lora.all", "全部", "All"],
+      ["lora.search", "搜索 LoRA", "Search LoRA"],
+      ["lora.empty", "没有匹配的 LoRA", "No matching LoRA"],
+      ["lora.compat.ok", "兼容", "compatible"],
+      ["lora.compat.unknown", "待确认", "unverified"],
+      ["lora.selected", "已选", "selected"],
+      ["lora.listCount", "列表", "listed"],
+      ["lora.unknownFam", "未归类", "unclassified"],
+      ["sampler.title", "采样", "Sampler"],
+      ["sampler.width", "宽", "Width"],
+      ["sampler.height", "高", "Height"],
+      ["sampler.steps", "步数", "Steps"],
+      ["sampler.cfg", "CFG", "CFG"],
+      ["sampler.seed", "种子", "Seed"],
+      ["sampler.denoise", "降噪", "Denoise"],
+      ["sampler.sampler", "采样器", "Sampler"],
+      ["sampler.scheduler", "调度器", "Scheduler"],
+      ["sampler.rand", "设为每次随机（-1）", "Randomize each run (-1)"],
+      ["sampler.presets", "尺寸预设", "Size presets"],
+      ["output.title", "输出", "Output"],
+      ["output.prefix", "文件名前缀", "Filename prefix"],
+      ["output.none", "还没有出图。填好提示词点「运行」。", "No images yet. Write a prompt and press Run."],
+      ["output.running", "运行中", "running"],
+      ["output.done", "完成", "done"],
+      ["output.error", "失败", "error"],
+      ["output.canceled", "已取消", "canceled"],
+      ["output.lost", "任务丢失", "lost"],
+      ["output.queued", "排队中", "queued"],
+      ["output.noimgs", "这个任务没有返回图", "This job returned no images"],
+      ["output.latest", "最近任务", "Latest job"],
+      ["output.thisRun", "本次运行", "this run"],
+      ["output.imgs", "张图", "image(s)"],
+      ["output.big", "大图", "full size"],
+      ["ref.upload", "上传", "Upload"],
+      ["ref.uploadHint", "选一张本地图片上传到 ComfyUI 输入目录，并填进这个 LoadImage 节点", "Upload a local image into the ComfyUI input directory and set it on this LoadImage node"],
+      ["ref.uploading", "上传中…", "Uploading…"],
+      ["ref.uploaded", "已上传并填入：", "Uploaded and set: "],
+      ["ref.uploadFail", "上传失败：", "Upload failed: "],
+      ["ref.notImage", "只支持 png / jpg / webp 图片", "Only png / jpg / webp images are supported"],
+      ["ref.tooLarge", "图片太大（上限 32 MB）", "Image is too large (32 MB limit)"],
+      ["ref.pickTitle", "选择要上传的图片", "Choose an image to upload"],
+      ["ref.listFail", "读取输入目录失败：", "Failed to read the input directory: "],
+      ["ref.pick", "选图", "Pick"],
+      ["ref.pickHint", "从姿势库、对话里的图或 ComfyUI 输入目录里选一张图", "Pick an image from the pose library, chat images, or the ComfyUI input directory"],
+      ["ref.pickerTitle", "选参考图", "Pick a reference image"],
+      ["ref.pickerEmpty", "输入目录里没有图片", "No images in the input directory"],
+      ["ref.pickerLoading", "读取输入目录…", "Reading input directory…"],
+      ["ref.pickerTotal", "共 ", "total "],
+      ["ref.pickerUse", "用这张", "Use this"],
+      ["ref.pickerRefresh", "重新读取", "Reload"],
+      ["ref.src.pose", "姿势库", "Pose library"],
+      ["ref.src.attach", "对话里的图", "From chat"],
+      ["ref.src.comfy", "ComfyUI 已有", "In ComfyUI"],
+      ["ref.pose.all", "全部", "All"],
+      ["ref.poseFail", "姿势库读取失败：", "Failed to load the pose library: "],
+      ["ref.poseEmpty", "姿势库里没有图", "No poses in the library"],
+      ["ref.attachFail", "对话图片读取失败：", "Failed to load chat images: "],
+      ["ref.attachEmpty", "对话里还没有图片", "No images in chat yet"],
+      ["ref.prev", "上一页", "Prev"],
+      ["ref.next", "下一页", "Next"],
+      ["ref.importing", "正在导入…", "Importing…"],
+      ["ref.importFail", "导入参考图失败：", "Failed to import the reference image: "],
+      ["ref.set", "参考图已设：", "Reference set: "],
+      ["lib.title", "词库", "Terms"],
+      ["lib.search", "搜索词条", "Search terms"],
+      ["lib.empty", "词库是空的（或还没加载）", "The term library is empty (or not loaded yet)"],
+      ["lib.err", "词库读取失败：", "Failed to load term library: "],
+      ["lib.count", "条", "terms"],
+      ["lib.nomatch", "没有匹配的词条", "No matching terms"],
+      ["lib.more", "还有未显示的词条：", "More terms not shown: "],
+      ["lib.loading", "正在读取词库…", "Loading term library…"],
+      ["lib.hint", "点词条追加到当前聚焦的正/负向框（快捷画布）；点输入框可切换焦点", "Click a term to append it to the focused positive/negative box (Quick canvas); focus a box to switch"],
+      ["nodes.search", "搜索节点类型", "Search node types"],
+      ["nodes.total", "共", "total"],
+      ["nodes.match", "匹配", "matched"],
+      ["nodes.shown", "显示前", "showing first"],
+      ["nodes.nomatch", "没有匹配的节点类型", "No matching node types"],
+      ["nodes.loading", "正在读取 ComfyUI 节点库（/object_info）…", "Loading the ComfyUI node library (/object_info)…"],
+      ["nodes.err", "节点库读取失败：", "Failed to load node library: "],
+      ["nodes.unknown", "未知节点类型（当前节点库没有这个 class_type）", "Unknown node type (not in the current node library)"],
+      ["nodes.add", "点击加到画布中心，或直接拖到画布上", "Click to add at the canvas center, or drag it onto the canvas"],
+      ["nodes.drag", "拖到画布上放置（也可点击添加）", "Drag onto the canvas to place it (click also works)"],
+      ["drag.json.hint", "松开导入工作流 JSON", "Release to import workflow JSON"],
+      ["drag.json.toobig", "文件太大（超过 10MB），没法导入：", "File too large (over 10MB) to import: "],
+      ["drag.json.dup", "重复的文件，已忽略：", "Duplicate file, ignored: "],
+      ["starter.load", "载入启动工作流", "Load starter workflow"],
+      ["starter.loading", "生成中…", "Building…"],
+      ["starter.hint", "画布是空的。点下面的按钮载入一条可直接运行的启动工作流（按当前底模家族生成），再点顶栏「运行」出图；也可以把工作流 JSON 直接拖进来。", "The canvas is empty. Use the button below to load a ready-to-run starter workflow for your current base family, then press Run; you can also drag a workflow JSON onto the canvas."],
+      ["starter.loaded", "已载入启动工作流：点顶栏「运行」即可出图", "Starter workflow loaded — press Run to generate"],
+      ["starter.fail", "载入启动工作流失败：", "Failed to load starter workflow: "],
+      ["starter.replace", "画布上已有节点，载入启动工作流会替换当前节点图，确定继续吗？", "The canvas already has nodes — loading the starter workflow will replace them. Continue?"],
+      ["starter.needFull", "启动工作流只在全功能画布里可用（切到全功能画布后重试）", "The starter workflow is only available in the full canvas (switch to Full canvas and retry)"],
+      ["starter.btnHint", "载入按当前底模家族生成的启动工作流（文生图），之后点「运行」即可出图", "Load a starter text-to-image workflow for the current base family, then press Run"],
+      ["wf.title", "已存工作流", "Saved workflows"],
+      ["wf.load", "载入", "Load"],
+      ["wf.loading", "载入中…", "Loading…"],
+      ["wf.reload", "重扫目录", "Rescan folder"],
+      ["wf.reloadHint", "让插件重新扫描工作流目录（新丢进去的 JSON 会立刻出现），再刷新列表", "Ask the plugin to rescan the workflow folders (newly dropped JSON shows up at once), then reload the list"],
+      ["wf.empty", "没有已存工作流", "No saved workflows"],
+      ["wf.err", "工作流列表读取失败：", "Failed to load workflow list: "],
+      ["wf.disabled", "已标注失效", "disabled"],
+      ["wf.missing", "文件不在磁盘", "file missing"],
+      ["wf.api", "API", "API"],
+      ["wf.ui", "UI", "UI"],
+      ["wf.count", "条", "workflows"],
+      ["fc.import", "导入 JSON", "Import JSON"],
+      ["fc.export", "导出工作流", "Export workflow"],
+      ["fc.exportApi", "导出 API JSON", "Export API JSON"],
+      ["fc.fit", "适应视图", "Fit view"],
+      ["fc.reset", "100%", "100%"],
+      ["fc.hint", "滚轮缩放 · 空白拖动平移 · 从右圆点拖到左圆点连线 · 点击连线删除", "Wheel to zoom · drag blank to pan · drag right dot to left dot to link · click a link to delete it"],
+      ["fc.importfail", "导入失败：", "Import failed: "],
+      ["fc.converting", "正在转换…", "Converting…"],
+      ["fc.exportfail", "导出失败：", "Export failed: "],
+      ["fc.empty", "画布是空的：在右侧「节点库」点一个节点，或载入工作流 / 导入 JSON", "Canvas is empty — add a node from the Nodes panel, load a workflow, or import JSON"],
+      ["fc.nodes", "个节点", "nodes"],
+      ["fc.del", "删除节点", "Delete node"],
+      ["fc.delLink", "点击删除这条连线", "Click to delete this link"],
+      ["fc.unknownWidgets", "节点库未加载或没有该类型，控件只读展示", "Node library unavailable or unknown type — values shown read-only"],
+      ["fc.pending", "松开在左侧输入端口上完成连线，按 Esc 取消", "Release over an input port to connect; Esc cancels"],
+      ["fc.typeMismatch", "端口类型不匹配：", "Port types do not match: "],
+      ["fc.selfLink", "不能连接到同一个节点", "Cannot link a node to itself"],
+      ["fc.noslot", "源节点没有这个输出端口", "Source node has no such output port"],
+      ["fc.imported", "已导入节点图", "Graph imported"],
+      ["fc.exportedUi", "已导出工作流 JSON", "Workflow JSON exported"],
+      ["fc.exportedApi", "已导出 API JSON", "API JSON exported"],
+      ["fc.badjson", "不是合法 JSON 文件", "not valid JSON"],
+      ["fc.unrecognized", "认不出这是 UI 还是 API 格式的工作流", "unrecognized workflow format (neither UI nor API)"],
+      ["fc.dragOut", "按住拖到左侧输入端口连线", "Drag to an input port on the left to connect"],
+      ["fc.linkedNote", "已连线", "linked"],
+      ["queue.title", "队列", "Queue"],
+      ["queue.running", "运行中", "running"],
+      ["queue.idle", "GPU 空闲，没有在跑的任务", "GPU idle — nothing running"],
+      ["queue.pending", "等待中", "waiting"],
+      ["queue.recent", "最近", "recent"],
+      ["queue.counts", "排队 {q} · agent {a} · 用户 {u}", "queued {q} · agent {a} · user {u}"],
+      ["queue.waitExternal", "外部任务占用中", "external job running"],
+      ["queue.lastError", "队列错误：", "Queue error: "],
+      ["queue.err", "队列刷新失败：", "Queue poll failed: "],
+      ["queue.agent", "agent", "agent"],
+      ["queue.user", "用户", "user"],
+      ["queue.agentPriority", "agent（优先）", "agent (priority)"],
+      ["warn.dismiss", "关闭提示", "Dismiss"],
+      ["run.queued", "已提交到队列：", "Queued: "],
+      ["run.failed", "提交失败：", "Submit failed: "],
+      ["run.noprompt", "正向提示词是空的，填了再跑", "Positive prompt is empty — write one before running"],
+      ["run.emptyGraph", "画布是空的：先加节点或载入工作流", "The graph is empty — add nodes or load a workflow first"],
+      ["run.label.full", "全功能画布", "Full canvas"],
+      ["msg.wfloaded", "已载入工作流：", "Workflow loaded: "],
+      ["msg.wfmissing", "工作流响应里没有 workflow 字段", "Response has no workflow field"],
+      ["msg.plzFull", "请先切到全功能画布", "Switch to the Full canvas first"],
+      ["msg.timeout", "请求超时，稍后再试", "Request timed out; retry later"],
+      // —— 快捷画布 · 工作流模式 ——
+      ["wf.pick.label", "快捷画布来源", "Quick canvas source"],
+      ["wf.pick.builtin", "内置模板", "Built-in templates"],
+      ["wf.pick.library", "工作流库 · ", "Workflow library · "],
+      ["wf.pick.libraryPlain", "工作流库", "Workflow library"],
+      ["wf.pick.placeholder", "选择要运行的工作流或模板…", "Choose a workflow or template…"],
+      ["wf.pick.empty", "工作流库里没有可运行的 API 格式工作流（UI 格式和已失效的不会列出）", "No runnable API workflows in the library (UI-format and disabled ones are hidden)"],
+      ["wf.pick.loading", "正在读取工作流参数…", "Reading workflow parameters…"],
+      ["wf.pick.fail", "读取工作流参数失败：", "Failed to read workflow parameters: "],
+      ["wf.pick.ready", "已切换到工作流：", "Workflow selected: "],
+      ["wf.pick.restoreFail", "保存的工作流已不可用，已回到内置模板：", "The saved workflow is no longer available — back to built-in templates: "],
+      ["wf.pick.warn", "工作流参数刷新失败（保留当前工作流）：", "Could not refresh workflow parameters (keeping the current workflow): "],
+      ["wf.mode.wf", "工作流", "Workflow"],
+      ["wf.kind", "类型", "Kind"],
+      ["wf.family", "家族", "Family"],
+      ["wf.baseModel", "底模", "Base model"],
+      ["wf.card.base", "工作流", "Workflow"],
+      ["wf.card.back", "改回内置模板", "Back to built-in template"],
+      ["wf.noDesc", "还没读到工作流参数：重新选一次工作流，或到「已存工作流」里重扫目录", "Workflow parameters are not loaded yet — pick the workflow again or rescan the workflow folder"],
+      ["wf.notes", "说明", "Notes"],
+      ["wf.needsRef", "需参考图", "needs refs"],
+      ["wf.prompt.none", "该工作流没有提示词节点", "This workflow has no prompt node"],
+      ["wf.prompt.noneg", "该工作流没有负向提示词节点", "This workflow has no negative prompt node"],
+      ["wf.prompt.negcfg1", "cfg=1：负向提示词不生效（ComfyUI 会丢弃负向分支）；把 CFG 调到大于 1 后才生效", "cfg=1: the negative prompt has no effect (ComfyUI discards the negative branch); raise CFG above 1 to enable it"],
+      ["wf.lora.none", "该工作流没有 LoRA 节点", "This workflow has no LoRA node"],
+      ["wf.sampler.none", "该工作流没有可调采样节点", "This workflow has no adjustable sampler settings"],
+      ["wf.output.noprefix", "该工作流没有输出前缀节点，文件名由工作流决定", "This workflow has no output prefix node; filenames come from the workflow"],
+      ["wf.ref.title", "参考图", "Reference images"],
+      ["wf.ref.slot", "参考图", "Ref"],
+      ["wf.ref.mask", "遮罩图", "Mask"],
+      ["wf.ref.ph", "ComfyUI 输入目录里的文件名，或点「选图」「上传」", "Filename in the ComfyUI input folder, or use Pick / Upload"],
+      ["wf.run.noref", "这个工作流需要参考图：请先给所有参考图槽位选好文件", "This workflow needs reference images — fill every reference slot first"],
+    ];
+
+    const CANVAS_ZH = {};
+    const CANVAS_EN = {};
+    for (const row of CANVAS_TEXT) {
+      CANVAS_ZH[row[0]] = row[1];
+      CANVAS_EN[row[0]] = row[2];
+    }
+    for (const [code, pair] of Object.entries(CANVAS_ERR_TEXT)) {
+      CANVAS_ZH[`errcode.${code}`] = pair[0];
+      CANVAS_EN[`errcode.${code}`] = pair[1];
+    }
+
+    /* ------------------------------------------------------------ 画布：小工具 */
+
+    function canvasIsObj(v) {
+      return !!v && typeof v === "object" && !Array.isArray(v);
+    }
+
+    function canvasClamp(n, lo, hi) {
+      const x = Number(n);
+      if (!Number.isFinite(x)) return lo;
+      return Math.min(hi, Math.max(lo, x));
+    }
+
+    function canvasStr(v, fallback) {
+      if (typeof v === "string") return v;
+      if (v === undefined || v === null) return fallback === undefined ? "" : fallback;
+      return String(v);
+    }
+
+    function canvasTs(v) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) return n;
+      const t = Date.parse(String(v || ""));
+      return Number.isFinite(t) ? t : 0;
+    }
+
+    function canvasTimeText(ts) {
+      const d = new Date(canvasTs(ts));
+      if (!Number.isFinite(d.getTime())) return "";
+      const p = (n) => String(n).padStart(2, "0");
+      return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+    }
+
+    /** 画布自己的错误码 → 文案（不依赖旧 ERR_TEXT 的内容，但风格保持一致）。 */
+    function canvasErrText(code, data, status, statusText) {
+      const d = canvasIsObj(data) ? data : {};
+      if (code && CANVAS_ERR_TEXT[code]) {
+        const vars = {
+          url: d.comfyUrl || d.url || "",
+          path: d.path || "",
+          name: d.name || d.wanted || d.workflowId || d.id || d.jobId || "",
+        };
+        const key = `errcode.${code}`;
+        let rendered = key;
+        try { rendered = tc(key, vars); } catch { rendered = key; }
+        if (rendered && rendered !== key) return rendered;
+        const raw = String(CANVAS_ERR_TEXT[code][0] || "");
+        return raw.replace(/\{(\w+)\}/g, (m, n) => (vars[n] ? String(vars[n]) : m));
+      }
+      const fb = d.error || d.detail || d.message;
+      if (fb) return String(fb);
+      return status ? `HTTP ${status}${statusText ? ` ${statusText}` : ""}` : "";
+    }
+
+    /**
+     * 画布专用 fetch 封装。
+     * 不能用旧 api()：旧 api() 会给非 /run|/live 路由套 15 秒超时，
+     * 而 /canvas/run 要等调度器收下任务、/canvas/object-info 可能读上千节点，
+     * 15 秒掐断会造成「其实已提交但界面报错」。所以这里超时由调用方给（0 = 不设）。
+     */
+    async function capi(path, init, opts) {
+      const o = opts || {};
+      const reqInit = Object.assign({ cache: "no-store", credentials: "same-origin" }, init || {});
+      if (reqInit.body && typeof reqInit.body !== "string") {
+        reqInit.body = JSON.stringify(reqInit.body);
+        reqInit.headers = Object.assign({ "content-type": "application/json" }, reqInit.headers || {});
+      }
+      let timer = 0;
+      let ctrl = null;
+      const ms = o.timeoutMs === undefined ? 30000 : o.timeoutMs;
+      if (ms > 0 && typeof AbortController === "function") {
+        ctrl = new AbortController();
+        reqInit.signal = ctrl.signal;
+        timer = setTimeout(() => { try { ctrl.abort(); } catch { /* 已结束 */ } }, ms);
+      }
+      let r;
+      try {
+        r = await fetch(path, reqInit);
+      } catch (e) {
+        const aborted = e && (e.name === "AbortError" || e.name === "TimeoutError");
+        const err = new Error(aborted ? tc("msg.timeout") : String((e && e.message) || e || ""));
+        err.code = aborted ? "client_timeout" : "network";
+        throw err;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+      const text = await r.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch { /* 非 JSON */ }
+      if (!r.ok) {
+        const code = data && typeof data.code === "string" ? data.code : "";
+        const err = new Error(canvasErrText(code, data, r.status, r.statusText));
+        err.code = code; err.status = r.status;
+        throw err;
+      }
+      if (data && data.ok === false) {
+        const code = typeof data.code === "string" ? data.code : "";
+        const err = new Error(canvasErrText(code, data, r.status, ""));
+        err.code = code; err.status = r.status;
+        throw err;
+      }
+      return data;
+    }
+
+    /** 读文件为 data URL（上传参考图用；和 canvasReadFileText 分开，因为要 base64 不是文本）。 */
+    function canvasReadFileDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        try {
+          const fr = new FileReader();
+          fr.onload = () => resolve(String(fr.result || ""));
+          fr.onerror = () => reject(new Error("read failed"));
+          fr.readAsDataURL(file);
+        } catch (e) {
+          reject(new Error(String((e && e.message) || e)));
+        }
+      });
+    }
+
+    /** 上传一张图到 ComfyUI 输入目录（复用旧画板的 /prompt-board/ref-import，source=upload）。 */
+    /**
+     * 列 ComfyUI 输入目录里已有的图片（复用旧画板的 /prompt-board/refs）。
+     *
+     * 为什么不只用 /object_info 的 combo 选项：combo 里的文件名来自节点定义，
+     * 只在 ComfyUI 启动时扫一次；用户刚往 input/ 里丢的图、或者刚上传完的图，
+     * 都可能还不在 combo 里。refs 是直接读目录，永远最新。
+     * 返回 { items:[{name,size,mtime}], total, dir }；失败抛错由调用方提示。
+     */
+    async function canvasListRefs() {
+      // 后端 /prompt-board/refs 的 MAX_PAGE=200，传更大也会被 clamp，直接用 200 免得误导。
+      const d = await capi("/prompt-board/refs?limit=200", null, { timeoutMs: 20000 });
+      if (!d || d.ok === false) {
+        const err = new Error(String((d && d.error) || tc("ref.listFail")));
+        err.code = (d && d.code) || "list_failed";
+        throw err;
+      }
+      const items = Array.isArray(d.items) ? d.items : [];
+      return {
+        items: items.filter((x) => x && typeof x.name === "string"),
+        total: typeof d.total === "number" ? d.total : items.length,
+        dir: typeof d.dir === "string" ? d.dir : "",
+      };
+    }
+
+    /** 输入目录里单张图的预览地址（复用旧画板的 /prompt-board/ref-img）。 */
+    function canvasRefImageUrl(name) {
+      return `/prompt-board/ref-img?name=${encodeURIComponent(String(name || ""))}`;
+    }
+
+    /** 文件大小的人读形式（选图面板的 title 用）。 */
+    function canvasFormatBytes(n) {
+      const v = Number(n) || 0;
+      if (v < 1024) return v + " B";
+      if (v < 1024 * 1024) return (v / 1024).toFixed(1) + " KB";
+      return (v / (1024 * 1024)).toFixed(1) + " MB";
+    }
+
+    async function canvasUploadRefImage(file) {
+      const name = String((file && file.name) || "").toLowerCase();
+      if (!/\.(png|jpe?g|webp)$/.test(name)) {
+        const err = new Error(tc("ref.notImage"));
+        err.code = "file_not_image";
+        throw err;
+      }
+      if (file && typeof file.size === "number" && file.size > 32 * 1024 * 1024) {
+        const err = new Error(tc("ref.tooLarge"));
+        err.code = "file_too_large";
+        throw err;
+      }
+      const dataUrl = await canvasReadFileDataUrl(file);
+      const d = await capi("/prompt-board/ref-import", { method: "POST", body: { source: "upload", dataUrl } }, { timeoutMs: 120000 });
+      if (!d || !d.ok || !d.name) {
+        const err = new Error(tc("ref.uploadFail") + String((d && d.error) || "?"));
+        err.code = (d && d.code) || "upload_failed";
+        throw err;
+      }
+      return String(d.name);
+    }
+
+    /* ------------------------------------------------------------ 画布：参考图来源（共用选择器） */
+
+    /**
+     * 旧画板 roleOf 的照抄：按节点类型与当前文件名判断这个槽位要什么图。
+     * 判据顺序与中文角色名逐字照旧画板，别改顺序（mask 必须最先判）。
+     */
+    function canvasRefRole(type, current) {
+      const ty = String(type || "");
+      const cur = String(current || "");
+      if (/mask/i.test(ty) || /mask/i.test(cur)) return "遮罩图";
+      if (/face/i.test(cur)) return "人脸图";
+      if (/body/i.test(cur)) return "身体图";
+      if (/cloth/i.test(cur)) return "服装图";
+      if (/bg|back/i.test(cur)) return "背景图";
+      if (/hand/i.test(cur)) return "手部图";
+      if (/pose/i.test(cur)) return "姿势图";
+      if (/src|source/i.test(cur)) return "原图";
+      return "参考图";
+    }
+
+    /** 姿势缩略图（复用旧画板 /prompt-board/pose-img）。 */
+    function canvasPoseThumbUrl(it) {
+      return `/prompt-board/pose-img?size=thumb&file=${encodeURIComponent(String((it && (it.thumb || it.file)) || ""))}`;
+    }
+
+    /** 对话附件缩略图（复用旧画板 /prompt-board/attachment-img）。 */
+    function canvasAttachmentThumbUrl(it) {
+      return `/prompt-board/attachment-img?sha=${encodeURIComponent(String((it && (it.sha || it.name)) || ""))}`;
+    }
+
+    /** 把姿势 / 对话附件导入 ComfyUI 输入目录（复用旧画板 /prompt-board/ref-import），返回导入后的文件名。 */
+    async function canvasImportRef(payload) {
+      const d = await capi("/prompt-board/ref-import", { method: "POST", body: payload }, { timeoutMs: 120000 });
+      if (!d || d.ok === false || !d.name) {
+        const err = new Error(tc("ref.importFail") + String((d && d.error) || "?"));
+        err.code = (d && d.code) || "import_failed";
+        throw err;
+      }
+      return String(d.name);
+    }
+
+    const CANVAS_REF_PAGE = 24;
+
+    /**
+     * 参考图来源选择器（快捷画布参考图槽位与全功能画布 LoadImage 选图共用）。
+     * 三个来源页签：姿势库 / 对话里的图 / ComfyUI 已有。
+     * 姿势与对话图先 POST /prompt-board/ref-import 进 ComfyUI input，再把返回的 name 写进槽位；
+     * ComfyUI 已有页点选后直接写 name（不 import）。上传仍由各父组件自己的按钮负责。
+     */
+    function CanvasRefSourcePicker(props) {
+      const { initialPane, title, onPick, onNotice, onClose } = props;
+      const [pane, setPane] = useState(initialPane === "pose" || initialPane === "attach" ? initialPane : "comfy");
+      const [busy, setBusy] = useState("");
+      const aliveRef = useRef(true);
+      useEffect(() => {
+        aliveRef.current = true;
+        return () => { aliveRef.current = false; };
+      }, []);
+
+      /* —— 姿势库（分页 24 + 分类） —— */
+      const [poseCat, setPoseCat] = useState("");
+      const [posePage, setPosePage] = useState(0);
+      const [poseItems, setPoseItems] = useState([]);
+      const [poseTotal, setPoseTotal] = useState(0);
+      const [poseCats, setPoseCats] = useState([]);
+      const [poseLoading, setPoseLoading] = useState(false);
+      const [poseErr, setPoseErr] = useState("");
+      const poseSeqRef = useRef(0);
+
+      const loadPoses = useCallback(async (category, pageNo) => {
+        const seq = ++poseSeqRef.current;
+        setPoseLoading(true);
+        setPoseErr("");
+        try {
+          const q = new URLSearchParams({ offset: String(pageNo * CANVAS_REF_PAGE), limit: String(CANVAS_REF_PAGE) });
+          if (category) q.set("category", category);
+          const d = await capi(`/prompt-board/poses?${q}`, null, { timeoutMs: 30000 });
+          if (!aliveRef.current || seq !== poseSeqRef.current) return;
+          setPoseItems(Array.isArray(d && d.items) ? d.items : []);
+          setPoseTotal(Number(d && d.total) || 0);
+          if (d && Array.isArray(d.categories) && d.categories.length) setPoseCats(d.categories);
+          if (d && d.error) setPoseErr(String(d.error));
+        } catch (e) {
+          if (!aliveRef.current || seq !== poseSeqRef.current) return;
+          setPoseErr(String((e && e.message) || e));
+          setPoseItems([]);
+          setPoseTotal(0);
+        } finally {
+          if (aliveRef.current && seq === poseSeqRef.current) setPoseLoading(false);
+        }
+      }, []);
+
+      /* —— 对话里的图（/prompt-board/attachments，最多 40） —— */
+      const [attItems, setAttItems] = useState([]);
+      const [attLoading, setAttLoading] = useState(false);
+      const [attErr, setAttErr] = useState("");
+      const [attLoaded, setAttLoaded] = useState(false);
+
+      const loadAttachments = useCallback(async () => {
+        setAttLoading(true);
+        setAttErr("");
+        try {
+          const d = await capi("/prompt-board/attachments?limit=40", null, { timeoutMs: 30000 });
+          if (!aliveRef.current) return;
+          setAttItems(Array.isArray(d && d.items) ? d.items : []);
+        } catch (e) {
+          if (!aliveRef.current) return;
+          setAttErr(String((e && e.message) || e));
+          setAttItems([]);
+        } finally {
+          if (aliveRef.current) { setAttLoading(false); setAttLoaded(true); }
+        }
+      }, []);
+
+      /* —— ComfyUI 已有（/prompt-board/refs?limit=200） —— */
+      const [refItems, setRefItems] = useState([]);
+      const [refTotal, setRefTotal] = useState(0);
+      const [refDir, setRefDir] = useState("");
+      const [refLoading, setRefLoading] = useState(false);
+      const [refErr, setRefErr] = useState("");
+      const [refLoaded, setRefLoaded] = useState(false);
+
+      const loadRefs = useCallback(async () => {
+        setRefLoading(true);
+        setRefErr("");
+        try {
+          const d = await canvasListRefs();
+          if (!aliveRef.current) return;
+          setRefItems(d.items);
+          setRefTotal(d.total);
+          setRefDir(d.dir);
+        } catch (e) {
+          if (!aliveRef.current) return;
+          setRefErr(String((e && e.message) || e));
+          setRefItems([]);
+        } finally {
+          if (aliveRef.current) { setRefLoading(false); setRefLoaded(true); }
+        }
+      }, []);
+
+      // 切到姿势库（含换分类 / 翻页）就重读；附件与 ComfyUI 列表首次进入时懒加载。
+      useEffect(() => {
+        if (pane === "pose") loadPoses(poseCat, posePage);
+      }, [pane, poseCat, posePage, loadPoses]);
+      useEffect(() => {
+        if (pane === "attach" && !attLoaded) loadAttachments();
+        if (pane === "comfy" && !refLoaded) loadRefs();
+      }, [pane, attLoaded, refLoaded, loadAttachments, loadRefs]);
+
+      const chooseImport = async (payload, label) => {
+        if (busy) return;
+        setBusy(tc("ref.importing") + (label ? " " + label : ""));
+        try {
+          const name = await canvasImportRef(payload);
+          if (!aliveRef.current) return;
+          if (typeof onNotice === "function") onNotice("info", tc("ref.set") + name);
+          if (typeof onPick === "function") onPick(name);
+        } catch (err) {
+          if (typeof onNotice === "function") onNotice("error", tc("ref.importFail") + String((err && err.message) || err));
+        } finally {
+          if (aliveRef.current) setBusy("");
+        }
+      };
+      const chooseComfy = (name) => {
+        if (busy || !name) return;
+        if (typeof onNotice === "function") onNotice("info", tc("ref.set") + name);
+        if (typeof onPick === "function") onPick(name);
+      };
+
+      const curLoading = pane === "pose" ? poseLoading : (pane === "attach" ? attLoading : refLoading);
+      const curTotal = pane === "pose" ? poseTotal : (pane === "attach" ? attItems.length : refTotal);
+      const curLoadingText = pane === "comfy" ? tc("ref.pickerLoading") : tc("loading");
+      const refresh = () => {
+        if (curLoading || busy) return;
+        if (pane === "pose") loadPoses(poseCat, posePage);
+        else if (pane === "attach") loadAttachments();
+        else loadRefs();
+      };
+
+      const posePageCount = Math.max(1, Math.ceil(poseTotal / CANVAS_REF_PAGE));
+      const posePane = h("div", { className: "pbx-picker-pane" },
+        h("div", { className: "pbx-picker-bar" },
+          h("select", {
+            className: "pbx-select pbx-picker-cat",
+            value: poseCat,
+            disabled: !!busy,
+            onChange: (e) => { setPoseCat(e.target.value); setPosePage(0); },
+          },
+            h("option", { value: "" }, tc("ref.pose.all")),
+            ...poseCats.map((c) => h("option", { key: String(c.id || c.name || ""), value: String(c.id || c.name || "") },
+              `${c.name || c.id || ""} (${c.count || 0})`)),
+          ),
+          poseErr ? null : h("span", { className: "pbx-hint" }, tc("ref.pickerTotal") + poseTotal),
+        ),
+        poseErr ? h("div", { className: "pbx-err" }, tc("ref.poseFail") + poseErr) : null,
+        poseLoading && !poseItems.length ? h("div", { className: "pbx-hint" }, curLoadingText) : null,
+        !poseLoading && !poseErr && !poseItems.length ? h("div", { className: "pbx-hint" }, tc("ref.poseEmpty")) : null,
+        poseItems.length ? h("div", { className: "pbx-picker-grid" }, ...poseItems.map((it) => {
+          const file = String((it && (it.file || it.thumb)) || "");
+          return h("button", {
+            key: ((it && it.id) || "") + ":" + file,
+            type: "button",
+            className: "pbx-picker-item",
+            disabled: !!busy,
+            title: file,
+            onClick: () => chooseImport({ source: "pose", file: it.file }, file),
+          },
+            h("img", { className: "pbx-picker-img", src: canvasPoseThumbUrl(it), alt: file, loading: "lazy" }),
+            h("span", { className: "pbx-picker-name" }, file),
+          );
+        })) : null,
+        poseTotal > CANVAS_REF_PAGE ? h("div", { className: "pbx-picker-pager" },
+          h("button", {
+            type: "button", className: "pbx-chip", disabled: poseLoading || !!busy || posePage === 0,
+            onClick: () => setPosePage(Math.max(0, posePage - 1)),
+          }, tc("ref.prev")),
+          h("span", { className: "pbx-hint" }, `${posePage + 1} / ${posePageCount}`),
+          h("button", {
+            type: "button", className: "pbx-chip", disabled: poseLoading || !!busy || (posePage + 1) * CANVAS_REF_PAGE >= poseTotal,
+            onClick: () => setPosePage(posePage + 1),
+          }, tc("ref.next")),
+        ) : null,
+      );
+
+      const attachPane = h("div", { className: "pbx-picker-pane" },
+        attErr ? h("div", { className: "pbx-err" }, tc("ref.attachFail") + attErr) : null,
+        attLoading && !attItems.length ? h("div", { className: "pbx-hint" }, curLoadingText) : null,
+        !attLoading && !attErr && !attItems.length ? h("div", { className: "pbx-hint" }, tc("ref.attachEmpty")) : null,
+        attItems.length ? h("div", { className: "pbx-picker-grid" }, ...attItems.map((it) => {
+          const sha = String((it && it.sha) || "");
+          const tip = sha.slice(0, 12) + "…" + (it && it.mtime ? " · " + new Date(it.mtime).toLocaleString() : "");
+          return h("button", {
+            key: sha,
+            type: "button",
+            className: "pbx-picker-item",
+            disabled: !!busy,
+            title: tip,
+            onClick: () => chooseImport({ source: "attachment", name: sha }, sha.slice(0, 12)),
+          },
+            h("img", { className: "pbx-picker-img", src: canvasAttachmentThumbUrl(it), alt: sha.slice(0, 8), loading: "lazy" }),
+            h("span", { className: "pbx-picker-name" }, sha.slice(0, 12)),
+          );
+        })) : null,
+      );
+
+      const comfyPane = h("div", { className: "pbx-picker-pane" },
+        refErr ? h("div", { className: "pbx-err" }, tc("ref.listFail") + refErr) : null,
+        refLoading && !refItems.length ? h("div", { className: "pbx-hint" }, tc("ref.pickerLoading")) : null,
+        !refLoading && !refErr && !refItems.length ? h("div", { className: "pbx-hint" }, tc("ref.pickerEmpty")) : null,
+        refItems.length ? h("div", { className: "pbx-picker-grid" }, ...refItems.map((it) => {
+          const name = String((it && it.name) || "");
+          return h("button", {
+            key: name,
+            type: "button",
+            className: "pbx-picker-item",
+            disabled: !!busy,
+            title: name + (it && it.size ? " · " + canvasFormatBytes(it.size) : ""),
+            onClick: () => chooseComfy(name),
+          },
+            h("img", { className: "pbx-picker-img", src: canvasRefImageUrl(name), alt: name, loading: "lazy" }),
+            h("span", { className: "pbx-picker-name" }, name),
+          );
+        })) : null,
+      );
+
+      return h("div", { className: "pbx-picker-mask", onClick: () => { if (typeof onClose === "function") onClose(); } },
+        h("div", { className: "pbx-picker", onClick: (e) => e.stopPropagation() },
+          h("div", { className: "pbx-picker-bar" },
+            h("span", { className: "pbx-picker-title" }, title || tc("ref.pickerTitle")),
+            pane === "comfy" && refDir ? h("span", { className: "pbx-hint pbx-picker-dir", title: refDir }, refDir) : null,
+            h("div", { className: "pbx-spacer" }),
+            h("span", { className: "pbx-hint" }, tc("ref.pickerTotal") + curTotal),
+            h("button", { type: "button", className: "pbx-btn", disabled: curLoading || !!busy, onClick: refresh }, curLoading ? curLoadingText : tc("ref.pickerRefresh")),
+            h("button", { type: "button", className: "pbx-btn", onClick: () => { if (typeof onClose === "function") onClose(); } }, "×"),
+          ),
+          h("div", { className: "pbx-picker-tabs" },
+            h("button", { type: "button", className: "pbx-chip", "data-on": pane === "pose" ? "1" : "0", disabled: !!busy, onClick: () => setPane("pose") }, tc("ref.src.pose")),
+            h("button", { type: "button", className: "pbx-chip", "data-on": pane === "attach" ? "1" : "0", disabled: !!busy, onClick: () => setPane("attach") }, tc("ref.src.attach")),
+            h("button", { type: "button", className: "pbx-chip", "data-on": pane === "comfy" ? "1" : "0", disabled: !!busy, onClick: () => setPane("comfy") }, tc("ref.src.comfy")),
+            busy ? h("span", { className: "pbx-hint" }, busy) : null,
+          ),
+          pane === "pose" ? posePane : (pane === "attach" ? attachPane : comfyPane),
+        ),
+      );
+    }
+
+    function canvasReadFileText(file) {
+      return new Promise((resolve, reject) => {
+        try {
+          if (file && typeof file.text === "function") {
+            file.text().then((t) => resolve(String(t || "")), () => reject(new Error("read failed")));
+            return;
+          }
+          const fr = new FileReader();
+          fr.onload = () => resolve(String(fr.result || ""));
+          fr.onerror = () => reject(new Error("read failed"));
+          fr.readAsText(file);
+        } catch (e) {
+          reject(e);
+        }
+      });
+    }
+
+    function canvasDownloadJson(obj, filename) {
+      const text = JSON.stringify(obj, null, 2);
+      const blob = new Blob([text], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.style.display = "none";
+      document.body.appendChild(a);
+      try { a.click(); } catch { /* 打不开下载就留给用户手动复制 */ }
+      setTimeout(() => {
+        try { a.remove(); } catch { /* ignore */ }
+        try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+      }, 1500);
+    }
+
+    /* ------------------------------------------------------------ 画布：持久化 */
+
+    const CANVAS_PREF_KEY = "pb.canvas.v1";
+    let canvasNoticeSeq = 0;
+
+    function canvasDefaultQuick() {
+      return {
+        templateId: "",
+        family: "",
+        base: { family: "", model: "" },
+        prompt: { positive: "", negative: "" },
+        loras: [],
+        workflowId: "",
+        refs: {},
+        wfLoras: [],
+        wfModel: "",
+        sampler: {
+          width: 832, height: 1216, steps: 25, cfg: 3,
+          sampler: "er_sde", scheduler: "beta", seed: -1, denoise: 1,
+        },
+        output: { prefix: "pbx_" },
+      };
+    }
+
+    function canvasNormalizeQuick(raw) {
+      const d = canvasDefaultQuick();
+      const r = canvasIsObj(raw) ? raw : {};
+      const s = canvasIsObj(r.sampler) ? r.sampler : {};
+      const b = canvasIsObj(r.base) ? r.base : {};
+      const pr = canvasIsObj(r.prompt) ? r.prompt : {};
+      const out = canvasIsObj(r.output) ? r.output : {};
+      // 输入期的中间态（空串）原样保留：清空输入框时不要立刻弹回默认值
+      const numKeep = (v, fb) => (v === "" ? "" : (v === null || v === undefined ? fb : (Number.isFinite(Number(v)) ? Number(v) : fb)));
+      const seedRaw = s.seed === undefined || s.seed === null ? -1 : s.seed;
+      // 工作流模式字段（旧 localStorage 没有这些键 → 全部给空默认，兼容旧数据）
+      const refsRaw = canvasIsObj(r.refs) ? r.refs : {};
+      const refs = {};
+      for (const [k, v] of Object.entries(refsRaw)) {
+        if (!k) continue;
+        refs[String(k)] = typeof v === "string" ? v : (v === undefined || v === null ? "" : String(v));
+      }
+      const wfLoras = Array.isArray(r.wfLoras)
+        ? r.wfLoras.filter((x) => canvasIsObj(x) && x.nodeId !== undefined && x.nodeId !== null && String(x.nodeId) !== "")
+            .map((x) => ({
+              nodeId: String(x.nodeId),
+              name: typeof x.name === "string" ? x.name : "",
+              weight: numKeep(x.weight, 1),
+            }))
+        : [];
+      return {
+        templateId: typeof r.templateId === "string" ? r.templateId : "",
+        family: typeof r.family === "string" ? r.family : "",
+        base: {
+          family: typeof b.family === "string" ? b.family : (typeof r.family === "string" ? r.family : ""),
+          model: typeof b.model === "string" ? b.model : "",
+        },
+        prompt: {
+          positive: typeof pr.positive === "string" ? pr.positive : "",
+          negative: typeof pr.negative === "string" ? pr.negative : "",
+        },
+        loras: Array.isArray(r.loras)
+          ? r.loras.filter((x) => canvasIsObj(x) && typeof x.name === "string" && x.name)
+              .map((x) => ({ name: x.name, weight: numKeep(x.weight, 1) }))
+          : [],
+        workflowId: typeof r.workflowId === "string" ? r.workflowId : "",
+        refs,
+        wfLoras,
+        wfModel: typeof r.wfModel === "string" ? r.wfModel : "",
+        sampler: {
+          width: numKeep(s.width, d.sampler.width),
+          height: numKeep(s.height, d.sampler.height),
+          steps: numKeep(s.steps, d.sampler.steps),
+          cfg: numKeep(s.cfg, d.sampler.cfg),
+          sampler: typeof s.sampler === "string" ? s.sampler : d.sampler.sampler,
+          scheduler: typeof s.scheduler === "string" ? s.scheduler : d.sampler.scheduler,
+          seed: numKeep(seedRaw, -1),
+          denoise: numKeep(s.denoise, d.sampler.denoise),
+        },
+        output: { prefix: typeof out.prefix === "string" ? out.prefix : d.output.prefix },
+      };
+    }
+
+    function canvasNormalizeViewport(raw) {
+      const v = canvasIsObj(raw) ? raw : {};
+      const x = Number(v.x), y = Number(v.y), s = Number(v.s);
+      return {
+        x: Number.isFinite(x) ? x : 40,
+        y: Number.isFinite(y) ? y : 40,
+        s: Number.isFinite(s) ? canvasClamp(s, 0.3, 2) : 1,
+      };
+    }
+
+    function canvasReadPersist() {
+      let raw = null;
+      try { raw = JSON.parse(window.localStorage.getItem(CANVAS_PREF_KEY) || "null"); } catch { raw = null; }
+      const p = canvasIsObj(raw) ? raw : {};
+      return {
+        mode: p.mode === "full" ? "full" : "quick",
+        quick: canvasNormalizeQuick(p.quickState || p.quick),
+        graph: canvasNormalizeGraph(p.graph),
+        viewport: canvasNormalizeViewport(p.viewport),
+      };
+    }
+
+    /** 局部读-改-写：父组件存 mode/quick/graph，全功能画布单独存 viewport，互不覆盖。 */
+    function canvasWritePersist(patch) {
+      try {
+        let cur = null;
+        try { cur = JSON.parse(window.localStorage.getItem(CANVAS_PREF_KEY) || "null"); } catch { cur = null; }
+        const base = canvasIsObj(cur) ? cur : {};
+        const next = Object.assign({}, base, patch || {});
+        window.localStorage.setItem(CANVAS_PREF_KEY, JSON.stringify(next));
+      } catch { /* 存储不可用时静默：不影响画布使用 */ }
+    }
+
+    /* ------------------------------------------------------------ 画布：模型 / 模板辅助 */
+
+    function canvasFamilyOf(models, famId) {
+      const fams = models && Array.isArray(models.families) ? models.families : [];
+      return fams.find((f) => f && f.id === famId) || null;
+    }
+
+    function canvasTemplateOf(fam, tplId) {
+      if (!fam) return null;
+      const tpls = Array.isArray(fam.templates) ? fam.templates.filter((t) => t && t.id) : [];
+      return tpls.find((t) => t.id === tplId)
+        || tpls.find((t) => t.id === `${fam.id}/t2i`)
+        || tpls[0] || null;
+    }
+
+    function canvasCurrentTemplate(models, quick) {
+      const fam = canvasFamilyOf(models, quick && quick.family)
+        || ((models && Array.isArray(models.families) && models.families[0]) || null);
+      return canvasTemplateOf(fam, quick && quick.templateId);
+    }
+
+    function canvasOptionList(arr) {
+      const out = [];
+      for (const x of (Array.isArray(arr) ? arr : [])) {
+        if (typeof x === "string") out.push(x);
+        else if (x && typeof x === "object") {
+          const v = x.name || x.value || x.id || x.label;
+          if (typeof v === "string") out.push(v);
+        }
+      }
+      return out;
+    }
+
+    /** 把模板默认值套到 quick 上（切换家族/模板时用；保留提示词、种子、前缀）。 */
+    function canvasApplyTemplate(rawQuick, fam, tpl, opts) {
+      const q = canvasNormalizeQuick(rawQuick);
+      const o = opts || {};
+      if (!fam) return q;
+      const def = (tpl && tpl.defaults) || {};
+      const prev = q.sampler || {};
+      const pick = (k, fb) => {
+        const dv = Number(def[k]);
+        if (def[k] !== undefined && def[k] !== null && def[k] !== "" && Number.isFinite(dv)) return dv;
+        const pv = Number(prev[k]);
+        return Number.isFinite(pv) && prev[k] !== "" && prev[k] !== null && prev[k] !== undefined ? pv : fb;
+      };
+      const sampler = {
+        width: pick("width", 832),
+        height: pick("height", 1216),
+        steps: pick("steps", 25),
+        cfg: pick("cfg", 3),
+        sampler: typeof def.sampler === "string" && def.sampler ? def.sampler : (prev.sampler || "euler"),
+        scheduler: typeof def.scheduler === "string" && def.scheduler ? def.scheduler : (prev.scheduler || "simple"),
+        seed: prev.seed === undefined ? -1 : prev.seed,
+        denoise: pick("denoise", 1),
+      };
+      const modelsArr = Array.isArray(fam.models)
+        ? fam.models.filter((m) => m && typeof m.name === "string" && m.name)
+        : [];
+      const sameFam = o.sameFamily === true || q.family === fam.id;
+      let model = "";
+      if (modelsArr.length) {
+        const found = modelsArr.find((m) => m.name === (q.base && q.base.model));
+        if (sameFam && found) model = found.name;
+        else {
+          const avail = modelsArr.find((m) => m.available !== false) || modelsArr[0];
+          model = avail.name;
+        }
+      }
+      return Object.assign({}, q, {
+        templateId: (tpl && tpl.id) ? tpl.id : (q.templateId || `${fam.id}/t2i`),
+        family: fam.id,
+        base: { family: fam.id, model },
+        sampler,
+      });
+    }
+
+    /* —— 快捷画布 · 工作流模式辅助（lib/canvas-routes.js quick-template 契约） —— */
+
+    /** 清掉工作流模式字段（切回内置模板时用）。 */
+    function canvasClearWorkflow(rawQuick) {
+      const q = canvasNormalizeQuick(rawQuick);
+      return Object.assign({}, q, { workflowId: "", refs: {}, wfLoras: [], wfModel: "" });
+    }
+
+    /**
+     * GET /canvas/quick-template 响应 → 前端 descriptor。
+     * supports 里缺失的键按「支持」处理（宁可多显示一个字段，也不误藏）；
+     * refs / loras 统一成 {nodeId, ...} 的表单，nodeId 一律转字符串。
+     */
+    function canvasNormalizeQuickTemplate(raw, fallbackId) {
+      const d = canvasIsObj(raw) ? raw : {};
+      const supIn = canvasIsObj(d.supports) ? d.supports : {};
+      const supKeys = ["prompt", "negative", "seed", "steps", "cfg", "size", "prefix", "lora", "model", "sampler", "scheduler", "denoise"];
+      const supports = {};
+      for (const k of supKeys) supports[k] = supIn[k] !== false;
+      const vals = canvasIsObj(d.values) ? d.values : {};
+      const vp = canvasIsObj(vals.prompt) ? vals.prompt : {};
+      const vs = canvasIsObj(vals.sampler) ? vals.sampler : {};
+      const vm = canvasIsObj(vals.model) ? vals.model : {};
+      const refList = Array.isArray(vals.refs) ? vals.refs : [];
+      const refs = refList.filter(canvasIsObj).map((r) => ({
+        nodeId: r.nodeId === undefined || r.nodeId === null ? "" : String(r.nodeId),
+        type: typeof r.type === "string" ? r.type : "",
+        current: typeof r.current === "string" ? r.current : "",
+        mask: r.mask === true,
+      })).filter((r) => r.nodeId);
+      const loraList = Array.isArray(vals.loras) ? vals.loras : [];
+      const loras = loraList.filter((l) => canvasIsObj(l) && l.nodeId !== undefined && l.nodeId !== null && String(l.nodeId) !== "")
+        .map((l) => ({
+          nodeId: String(l.nodeId),
+          name: typeof l.name === "string" ? l.name : "",
+          weight: l.weight === "" ? "" : (Number.isFinite(Number(l.weight)) ? Number(l.weight) : 1),
+        }));
+      const sampler = {};
+      for (const k of ["width", "height", "steps", "cfg", "seed", "denoise"]) {
+        if (vs[k] !== undefined && vs[k] !== null && vs[k] !== "") {
+          const n = Number(vs[k]);
+          if (Number.isFinite(n)) sampler[k] = n;
+        }
+      }
+      if (typeof vs.sampler === "string") sampler.sampler = vs.sampler;
+      if (typeof vs.scheduler === "string") sampler.scheduler = vs.scheduler;
+      const id = String(d.id || fallbackId || "");
+      const name = typeof d.name === "string" ? d.name : "";
+      return {
+        id,
+        name,
+        label: (typeof d.label === "string" && d.label) ? d.label : (name || id),
+        kind: typeof d.kind === "string" ? d.kind : "",
+        baseModel: typeof d.baseModel === "string" ? d.baseModel : "",
+        family: typeof d.family === "string" ? d.family : "",
+        notes: Array.isArray(d.notes) ? d.notes.map(String).filter(Boolean) : [],
+        warnings: Array.isArray(d.warnings) ? d.warnings.map(String).filter(Boolean) : [],
+        // "" 负向可用 / "cfg1" cfg=1 暂不可用（调高 CFG 可恢复）/ "unavailable" 无负向输入槽
+        negativeReason: typeof d.negativeReason === "string" ? d.negativeReason : "",
+        supports,
+        refs,
+        loras,
+        values: {
+          prompt: {
+            positive: typeof vp.positive === "string" ? vp.positive : "",
+            negative: typeof vp.negative === "string" ? vp.negative : "",
+          },
+          sampler,
+          model: {
+            current: typeof vm.current === "string" ? vm.current : "",
+            nodeId: vm.nodeId === undefined || vm.nodeId === null ? "" : String(vm.nodeId),
+            key: typeof vm.key === "string" ? vm.key : "",
+            options: canvasOptionList(vm.options),
+          },
+          prefix: typeof vals.prefix === "string" ? vals.prefix : "",
+        },
+      };
+    }
+
+    /** 把 descriptor 的 values 写进 quick（选工作流 / 恢复页面时用）。 */
+    function canvasApplyWorkflowDescriptor(rawQuick, desc) {
+      const q = canvasNormalizeQuick(rawQuick);
+      if (!canvasIsObj(desc)) return q;
+      const v = canvasIsObj(desc.values) ? desc.values : {};
+      const prompt = Object.assign({}, q.prompt);
+      const vp = canvasIsObj(v.prompt) ? v.prompt : {};
+      if (typeof vp.positive === "string") prompt.positive = vp.positive;
+      if (typeof vp.negative === "string") prompt.negative = vp.negative;
+      const sampler = Object.assign({}, q.sampler);
+      const vs = canvasIsObj(v.sampler) ? v.sampler : {};
+      for (const k of ["width", "height", "steps", "cfg", "seed", "denoise"]) {
+        if (vs[k] !== undefined && vs[k] !== null && vs[k] !== "") {
+          const n = Number(vs[k]);
+          if (Number.isFinite(n)) sampler[k] = n;
+        }
+      }
+      if (typeof vs.sampler === "string") sampler.sampler = vs.sampler;
+      if (typeof vs.scheduler === "string") sampler.scheduler = vs.scheduler;
+      // 参考图槽位全量重建（空槽位也保留，方便渲染）
+      const refs = {};
+      for (const r of (Array.isArray(desc.refs) ? desc.refs : [])) {
+        if (canvasIsObj(r) && r.nodeId !== undefined && r.nodeId !== null && String(r.nodeId) !== "") {
+          refs[String(r.nodeId)] = typeof r.current === "string" ? r.current : "";
+        }
+      }
+      const wfLoras = (Array.isArray(desc.loras) ? desc.loras : [])
+        .filter((l) => canvasIsObj(l) && l.nodeId !== undefined && l.nodeId !== null && String(l.nodeId) !== "")
+        .map((l) => ({
+          nodeId: String(l.nodeId),
+          name: typeof l.name === "string" ? l.name : "",
+          weight: l.weight === "" ? "" : (Number.isFinite(Number(l.weight)) ? Number(l.weight) : 1),
+        }));
+      const output = Object.assign({}, q.output);
+      // prefix 只有 Host 给了非空值才覆盖，避免把用户自定义的前缀抹成空串
+      if (typeof v.prefix === "string" && v.prefix) output.prefix = v.prefix;
+      const vm = canvasIsObj(v.model) ? v.model : {};
+      const wfModel = typeof vm.current === "string" ? vm.current : (q.wfModel || "");
+      return Object.assign({}, q, {
+        workflowId: desc.id || q.workflowId,
+        prompt,
+        sampler,
+        refs,
+        wfLoras,
+        wfModel,
+        output,
+      });
+    }
+
+    /**
+     * 页面恢复时用：只刷新 descriptor 里新增/缺失的槽位，不覆盖用户上次保存的 prompt / 采样参数 /
+     * 已选参考图 / LoRA 权重（那些是用户编辑过的值）。
+     */
+    function canvasRefreshWorkflowQuick(rawQuick, desc) {
+      const q = canvasNormalizeQuick(rawQuick);
+      if (!canvasIsObj(desc)) return q;
+      const next = Object.assign({}, q);
+      const refs = Object.assign({}, q.refs);
+      let refsChanged = false;
+      for (const r of (Array.isArray(desc.refs) ? desc.refs : [])) {
+        if (!canvasIsObj(r) || r.nodeId === undefined || r.nodeId === null || String(r.nodeId) === "") continue;
+        const nid = String(r.nodeId);
+        if (!Object.prototype.hasOwnProperty.call(refs, nid)) {
+          refs[nid] = typeof r.current === "string" ? r.current : "";
+          refsChanged = true;
+        }
+      }
+      if (refsChanged) next.refs = refs;
+      if ((!Array.isArray(q.wfLoras) || !q.wfLoras.length) && Array.isArray(desc.loras) && desc.loras.length) {
+        next.wfLoras = desc.loras
+          .filter((l) => canvasIsObj(l) && l.nodeId !== undefined && l.nodeId !== null && String(l.nodeId) !== "")
+          .map((l) => ({
+            nodeId: String(l.nodeId),
+            name: typeof l.name === "string" ? l.name : "",
+            weight: l.weight === "" ? "" : (Number.isFinite(Number(l.weight)) ? Number(l.weight) : 1),
+          }));
+      }
+      if (!q.wfModel && desc.values && canvasIsObj(desc.values.model) && typeof desc.values.model.current === "string" && desc.values.model.current) {
+        next.wfModel = desc.values.model.current;
+      }
+      return canvasNormalizeQuick(next);
+    }
+
+    /** 工作流不可用 / 用户选「改回内置模板」时的回退：清工作流字段并套当前（或默认）家族的模板。 */
+    function canvasResetToBuiltin(rawQuick, models) {
+      const q = canvasClearWorkflow(rawQuick);
+      const fams = models && Array.isArray(models.families) ? models.families : [];
+      if (!fams.length) return q;
+      const fam = fams.find((f) => f && f.id === q.family)
+        || fams.find((f) => f && f.id === "qwen-image-2.1")
+        || fams.find((f) => f && f.available !== false)
+        || fams[0];
+      if (!fam) return q;
+      const tpl = canvasTemplateOf(fam, q.family === fam.id ? q.templateId : "");
+      return canvasApplyTemplate(q, fam, tpl, { sameFamily: q.family === fam.id });
+    }
+
+    /** 模型清单到达 / 刷新后的对账：只修无效字段，不重置用户正在编辑的采样参数。 */
+    function canvasSyncQuick(rawQuick, models) {
+      let q = canvasNormalizeQuick(rawQuick);
+      // 工作流模式：family/template/base 不参与运行，绝不能用内置模板把它冲掉（只保留 normalize 的必要修复）
+      if (q.workflowId) return q;
+      const fams = models && Array.isArray(models.families) ? models.families : [];
+      if (!fams.length) return q;
+      let fam = fams.find((f) => f && f.id === q.family) || null;
+      if (!fam) {
+        fam = fams.find((f) => f && f.id === "qwen-image-2.1")
+          || fams.find((f) => f && f.available !== false)
+          || fams[0];
+        const tpl = canvasTemplateOf(fam, "");
+        return canvasApplyTemplate(q, fam, tpl, { sameFamily: false });
+      }
+      const patch = {};
+      const tpl = canvasTemplateOf(fam, q.templateId);
+      if (tpl && q.templateId !== tpl.id) patch.templateId = tpl.id;
+      if (!q.base || !q.base.family || q.base.family !== fam.id) {
+        patch.base = { family: fam.id, model: (q.base && q.base.model) || "" };
+      }
+      const modelsArr = Array.isArray(fam.models)
+        ? fam.models.filter((m) => m && typeof m.name === "string" && m.name)
+        : [];
+      if (modelsArr.length) {
+        const cur = (patch.base && patch.base.model) || (q.base && q.base.model) || "";
+        if (!cur || !modelsArr.some((m) => m.name === cur)) {
+          const avail = modelsArr.find((m) => m.available !== false) || modelsArr[0];
+          patch.base = { family: fam.id, model: avail.name };
+        }
+      }
+      if (!Object.keys(patch).length) return q;
+      return Object.assign({}, q, patch);
+    }
+
+    function canvasFilterLorasForFamily(loras, famId, models) {
+      const all = models && Array.isArray(models.loras) ? models.loras : [];
+      return (Array.isArray(loras) ? loras : []).filter((l) => {
+        const meta = all.find((x) => x && x.name === l.name);
+        if (!meta) return true; // 清单里找不到就保留（缓存/手改）
+        return !meta.family || meta.family === famId;
+      });
+    }
+
+    /** quick state → 发 /canvas/run 的 state（数字兜底 + clamp；null 类字段不发）。 */
+    function canvasBuildQuickState(rawQuick, models) {
+      const q = canvasNormalizeQuick(rawQuick);
+      const fam = canvasFamilyOf(models, q.family);
+      const tpl = canvasTemplateOf(fam, q.templateId);
+      const s = q.sampler || {};
+      const seedRaw = s.seed;
+      const seedNum = seedRaw === "" || seedRaw === null || seedRaw === undefined
+        ? -1
+        : (Number.isFinite(Number(seedRaw)) ? Math.trunc(Number(seedRaw)) : -1);
+      const out = {
+        templateId: (tpl && tpl.id) || q.templateId || (q.family ? `${q.family}/t2i` : ""),
+        family: q.family || (fam && fam.id) || "",
+        base: { family: q.family || (fam && fam.id) || "", model: (q.base && q.base.model) || "" },
+        prompt: {
+          positive: String((q.prompt && q.prompt.positive) || ""),
+          negative: String((q.prompt && q.prompt.negative) || ""),
+        },
+        loras: (q.loras || [])
+          .map((l) => ({ name: String(l.name || ""), weight: canvasClamp(toNum(l.weight, 1), 0, 2) }))
+          .filter((l) => l.name),
+        sampler: {
+          width: Math.round(canvasClamp(toNum(s.width, 832), 64, 4096)),
+          height: Math.round(canvasClamp(toNum(s.height, 1216), 64, 4096)),
+          steps: Math.round(canvasClamp(toNum(s.steps, 25), 1, 400)),
+          cfg: canvasClamp(toNum(s.cfg, 3), 0, 50),
+          sampler: String(s.sampler || ""),
+          scheduler: String(s.scheduler || ""),
+          seed: seedNum,
+          denoise: canvasClamp(toNum(s.denoise, 1), 0, 1),
+        },
+        output: { prefix: String((q.output && q.output.prefix) || "pbx_") || "pbx_" },
+      };
+      // 工作流模式：带上 workflowId / refs / wfLoras / wfModel；内置模式保持旧字段不变。
+      if (q.workflowId) {
+        const refs = {};
+        if (canvasIsObj(q.refs)) {
+          for (const [nodeId, name] of Object.entries(q.refs)) {
+            if (!nodeId) continue;
+            refs[String(nodeId)] = String(name === undefined || name === null ? "" : name);
+          }
+        }
+        out.workflowId = q.workflowId;
+        out.refs = refs;
+        out.wfLoras = (q.wfLoras || [])
+          .filter((l) => canvasIsObj(l) && l.nodeId !== undefined && l.nodeId !== null && String(l.nodeId) !== "")
+          .map((l) => ({ nodeId: String(l.nodeId), weight: canvasClamp(toNum(l.weight, 1), 0, 2) }));
+        out.wfModel = String(q.wfModel || "");
+      }
+      return out;
+    }
+
+    function canvasQuickLabel(q, models, quickTemplate) {
+      const desc = canvasIsObj(quickTemplate) ? quickTemplate : null;
+      if (q && q.workflowId) {
+        const nm = (desc && (desc.label || desc.name)) || q.workflowId;
+        return `${tc("mode.quick")} · ${nm}`;
+      }
+      const fam = canvasFamilyOf(models, q && q.family);
+      const model = (q && q.base && q.base.model) || "";
+      return `${(fam && fam.label) || (q && q.family) || tc("mode.quick")} · ${model || "—"}`;
+    }
+
+    function canvasImageUrl(img) {
+      if (!canvasIsObj(img) || !img.filename) return "";
+      return `/prompt-board/img?filename=${encodeURIComponent(img.filename)}&subfolder=${encodeURIComponent(img.subfolder || "")}&type=${encodeURIComponent(img.type || "output")}`;
+    }
+
+    function canvasProgressPercent(p) {
+      if (p === null || p === undefined) return null;
+      let v = null;
+      if (typeof p === "number") v = p <= 1 ? p * 100 : p;
+      else if (canvasIsObj(p)) {
+        if (typeof p.percent === "number") v = p.percent;
+        else if (typeof p.pct === "number") v = p.pct;
+        else if (typeof p.value === "number" && typeof p.max === "number" && p.max > 0) v = (p.value / p.max) * 100;
+        else if (typeof p.progress === "number") v = p.progress <= 1 ? p.progress * 100 : p.progress;
+      }
+      if (v === null || !Number.isFinite(v)) return null;
+      return Math.round(canvasClamp(v, 0, 100));
+    }
+
+    /** 输出卡片要展示的「最近一个 job」：优先用户的运行中任务，否则最近完成的。 */
+    function canvasLatestJob(queue) {
+      const q = canvasIsObj(queue) ? queue : {};
+      const running = canvasIsObj(q.running) ? q.running : null;
+      if (running && running.source === "user") return { job: running, running: true };
+      const recent = Array.isArray(q.recent) ? q.recent.filter(canvasIsObj).slice() : [];
+      recent.sort((a, b) => canvasTs(b.finishedAt || b.startedAt || b.createdAt) - canvasTs(a.finishedAt || a.startedAt || a.createdAt));
+      if (recent.length) return { job: recent[0], running: false };
+      if (running) return { job: running, running: true };
+      return null;
+    }
+
+    /* ------------------------------------------------------------ 画布：节点图（UI 格式）工具 */
+
+    const CANVAS_SEED_WIDGETS = new Set(["seed", "noise_seed"]);
+    const CANVAS_WIDGET_SCALARS = new Set(["INT", "FLOAT", "STRING", "BOOLEAN", "COLOR"]);
+
+    function canvasPortKey(kind, id, extra) {
+      return JSON.stringify([kind, String(id), extra]);
+    }
+    function canvasOutKey(id, slot) {
+      return canvasPortKey("out", id, toNum(slot, 0));
+    }
+    function canvasInKey(id, name) {
+      return canvasPortKey("in", id, String(name));
+    }
+
+    function canvasLinkId(v) {
+      if (typeof v === "number" && Number.isFinite(v)) return v;
+      if (typeof v === "string" && v.trim() !== "") {
+        const n = Number(v);
+        return Number.isFinite(n) ? n : v;
+      }
+      return null;
+    }
+
+    function canvasIdOut(id) {
+      const s = String(id);
+      const n = Number(s);
+      return Number.isInteger(n) && String(n) === s ? n : id;
+    }
+
+    function canvasTypesCompatible(a, b) {
+      const sa = String(a || "*").split(",").map((x) => x.trim()).filter(Boolean);
+      const sb = String(b || "*").split(",").map((x) => x.trim()).filter(Boolean);
+      if (!sa.length || !sb.length || sa.indexOf("*") >= 0 || sb.indexOf("*") >= 0) return true;
+      return sa.some((x) => sb.indexOf(x) >= 0);
+    }
+
+    function canvasLinkPath(x1, y1, x2, y2) {
+      const dx = Math.max(40, Math.abs(x2 - x1) * 0.5);
+      return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    }
+
+    /**
+     * /object_info → 前端 schema 字典。
+     * 输入顺序 = input.required 键序 + input.optional 键序（JS 对象保序）。
+     * 返回 { [type]: { type, category, description, widgets:[...], inputs:[...], outputs:[...] } }
+     */
+    function canvasBuildSchemas(objectInfo) {
+      const out = {};
+      if (!canvasIsObj(objectInfo)) return out;
+      for (const type of Object.keys(objectInfo)) {
+        const def = objectInfo[type];
+        if (!canvasIsObj(def)) continue;
+        const input = canvasIsObj(def.input) ? def.input : {};
+        const req = canvasIsObj(input.required) ? input.required : {};
+        const opt = canvasIsObj(input.optional) ? input.optional : {};
+        const widgets = [];
+        const inputs = [];
+        const seen = new Set();
+
+        const add = (key, spec, required) => {
+          if (!key || seen.has(key)) return;
+          seen.add(key);
+          if (!Array.isArray(spec)) {
+            inputs.push({ name: key, type: typeof spec === "string" ? spec : "*", required: !!required });
+            return;
+          }
+          const t = spec[0];
+          const o = canvasIsObj(spec[1]) ? spec[1] : {};
+          // UI 展示型只读控件（如 ResolutionSelector.preview / RESOLUTION_PREVIEW）：
+          // 由其它控件算出、不提交给 API，也不进 widgets_values（与 canvas-uiapi/widgetOrder 同判据）
+          if (o.ratio_widget !== undefined || t === "RESOLUTION_PREVIEW") return;
+          const k = canvasSchemaKindOf(t, o);
+          if (!k) {
+            const tname = Array.isArray(t) ? "COMBO" : (typeof t === "string" ? t : "*");
+            inputs.push({ name: key, type: tname, required: !!required });
+            return;
+          }
+          if (k.kind === "combo") {
+            const options = Array.isArray(k.options) ? k.options.slice() : [];
+            widgets.push({ name: key, kind: "combo", options, default: canvasWidgetDefault("combo", o, options) });
+            return;
+          }
+          const min = Number(o.min), max = Number(o.max), step = Number(o.step);
+          widgets.push({
+            name: key,
+            kind: k.kind,
+            type: typeof t === "string" ? t : (Array.isArray(t) ? "COMBO" : "*"),
+            default: canvasWidgetDefault(k.kind, o, null),
+            min: o.min !== undefined && o.min !== null && Number.isFinite(min) ? min : undefined,
+            max: o.max !== undefined && o.max !== null && Number.isFinite(max) ? max : undefined,
+            step: o.step !== undefined && o.step !== null && Number.isFinite(step) ? step : undefined,
+          });
+        };
+
+        for (const key of Object.keys(req)) add(key, req[key], true);
+        for (const key of Object.keys(opt)) add(key, opt[key], false);
+
+        const outsRaw = Array.isArray(def.output) ? def.output : [];
+        const outNames = Array.isArray(def.output_name) ? def.output_name : [];
+        const outputs = outsRaw.map((t, i) => ({
+          name: (typeof outNames[i] === "string" && outNames[i]) ? outNames[i] : (typeof t === "string" ? t : `out${i}`),
+          type: typeof t === "string" ? t : "*",
+        }));
+
+        out[type] = {
+          type,
+          category: typeof def.category === "string" ? def.category : "",
+          description: typeof def.description === "string" ? def.description : "",
+          widgets,
+          inputs,
+          outputs,
+        };
+      }
+      return out;
+    }
+
+    /** 单个输入 spec 是 widget 还是 socket；是 widget 时给出控件类型。 */
+    function canvasSchemaKindOf(t, opts) {
+      const o = opts || {};
+      if (Array.isArray(t)) return { kind: "combo", options: t };
+      const ts = typeof t === "string" ? t : "";
+      if (ts.indexOf("AUTOGROW") >= 0) return null; // 一组连线口，不是 widget
+      if (o.forceInput === true) return null;
+      const byOpt = o.socketless === true || !!o.widgetType;
+      if (Array.isArray(o.options) && (ts === "COMBO" || ts.indexOf("COMBO_") === 0 || ts.indexOf("COMFY_") === 0 || byOpt)) {
+        return { kind: "combo", options: o.options };
+      }
+      if (ts === "COMBO") return { kind: "combo", options: [] };
+      if (ts.indexOf("COMBO_") === 0 || ts.indexOf("COMFY_") === 0 || byOpt) return { kind: "text" };
+      if (ts === "INT" || ts === "FLOAT") return { kind: "number" };
+      if (ts === "STRING") return { kind: o.multiline ? "multiline" : "text" };
+      if (ts === "BOOLEAN") return { kind: "bool" };
+      if (ts === "COLOR") return { kind: "color" };
+      return null;
+    }
+
+    function canvasWidgetDefault(kind, opts, options) {
+      const o = opts || {};
+      const dv = o.default;
+      if (kind === "combo") {
+        const arr = Array.isArray(options) ? options : [];
+        if (dv !== undefined && dv !== null) {
+          const hit = arr.find((x) => String(x) === String(dv));
+          if (hit !== undefined) return hit;
+        }
+        return arr.length ? arr[0] : "";
+      }
+      if (kind === "number") {
+        const n = Number(dv);
+        return dv !== undefined && dv !== null && dv !== "" && Number.isFinite(n) ? n : 0;
+      }
+      if (kind === "bool") return dv === true || dv === "true" || dv === 1 || dv === "1";
+      if (kind === "text" || kind === "multiline" || kind === "color") {
+        return dv === undefined || dv === null ? "" : String(dv);
+      }
+      return "";
+    }
+
+    function canvasWidgetDefaults(schema) {
+      const o = {};
+      if (!schema || !Array.isArray(schema.widgets)) return o;
+      for (const w of schema.widgets) o[w.name] = w.default;
+      return o;
+    }
+
+    function canvasWidgetsValuesOf(node, schema) {
+      const named = canvasIsObj(node.widgets_values_named) ? node.widgets_values_named : {};
+      const out = [];
+      for (const w of (schema && schema.widgets) || []) {
+        let v = named[w.name];
+        if (v === undefined) v = w.default;
+        out.push(v);
+        // seed / noise_seed 后面那个前端专属控件（control_after_generate）占一位、不进 API
+        if (CANVAS_SEED_WIDGETS.has(w.name)) out.push("fixed");
+      }
+      return out;
+    }
+
+    /**
+     * 归一化节点图（读入 UI 工作流 / localStorage 都走这里）：
+     *  - links 支持数组格式与对象格式，统一成 [linkId, originId, originSlot, targetId, targetSlot, type]
+     *  - 节点 id / 连线端点 id 统一为字符串；连线 id 保持数字（非数字保留原串）
+     *  - 以 links 为准重建两端引用（inputs[].link / outputs[].links）
+     */
+    function canvasNormalizeGraph(raw) {
+      const g = canvasIsObj(raw) ? raw : {};
+      const nodesRaw = Array.isArray(g.nodes) ? g.nodes : [];
+      const linksRaw = Array.isArray(g.links) ? g.links : [];
+      const nodes = [];
+      const ids = new Set();
+      for (const n of nodesRaw) {
+        if (!canvasIsObj(n)) continue;
+        const id = n.id === undefined || n.id === null ? "" : String(n.id);
+        if (!id || ids.has(id)) continue;
+        ids.add(id);
+        const pos = Array.isArray(n.pos) && n.pos.length >= 2 ? [toNum(n.pos[0], 0), toNum(n.pos[1], 0)] : [0, 0];
+        const inputs = (Array.isArray(n.inputs) ? n.inputs : []).filter(canvasIsObj).map((i) => ({
+          name: canvasStr(i.name, ""),
+          type: canvasStr(i.type, "*") || "*",
+          link: i.link === null || i.link === undefined ? null : canvasLinkId(i.link),
+        })).filter((i) => i.name);
+        const outputs = (Array.isArray(n.outputs) ? n.outputs : []).filter(canvasIsObj).map((o) => ({
+          name: canvasStr(o.name, ""),
+          type: canvasStr(o.type, "*") || "*",
+          links: Array.isArray(o.links) ? o.links.map(canvasLinkId).filter((x) => x !== null) : [],
+        }));
+        const node = {
+          id,
+          type: canvasStr(n.type, "") || "Unknown",
+          pos,
+          inputs,
+          outputs,
+          widgets_values_named: canvasIsObj(n.widgets_values_named) ? Object.assign({}, n.widgets_values_named) : null,
+          flags: canvasIsObj(n.flags) ? Object.assign({}, n.flags) : {},
+          mode: Number.isFinite(Number(n.mode)) ? Number(n.mode) : 0,
+          order: Number.isFinite(Number(n.order)) ? Number(n.order) : 0,
+        };
+        if (canvasStr(n.title, "")) node.title = canvasStr(n.title, "");
+        if (Array.isArray(n.size) && n.size.length >= 2) node.size = [toNum(n.size[0], 260), toNum(n.size[1], 140)];
+        if (Array.isArray(n.widgets_values)) node.widgets_values = n.widgets_values.slice();
+        nodes.push(node);
+      }
+
+      const links = [];
+      const seenLid = new Set();
+      for (const l of linksRaw) {
+        let lid = null, from = "", fromSlot = 0, to = "", toSlot = 0, type = "*";
+        if (Array.isArray(l)) {
+          lid = canvasLinkId(l[0]);
+          from = l[1] === undefined || l[1] === null ? "" : String(l[1]);
+          fromSlot = toNum(l[2], 0);
+          to = l[3] === undefined || l[3] === null ? "" : String(l[3]);
+          toSlot = toNum(l[4], 0);
+          type = canvasStr(l[5], "*") || "*";
+        } else if (canvasIsObj(l)) {
+          lid = canvasLinkId(l.id);
+          from = l.origin_id === undefined || l.origin_id === null ? "" : String(l.origin_id);
+          fromSlot = toNum(l.origin_slot, 0);
+          to = l.target_id === undefined || l.target_id === null ? "" : String(l.target_id);
+          toSlot = toNum(l.target_slot, 0);
+          type = canvasStr(l.type, "*") || "*";
+        }
+        if (lid === null || !from || !to || seenLid.has(lid)) continue;
+        seenLid.add(lid);
+        links.push([lid, from, fromSlot, to, toSlot, type]);
+      }
+
+      const byId = new Map(nodes.map((n) => [n.id, n]));
+      for (const n of nodes) {
+        for (const inp of n.inputs) inp.link = null;
+        for (const o of n.outputs) o.links = [];
+      }
+      const goodLinks = [];
+      for (const l of links) {
+        const src = byId.get(l[1]);
+        const dst = byId.get(l[3]);
+        if (!src || !dst) continue;
+        if (!src.outputs[l[2]]) continue;
+        if (l[4] < 0 || l[4] >= dst.inputs.length) continue;
+        goodLinks.push(l);
+        dst.inputs[l[4]].link = l[0];
+        src.outputs[l[2]].links.push(l[0]);
+      }
+
+      let lastNode = Math.max(0, toNum(g.last_node_id, 0));
+      let lastLink = Math.max(0, toNum(g.last_link_id, 0));
+      for (const n of nodes) {
+        const num = Number(n.id);
+        if (Number.isFinite(num) && num > lastNode) lastNode = num;
+      }
+      for (const l of goodLinks) {
+        const num = Number(l[0]);
+        if (Number.isFinite(num) && num > lastLink) lastLink = num;
+      }
+      const out = {
+        nodes,
+        links: goodLinks,
+        last_node_id: Math.floor(lastNode),
+        last_link_id: Math.floor(lastLink),
+        version: Number.isFinite(Number(g.version)) ? Number(g.version) : 0.4,
+      };
+      if (canvasIsObj(g.definitions)) out.definitions = g.definitions;
+      if (canvasIsObj(g.extra)) out.extra = g.extra;
+      return out;
+    }
+
+    function canvasIsUiGraph(raw) {
+      return canvasIsObj(raw) && Array.isArray(raw.nodes);
+    }
+
+    function canvasApiSource(raw) {
+      if (!canvasIsObj(raw)) return null;
+      if (canvasIsObj(raw.prompt) && !raw.class_type) return raw.prompt;
+      return raw;
+    }
+
+    function canvasIsApiPrompt(raw) {
+      const src = canvasApiSource(raw);
+      if (!canvasIsObj(src)) return false;
+      const keys = Object.keys(src);
+      if (!keys.length) return false;
+      return keys.some((k) => canvasIsObj(src[k]) && typeof src[k].class_type === "string" && canvasIsObj(src[k].inputs));
+    }
+
+    /** 导入 UI 工作流：把位置数组 widgets_values 按 schema 的 widget 顺序映射成 widgets_values_named。 */
+    function canvasImportUi(raw, schemas) {
+      const g = canvasNormalizeGraph(raw);
+      const sch = canvasIsObj(schemas) ? schemas : {};
+      for (const n of g.nodes) {
+        const sc = sch[n.type];
+        if (!sc) continue;
+        if (!n.outputs.length && sc.outputs.length) {
+          n.outputs = sc.outputs.map((o) => ({ name: o.name, type: o.type, links: [] }));
+        }
+        const hasNamed = canvasIsObj(n.widgets_values_named) && Object.keys(n.widgets_values_named).length > 0;
+        if (hasNamed) {
+          delete n.widgets_values;
+          continue;
+        }
+        const named = {};
+        if (Array.isArray(n.widgets_values)) {
+          let pos = 0;
+          for (const w of sc.widgets) {
+            if (pos >= n.widgets_values.length) break;
+            named[w.name] = n.widgets_values[pos];
+            pos += 1;
+            if (CANVAS_SEED_WIDGETS.has(w.name)) pos += 1; // 跳过 seed 后面的 control_after_generate
+          }
+        } else if (n.widgets_values !== undefined && n.widgets_values !== null && sc.widgets.length === 1) {
+          named[sc.widgets[0].name] = n.widgets_values;
+        }
+        n.widgets_values_named = named;
+        delete n.widgets_values;
+      }
+      return g;
+    }
+
+    /** API prompt → 节点图：字面量进 named，[id, slot] 变连线，按依赖层级自动布局。 */
+    function canvasApiToGraph(raw, schemas) {
+      const sch = canvasIsObj(schemas) ? schemas : {};
+      const src = canvasApiSource(raw);
+      if (!canvasIsObj(src)) throw new Error(tc("fc.unrecognized"));
+      const entries = Object.entries(src).filter(([, v]) => canvasIsObj(v) && typeof v.class_type === "string" && canvasIsObj(v.inputs));
+      if (!entries.length) throw new Error(tc("fc.unrecognized"));
+      const nodes = [];
+      const byId = new Map();
+      for (const [key, v] of entries) {
+        const id = String(key);
+        const type = v.class_type;
+        const sc = sch[type] || null;
+        const node = {
+          id,
+          type,
+          pos: [0, 0],
+          inputs: [],
+          outputs: sc ? sc.outputs.map((o) => ({ name: o.name, type: o.type, links: [] })) : [],
+          widgets_values_named: {},
+          flags: {},
+          mode: 0,
+          order: nodes.length,
+        };
+        if (canvasIsObj(v._meta) && typeof v._meta.title === "string" && v._meta.title) node.title = v._meta.title;
+        nodes.push(node);
+        byId.set(id, node);
+      }
+      const inputTypeOf = (node, name) => {
+        const sc = sch[node.type];
+        if (sc) {
+          const s = sc.inputs.find((x) => x.name === name);
+          if (s) return s.type || "*";
+          const w = sc.widgets.find((x) => x.name === name);
+          if (w) return w.kind === "combo" ? "COMBO" : (w.type || "*");
+        }
+        return "*";
+      };
+      const pendingLinks = [];
+      for (const [key, v] of entries) {
+        const node = byId.get(String(key));
+        if (!node) continue;
+        for (const [inName, val] of Object.entries(v.inputs || {})) {
+          const isLink = Array.isArray(val) && val.length === 2
+            && (typeof val[0] === "string" || typeof val[0] === "number")
+            && typeof val[1] === "number" && Number.isInteger(val[1])
+            && Object.prototype.hasOwnProperty.call(src, String(val[0]));
+          if (isLink) pendingLinks.push({ from: String(val[0]), slot: val[1], toNode: node, toName: inName });
+          else node.widgets_values_named[inName] = val;
+        }
+      }
+      const links = [];
+      let linkSeq = 0;
+      for (const pl of pendingLinks) {
+        const srcNode = byId.get(pl.from);
+        if (!srcNode) continue;
+        while (srcNode.outputs.length <= pl.slot) {
+          srcNode.outputs.push({ name: `out${srcNode.outputs.length}`, type: "*", links: [] });
+        }
+        let idx = pl.toNode.inputs.findIndex((i) => i.name === pl.toName);
+        if (idx < 0) {
+          pl.toNode.inputs.push({ name: pl.toName, type: inputTypeOf(pl.toNode, pl.toName), link: null });
+          idx = pl.toNode.inputs.length - 1;
+        }
+        linkSeq += 1;
+        const stype = (srcNode.outputs[pl.slot] && srcNode.outputs[pl.slot].type) || inputTypeOf(pl.toNode, pl.toName) || "*";
+        const link = [linkSeq, srcNode.id, pl.slot, pl.toNode.id, idx, stype];
+        links.push(link);
+        srcNode.outputs[pl.slot].links.push(linkSeq);
+        pl.toNode.inputs[idx].link = linkSeq;
+      }
+      // 最长路径分层（迭代 N 轮封顶，环也能收敛）
+      const depth = new Map(nodes.map((n) => [n.id, 0]));
+      for (let iter = 0; iter < nodes.length; iter++) {
+        let changed = false;
+        for (const l of links) {
+          const a = depth.get(l[1]);
+          const b = depth.get(l[3]);
+          if (a === undefined || b === undefined) continue;
+          if (b < a + 1 && a + 1 < nodes.length) { depth.set(l[3], a + 1); changed = true; }
+        }
+        if (!changed) break;
+      }
+      const rows = new Map();
+      for (const n of nodes) {
+        const d = depth.get(n.id) || 0;
+        const row = rows.get(d) || 0;
+        rows.set(d, row + 1);
+        n.pos = [40 + d * 320, 40 + row * 240];
+      }
+      let lastNode = 0;
+      for (const n of nodes) {
+        const num = Number(n.id);
+        if (Number.isFinite(num) && num > lastNode) lastNode = num;
+      }
+      return { nodes, links, last_node_id: Math.floor(lastNode), last_link_id: linkSeq, version: 0.4 };
+    }
+
+    /** 内部图 → ComfyUI UI 格式（导出工作流 / 转换 API / 提交运行都用它）。 */
+    function canvasBuildUiExport(graph, schemas) {
+      const g = canvasNormalizeGraph(graph);
+      const sch = canvasIsObj(schemas) ? schemas : {};
+      const nodes = g.nodes.map((n, index) => {
+        const sc = sch[n.type] || null;
+        const named = canvasIsObj(n.widgets_values_named) ? Object.assign({}, n.widgets_values_named) : {};
+        const inputs = (n.inputs || []).map((i) => {
+          const inp = {
+            name: i.name,
+            type: i.type || "*",
+            link: i.link === null || i.link === undefined ? null : canvasIdOut(i.link),
+          };
+          if (sc && sc.widgets.some((w) => w.name === i.name)) inp.widget = { name: i.name };
+          return inp;
+        });
+        const outputs = (n.outputs || []).map((o, idx) => ({
+          name: o.name || `out${idx}`,
+          type: o.type || "*",
+          links: (o.links || []).map(canvasIdOut),
+          slot_index: idx,
+        }));
+        const values = sc ? canvasWidgetsValuesOf(n, sc) : (Array.isArray(n.widgets_values) ? n.widgets_values.slice() : []);
+        const out = {
+          id: canvasIdOut(n.id),
+          type: n.type,
+          pos: [Math.round(n.pos[0]), Math.round(n.pos[1])],
+          size: Array.isArray(n.size) ? n.size.slice() : [260, 140],
+          flags: n.flags || {},
+          order: n.order || index,
+          mode: n.mode || 0,
+          inputs,
+          outputs,
+          properties: { "Node name for S&R": n.type },
+          widgets_values: values,
+          widgets_values_named: named,
+        };
+        if (n.title) out.title = n.title;
+        return out;
+      });
+      const links = g.links.map((l) => [canvasIdOut(l[0]), canvasIdOut(l[1]), l[2], canvasIdOut(l[3]), l[4], l[5] || "*"]);
+      return {
+        last_node_id: g.last_node_id || 0,
+        last_link_id: g.last_link_id || 0,
+        nodes,
+        links,
+        groups: [],
+        config: {},
+        extra: g.extra || {},
+        ...(g.definitions ? { definitions: g.definitions } : {}),
+        version: g.version || 0.4,
+      };
+    }
+
+    function canvasNextNodeId(graph) {
+      const nodes = graph && Array.isArray(graph.nodes) ? graph.nodes : [];
+      let max = 0;
+      for (const n of nodes) {
+        const num = Number(n.id);
+        if (Number.isFinite(num) && num > max) max = num;
+      }
+      let next = Math.floor(max) + 1;
+      while (nodes.some((n) => String(n.id) === String(next))) next += 1;
+      return String(next);
+    }
+
+    function canvasNextLinkId(graph) {
+      const links = graph && Array.isArray(graph.links) ? graph.links : [];
+      let max = Math.max(0, toNum(graph && graph.last_link_id, 0));
+      for (const l of links) {
+        const num = Number(l && l[0]);
+        if (Number.isFinite(num) && num > max) max = num;
+      }
+      return Math.floor(max) + 1;
+    }
+
+    /** 连线落点：取指针下最近的输入端口（输出端口不算）。 */
+    function canvasDropTargetAt(clientX, clientY) {
+      try {
+        if (typeof document.elementFromPoint !== "function") return null;
+        const el = document.elementFromPoint(clientX, clientY);
+        if (!el || !el.closest) return null;
+        const hit = el.closest("[data-pbx-port]") || el.closest("[data-pbx-in]");
+        if (!hit) return null;
+        const rawKey = hit.getAttribute("data-pbx-port") || hit.getAttribute("data-pbx-in");
+        if (!rawKey) return null;
+        const arr = JSON.parse(rawKey);
+        if (!Array.isArray(arr) || arr[0] !== "in") return null;
+        return { nodeId: String(arr[1]), name: String(arr[2]) };
+      } catch {
+        return null;
+      }
+    }
+
+    /* ------------------------------------------------------------ 画布：样式（全部 pbx- 前缀，不碰旧 .pb-*） */
+
+    const CANVAS_CSS = `
+.pbx-root{--pbx-accent:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4a7ee0) 88%,#000);
+  /* 网格颜色跟着主题走：亮色主题下是浅灰线，暗色主题下是低透明度的浅线，
+     不是纯白（纯白在暗色底上会刺眼，也就是之前那种「白色网格」的来源） */
+  --pbx-grid-major:color-mix(in srgb,var(--dsw-alias-label-primary,#888) 13%,transparent);
+  --pbx-grid-dot:color-mix(in srgb,var(--dsw-alias-label-primary,#888) 26%,transparent);
+  height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;
+  padding:calc(28px + var(--dsh-frame-top-clearance,0px)) 16px 12px;gap:8px;
+  font-size:13px;line-height:1.45;
+  color:var(--dsw-alias-label-primary,var(--pb-fb-fg,#eaeaea));
+  background:var(--dsw-alias-bg-layer-1,var(--pb-fb-bg,#1b1b20))}
+.pbx-root *{box-sizing:border-box}
+.pbx-root button{font:inherit;color:inherit}
+.pbx-root input,.pbx-root select,.pbx-root textarea{font:inherit;color:inherit}
+.pbx-spacer{flex:1 1 auto;min-width:0}
+.pbx-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.pbx-gap4{gap:4px}
+.pbx-lab{font-size:11px;color:var(--dsw-alias-label-tertiary,var(--pb-fb-fg,#999));flex:0 0 auto}
+.pbx-hint{font-size:11px;color:var(--dsw-alias-label-tertiary,var(--pb-fb-fg,#999));line-height:1.5;word-break:break-word}
+.pbx-warn{font-size:11.5px;color:var(--dsw-alias-state-warn-primary,#b98a2f);word-break:break-word}
+.pbx-err{font-size:11.5px;color:var(--dsw-alias-state-error-primary,#d05a48);word-break:break-word}
+.pbx-empty{font-size:12px;color:var(--dsw-alias-label-tertiary,var(--pb-fb-fg,#999));padding:10px 4px;line-height:1.6;word-break:break-word}
+.pbx-vsep{width:1px;height:18px;background:var(--dsw-alias-border-l2,rgba(127,127,127,.3));flex:none;margin:0 2px}
+
+.pbx-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none;min-width:0}
+.pbx-title{font-weight:650;font-size:15px;flex:none}
+.pbx-modes{display:inline-flex;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3));border-radius:8px;overflow:hidden;flex:none}
+.pbx-seg{padding:4px 10px;border:0;background:transparent;cursor:pointer;font-size:12px;line-height:1.4;color:var(--dsw-alias-label-secondary,inherit)}
+.pbx-seg:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14))}
+.pbx-seg[data-on="1"]{background:var(--dsw-alias-button-ghost-active-fill,rgba(127,127,127,.2));color:var(--dsw-alias-label-primary,inherit);font-weight:600}
+.pbx-btn{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.32));border-radius:7px;
+  background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.1));color:var(--dsw-alias-label-primary,inherit);cursor:pointer;font-size:12px;line-height:1.5;white-space:nowrap}
+.pbx-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.18))}
+.pbx-btn:disabled{opacity:.5;cursor:default}
+.pbx-btn[data-variant="primary"]{background:var(--pbx-accent,#4a7ee0);
+  border-color:transparent;color:var(--dsw-alias-label-primary-foreground,#fff);font-weight:600}
+.pbx-btn[data-variant="primary"]:hover{filter:brightness(1.12)}
+.pbx-btn[data-variant="primary"]:disabled{opacity:.45}
+.pbx-btn[data-variant="danger"]{border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary,#c04a3a) 55%,transparent);color:var(--dsw-alias-state-error-primary,#d05a48)}
+.pbx-btn[data-on="1"]{background:var(--dsw-alias-button-ghost-active-fill,rgba(127,127,127,.2));border-color:var(--pbx-accent,#5b8fd6)}
+.pbx-mini-btn{padding:1px 7px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.32));border-radius:5px;background:transparent;cursor:pointer;font-size:11px;line-height:1.5;flex:none}
+.pbx-mini-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.18))}
+.pbx-mini-btn:disabled{opacity:.5;cursor:default}
+.pbx-chip{padding:2px 8px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.32));border-radius:999px;background:transparent;cursor:pointer;font-size:11px;line-height:1.5;flex:none}
+.pbx-chip:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14))}
+.pbx-chip[data-on="1"]{border-color:var(--pbx-accent,#5b8fd6);background:color-mix(in srgb,var(--pbx-accent,#5b8fd6) 16%,transparent)}
+.pbx-status{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--dsw-alias-label-secondary,inherit);flex:none}
+.pbx-dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--dsw-alias-state-error-primary,#c04a3a)}
+.pbx-dot[data-on="1"]{background:var(--dsw-alias-state-success-primary,#3f9c5a)}
+.pbx-tag{display:inline-flex;align-items:center;padding:0 5px;border-radius:4px;font-size:10px;line-height:1.6;white-space:nowrap;flex:none;
+  border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3));color:var(--dsw-alias-label-secondary,inherit);background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.1))}
+.pbx-tag[data-kind="ok"]{color:var(--dsw-alias-state-success-primary,#3f9c5a);border-color:currentColor}
+.pbx-tag[data-kind="warn"]{color:var(--dsw-alias-state-warn-primary,#b98a2f);border-color:currentColor}
+.pbx-tag[data-kind="err"]{color:var(--dsw-alias-state-error-primary,#d05a48);border-color:currentColor}
+.pbx-tag[data-kind="off"]{opacity:.7}
+.pbx-tag[data-kind="on"]{color:var(--pbx-accent,#5b8fd6);border-color:currentColor}
+.pbx-tag[data-kind="agent"]{color:var(--dsw-alias-state-warn-primary,#b98a2f);border-color:currentColor}
+.pbx-tag[data-kind="user"]{color:var(--pbx-accent,#5b8fd6);border-color:currentColor}
+.pbx-tag[data-kind="plain"]{opacity:.85}
+
+.pbx-notices{display:flex;flex-direction:column;gap:4px;flex:none;max-height:110px;overflow:auto}
+.pbx-notice{display:flex;align-items:flex-start;gap:8px;padding:5px 8px;border-radius:7px;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;
+  border-left:3px solid var(--dsw-alias-border-l2,rgba(127,127,127,.4));background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.1));color:var(--dsw-alias-label-secondary,inherit)}
+.pbx-notice[data-kind="warn"]{border-left-color:var(--dsw-alias-state-warn-primary,#b98a2f)}
+.pbx-notice[data-kind="error"]{border-left-color:var(--dsw-alias-state-error-primary,#c04a3a);color:var(--dsw-alias-label-primary,inherit)}
+.pbx-notice[data-kind="info"]{border-left-color:var(--pbx-accent,#5b8fd6)}
+.pbx-notice-text{flex:1 1 auto;min-width:0}
+.pbx-notice-x{flex:none;border:0;background:transparent;cursor:pointer;font-size:14px;line-height:1;padding:0 2px;opacity:.7}
+.pbx-notice-x:hover{opacity:1}
+
+.pbx-body{flex:1 1 0;min-height:0;display:flex;gap:8px;overflow:hidden}
+.pbx-main{flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;
+  border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));border-radius:10px;background:var(--dsw-alias-bg-layer-1,var(--pb-fb-bg,#1b1b20))}
+.pbx-side{flex:0 0 328px;width:328px;min-height:0;display:flex;flex-direction:column;overflow:hidden;
+  border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));border-radius:10px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.06))}
+.pbx-tabs{display:flex;flex-wrap:wrap;gap:2px;padding:5px 6px 0;border-bottom:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.22));flex:none}
+.pbx-tab{border:0;border-radius:6px 6px 0 0;background:transparent;padding:5px 9px;cursor:pointer;font-size:12px;color:var(--dsw-alias-label-secondary,inherit);border-bottom:2px solid transparent}
+.pbx-tab:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14))}
+.pbx-tab[data-on="1"]{color:var(--dsw-alias-label-primary,inherit);border-bottom-color:var(--pbx-accent,#5b8fd6);font-weight:600}
+.pbx-side-body{flex:1 1 0;min-height:0;overflow:auto;padding:8px}
+.pbx-side-inner{display:flex;flex-direction:column;gap:6px}
+
+.pbx-input,.pbx-select,.pbx-textarea{width:100%;min-width:0;padding:4px 7px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.32));border-radius:6px;
+  background:var(--dsw-alias-bg-layer-1,var(--pb-fb-bg,#1b1b20));color:var(--dsw-alias-label-primary,inherit);font-size:12px;line-height:1.45;outline:none}
+.pbx-input:focus,.pbx-select:focus,.pbx-textarea:focus{border-color:var(--pbx-accent,#5b8fd6)}
+.pbx-input:disabled,.pbx-select:disabled,.pbx-textarea:disabled{opacity:.6}
+.pbx-input::placeholder,.pbx-textarea::placeholder{color:var(--dsw-alias-label-tertiary,var(--pb-fb-fg,#888))}
+.pbx-select{padding:4px 4px}
+.pbx-textarea{resize:vertical;min-height:66px;font-family:inherit}
+.pbx-num{width:100%}
+.pbx-weight{width:68px;flex:none}
+.pbx-check{width:14px;height:14px;accent-color:var(--pbx-accent,#5b8fd6);margin:0}
+.pbx-hidden-file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px}
+.pbx-upload-btn{flex:none;margin-left:4px;white-space:nowrap}
+
+/* —— 快捷画布 —— */
+.pbx-quick{flex:1 1 0;min-height:0;overflow:auto;padding:10px;display:grid;gap:10px;align-content:start;
+  grid-template-columns:repeat(auto-fit,minmax(268px,1fr))}
+.pbx-card{display:flex;flex-direction:column;gap:7px;min-width:0;padding:9px 10px 10px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.28));
+  border-radius:10px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.07))}
+.pbx-card-head{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-primary,inherit);flex:none}
+.pbx-step{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;flex:none;font-size:10.5px;
+  background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#5b8fd6) 18%,transparent);color:var(--dsw-alias-state-business-primary,#5b8fd6)}
+.pbx-card-head .pbx-spacer{flex:1 1 auto}
+.pbx-field{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pbx-field > .pbx-lab{display:block}
+.pbx-field-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px}
+.pbx-field-wide{grid-column:1 / -1}
+.pbx-presets{display:flex;flex-wrap:wrap;gap:4px}
+.pbx-prompt-row{display:flex;align-items:center;gap:6px;min-width:0}
+.pbx-prompt-row .pbx-lab{flex:1 1 auto}
+.pbx-ta-pos{min-height:86px}
+.pbx-ta-neg{min-height:60px}
+.pbx-neg-hint{padding:3px 6px;border-radius:5px;background:var(--dsw-alias-bg-layer-3,rgba(127,127,127,.12));border:1px dashed var(--dsw-alias-border-l2,rgba(127,127,127,.35))}
+.pbx-lora-list{display:flex;flex-direction:column;gap:5px}
+.pbx-lora-item{display:flex;flex-direction:column;align-items:stretch;gap:3px;min-width:0;padding:4px 6px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));border-radius:6px;background:var(--dsw-alias-bg-layer-1,transparent)}
+.pbx-lora-item-top{display:flex;align-items:center;gap:5px;min-width:0}
+.pbx-lora-item-desc{font-size:10.5px;line-height:1.35;color:var(--dsw-alias-label-secondary,var(--pb-fb-fg,#aaa));
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pbx-lora-item-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px}
+.pbx-lora-item .pbx-weight{width:58px}
+.pbx-meta{font-size:11px;color:var(--dsw-alias-label-tertiary,var(--pb-fb-fg,#999));word-break:break-word;line-height:1.5}
+.pbx-imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
+.pbx-img{width:100%;height:auto;display:block;border-radius:6px;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3));background:var(--dsw-alias-bg-layer-3,rgba(127,127,127,.12))}
+.pbx-img-link{display:block;min-width:0}
+.pbx-out-status{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px}
+.pbx-out-bar{height:4px;border-radius:2px;background:var(--dsw-alias-bg-layer-3,rgba(127,127,127,.25));overflow:hidden;width:100%}
+/* 全功能画布底部出图条 */
+.pbx-outstrip{flex:none;display:flex;flex-direction:column;gap:5px;padding:6px 8px;max-height:190px;overflow:auto;
+  border-top:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.22));background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.06))}
+.pbx-outstrip-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.pbx-outstrip-title{font-size:11.5px;font-weight:650;flex:none}
+.pbx-outstrip-imgs{display:flex;gap:6px;flex-wrap:wrap}
+.pbx-img-sm{width:76px;height:76px;object-fit:cover;cursor:zoom-in}
+.pbx-lightbox{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.72);cursor:zoom-out}
+.pbx-lightbox-img{max-width:92vw;max-height:88vh;object-fit:contain;border-radius:8px;cursor:default;
+  box-shadow:0 12px 48px rgba(0,0,0,.5)}
+.pbx-lightbox-x{position:absolute;top:14px;right:18px;width:34px;height:34px;border:0;border-radius:50%;cursor:pointer;
+  background:rgba(255,255,255,.16);color:#fff;font-size:20px;line-height:1}
+.pbx-out-fill{display:block;height:100%;background:var(--pbx-accent,#5b8fd6)}
+/* —— 快捷画布 · 工作流模式（选择器跨整行 / 信息标签 / 参考图槽位） —— */
+.pbx-wf-pick{grid-column:1 / -1}
+.pbx-wf-info{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+.pbx-ref-slot{display:flex;flex-direction:column;gap:5px;min-width:0;padding:5px 6px;
+  border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));border-radius:6px;
+  background:var(--dsw-alias-bg-layer-1,transparent)}
+.pbx-ref-img{display:block;width:auto;height:auto;max-width:100%;max-height:140px;object-fit:contain;border-radius:6px;
+  border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3));
+  background:var(--dsw-alias-bg-layer-3,rgba(127,127,127,.12))}
+
+/* —— 选图面板（ComfyUI 输入目录） —— */
+.pbx-picker-mask{position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.55)}
+.pbx-picker{width:min(880px,92vw);max-height:82vh;display:flex;flex-direction:column;gap:8px;padding:12px 14px;
+  border-radius:12px;background:var(--dsw-alias-bg-layer-1,#1b1b1f);
+  border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3));box-shadow:0 16px 48px rgba(0,0,0,.45)}
+.pbx-picker-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pbx-picker-title{font-weight:600;font-size:13px}
+.pbx-picker-dir{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl}
+.pbx-picker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;
+  overflow-y:auto;padding:2px}
+.pbx-picker-item{display:flex;flex-direction:column;gap:3px;padding:4px;border-radius:8px;cursor:pointer;
+  background:transparent;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));text-align:left}
+.pbx-picker-item:hover{border-color:var(--pbx-accent,#5b8fd6);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--pbx-accent,#5b8fd6) 35%,transparent)}
+.pbx-picker-img{width:100%;height:96px;object-fit:cover;border-radius:5px;display:block;
+  background:color-mix(in srgb,var(--dsw-alias-label-primary,#e5e7eb) 8%,transparent)}
+.pbx-picker-name{font-size:11px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--dsw-alias-label-secondary,#9ca3af)}
+.pbx-picker-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:none}
+.pbx-picker-cat{flex:1 1 160px;min-width:0;max-width:260px;width:auto}
+.pbx-picker-pane{display:flex;flex-direction:column;gap:8px;min-height:0;flex:1 1 auto;overflow:hidden}
+.pbx-picker-pane > .pbx-picker-grid{flex:1 1 auto;min-height:0}
+.pbx-picker-pager{display:flex;align-items:center;gap:8px;flex:none}
+
+/* —— 出图库（侧栏网格） —— */
+.pbx-assets{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:7px;overflow-y:auto;padding:2px}
+.pbx-asset{display:flex;flex-direction:column;gap:3px;padding:4px;border-radius:8px;min-width:0;
+  background:var(--dsw-alias-bg-layer-1,transparent);
+  border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25))}
+.pbx-asset-img{width:100%;height:84px;object-fit:cover;border-radius:5px;display:block;cursor:zoom-in;
+  background:color-mix(in srgb,var(--dsw-alias-label-primary,#e5e7eb) 8%,transparent)}
+.pbx-asset-meta{display:flex;flex-wrap:wrap;align-items:center;gap:3px;min-width:0}
+.pbx-asset-meta .pbx-hint{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.pbx-asset-prompt{font-size:10px;line-height:1.3;color:var(--dsw-alias-label-secondary,#9ca3af);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pbx-asset-filters{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
+.pbx-asset-filter{font-size:11px;padding:3px 7px;border-radius:6px;cursor:pointer;
+  border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));background:transparent;color:inherit}
+.pbx-asset-filter[data-on="1"]{border-color:var(--pbx-accent,#5b8fd6);
+  background:color-mix(in srgb,var(--pbx-accent,#5b8fd6) 14%,transparent)}
+.pbx-asset-actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.pbx-asset-act{flex:1 1 auto;min-width:0;text-align:center;font-size:10px;padding:3px 4px;text-decoration:none}
+
+/* —— 侧栏列表：底模 / LoRA / 词库 / 节点库 / 工作流 —— */
+.pbx-fam{border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));border-radius:8px;padding:6px 7px;display:flex;flex-direction:column;gap:5px;background:var(--dsw-alias-bg-layer-1,transparent)}
+.pbx-fam[data-on="1"]{border-color:var(--pbx-accent,#5b8fd6);box-shadow:0 0 0 1px color-mix(in srgb,var(--pbx-accent,#5b8fd6) 30%,transparent)}
+.pbx-fam-head{display:flex;align-items:center;gap:5px;flex-wrap:wrap;border:0;background:transparent;padding:0;cursor:pointer;text-align:left;font-weight:600;font-size:12.5px}
+.pbx-fam-head:hover .pbx-fam-name{color:var(--pbx-accent,#5b8fd6)}
+.pbx-fam-name{flex:0 1 auto;min-width:0}
+.pbx-fam-models{display:flex;flex-direction:column;gap:2px}
+.pbx-model{display:flex;align-items:center;gap:5px;min-width:0;padding:3px 6px;border:1px solid transparent;border-radius:5px;background:transparent;cursor:pointer;text-align:left;font-size:11.5px}
+.pbx-model:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14))}
+.pbx-model[data-on="1"]{border-color:var(--pbx-accent,#5b8fd6);background:color-mix(in srgb,var(--pbx-accent,#5b8fd6) 12%,transparent)}
+.pbx-model-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.pbx-lora-row{display:flex;align-items:flex-start;gap:5px;padding:5px 6px;border:1px solid transparent;border-radius:7px}
+.pbx-lora-row:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.1))}
+.pbx-lora-row[data-on="1"]{border-color:var(--pbx-accent,#5b8fd6);background:color-mix(in srgb,var(--pbx-accent,#5b8fd6) 9%,transparent)}
+.pbx-lora-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;border:0;background:transparent;padding:0;cursor:pointer;text-align:left}
+.pbx-lora-label{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pbx-lora-name{font-size:10.5px;color:var(--dsw-alias-label-tertiary,var(--pb-fb-fg,#999));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.pbx-lora-desc{font-size:10.5px;line-height:1.4;color:var(--dsw-alias-label-secondary,var(--pb-fb-fg,#aaa));
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+.pbx-lib-group{border-bottom:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.16))}
+.pbx-lib-head{display:flex;align-items:center;gap:5px;width:100%;padding:5px 3px;border:0;background:transparent;cursor:pointer;text-align:left;font-size:12px;font-weight:600}
+.pbx-lib-head:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12))}
+.pbx-lib-caret{width:10px;flex:none;font-size:10px;opacity:.7}
+.pbx-lib-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pbx-lib-count{flex:none;font-size:10px;font-weight:400;opacity:.65}
+.pbx-lib-terms{display:flex;flex-direction:column;padding:0 0 5px 12px}
+.pbx-term{display:flex;align-items:baseline;gap:5px;width:100%;padding:3px 5px;border:0;border-radius:5px;background:transparent;cursor:pointer;text-align:left;font-size:11.5px;line-height:1.45;word-break:break-word}
+.pbx-term:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.16))}
+.pbx-term em{font-style:normal;opacity:.6;font-size:10.5px}
+.pbx-term-sens{flex:none;width:5px;height:5px;border-radius:50%;background:var(--dsw-alias-state-warn-primary,#b98a2f);align-self:center}
+.pbx-node-item{display:flex;flex-direction:column;gap:1px;width:100%;padding:4px 6px;border:0;border-radius:6px;background:transparent;cursor:pointer;text-align:left}
+.pbx-node-item:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.15))}
+.pbx-node-item-name{font-size:11.5px;word-break:break-all}
+.pbx-node-item-cat{font-size:10px;opacity:.55;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pbx-node-item-desc{font-size:10px;line-height:1.35;color:var(--dsw-alias-label-secondary,var(--pb-fb-fg,#aaa));
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pbx-wf-row{display:flex;align-items:flex-start;gap:6px;padding:6px 4px;border-bottom:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.16))}
+.pbx-wf-row[data-disabled="1"]{opacity:.72}
+.pbx-wf-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}
+.pbx-wf-name{font-size:12px;font-weight:600;word-break:break-word}
+
+/* —— 全功能画布 —— */
+.pbx-fc{flex:1 1 0;min-height:0;display:flex;flex-direction:column;position:relative}
+.pbx-fc-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:none;padding:6px 8px;border-bottom:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.22))}
+.pbx-canvas{flex:1 1 0;min-height:0;position:relative;overflow:hidden;touch-action:none;user-select:none;cursor:grab;
+  background-color:var(--dsw-alias-bg-layer-1,var(--pb-fb-bg,#1b1b20));
+  /* 网格：一层大格（每 5 小格一条更明显的线）+ 一层小圆点；尺寸与偏移由 JS 按视图缩放/平移写入 */
+  background-image:
+    linear-gradient(to right,var(--pbx-grid-major,rgba(127,127,127,.14)) 1px,transparent 1px),
+    linear-gradient(to bottom,var(--pbx-grid-major,rgba(127,127,127,.14)) 1px,transparent 1px),
+    radial-gradient(circle,var(--pbx-grid-dot,rgba(127,127,127,.34)) 1px,transparent 1px);
+  background-repeat:repeat,repeat,repeat}
+.pbx-canvas[data-drag="pan"]{cursor:grabbing}
+.pbx-canvas[data-drag="node"]{cursor:grabbing}
+.pbx-canvas[data-drop="1"]{box-shadow:inset 0 0 0 2px var(--pbx-accent,#4a7ee0)}
+.pbx-canvas[data-drop="1"]::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4a7ee0) 7%,transparent)}
+.pbx-canvas[data-drop-file="1"]{box-shadow:inset 0 0 0 3px var(--pbx-accent,#4a7ee0)}
+.pbx-drop-json-hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;pointer-events:none;
+  padding:14px 26px;border-radius:12px;font-size:16px;font-weight:700;letter-spacing:.5px;white-space:nowrap;
+  color:#fff;background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4a7ee0) 88%,#000);
+  border:2px dashed rgba(255,255,255,.8);box-shadow:0 8px 30px rgba(0,0,0,.35)}
+.pbx-layer{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;pointer-events:none}
+.pbx-links{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.pbx-link{fill:none;stroke:var(--pbx-accent,#6aa0e0);stroke-width:2;stroke-linecap:round;pointer-events:none;opacity:.9}
+.pbx-link-hit{fill:none;stroke:transparent;stroke-width:14;pointer-events:stroke;cursor:pointer}
+.pbx-link-hit:hover{stroke:color-mix(in srgb,var(--dsw-alias-state-error-primary,#c04a3a) 22%,transparent)}
+.pbx-link-pending{fill:none;stroke:var(--pbx-accent,#6aa0e0);stroke-width:2;stroke-dasharray:6 4;pointer-events:none;opacity:.85}
+.pbx-canvas-empty{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);max-width:420px;text-align:center;pointer-events:none;
+  font-size:12.5px;line-height:1.7;color:var(--dsw-alias-label-tertiary,var(--pb-fb-fg,#999))}
+.pbx-canvas-empty-sub{margin:6px 0 10px;font-size:11.5px;line-height:1.6;color:var(--dsw-alias-label-tertiary,var(--pb-fb-fg,#999))}
+.pbx-canvas-empty-btn{pointer-events:auto;padding:6px 12px;font-size:12px}
+.pbx-pending-hint{position:absolute;left:10px;bottom:8px;pointer-events:none;padding:2px 8px;border-radius:6px;font-size:11px;
+  background:var(--dsw-alias-bg-layer-2,rgba(0,0,0,.35));color:var(--dsw-alias-label-secondary,inherit);border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3))}
+
+.pbx-node{position:absolute;width:260px;display:flex;flex-direction:column;pointer-events:auto;
+  border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.35));border-radius:10px;
+  background:var(--dsw-alias-bg-layer-2,var(--pb-fb-bg,#222228));color:var(--dsw-alias-label-primary,var(--pb-fb-fg,#eaeaea));
+  box-shadow:0 4px 14px rgba(0,0,0,.22);font-size:12px}
+.pbx-node[data-warn="1"]{border-color:var(--dsw-alias-state-warn-primary,#b98a2f)}
+.pbx-node-head{display:flex;align-items:center;gap:5px;padding:6px 7px 6px 9px;flex:none;cursor:grab;
+  border-bottom:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.22));border-radius:9px 9px 0 0;
+  background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#5b8fd6) 10%,transparent)}
+.pbx-node-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650;font-size:12px}
+.pbx-node-warn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;font-size:10px;font-weight:700;
+  background:var(--dsw-alias-state-warn-primary,#b98a2f);color:#1b1b1b}
+.pbx-node-x{flex:none;width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:5px;
+  background:transparent;cursor:pointer;font-size:14px;line-height:1;color:var(--dsw-alias-label-secondary,inherit)}
+.pbx-node-x:hover{background:var(--dsw-alias-state-error-primary,#c04a3a);color:var(--dsw-alias-label-primary-foreground,#fff)}
+.pbx-node-body{padding:5px 10px 9px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.pbx-node-type{font-size:10px;color:var(--dsw-alias-label-tertiary,var(--pb-fb-fg,#999));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:-2px}
+.pbx-node-desc{font-size:10.5px;line-height:1.4;color:var(--dsw-alias-label-secondary,var(--pb-fb-fg,#aaa));
+  padding:3px 6px;border-radius:5px;background:color-mix(in srgb,var(--dsw-alias-label-primary,#e5e7eb) 6%,transparent);
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pbx-ios{display:flex;flex-direction:column;gap:1px;min-width:0}
+.pbx-outs{align-items:flex-end}
+.pbx-port-row{position:relative;display:flex;align-items:center;gap:5px;min-height:19px;min-width:0;font-size:11px}
+.pbx-port-in-row{padding-right:4px}
+.pbx-port-out-row{justify-content:flex-end;padding-left:4px}
+.pbx-port{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;box-sizing:border-box;
+  border:2px solid var(--dsw-alias-brand-primary,#6aa0e0);background:var(--dsw-alias-bg-layer-1,var(--pb-fb-bg,#1b1b20))}
+.pbx-port[data-filled="1"]{background:var(--pbx-accent,#6aa0e0)}
+.pbx-port-in-row .pbx-port{position:absolute;left:-15px;top:50%;transform:translateY(-50%)}
+.pbx-port-out-row .pbx-port{position:absolute;right:-15px;top:50%;transform:translateY(-50%);cursor:crosshair}
+.pbx-port-out-row .pbx-port:hover{border-color:var(--pbx-accent,#6aa0e0);box-shadow:0 0 0 3px color-mix(in srgb,var(--pbx-accent,#6aa0e0) 30%,transparent)}
+.pbx-port-out[data-on="1"]{background:var(--pbx-accent,#6aa0e0);box-shadow:0 0 0 3px color-mix(in srgb,var(--pbx-accent,#6aa0e0) 32%,transparent)}
+.pbx-port-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary,inherit)}
+.pbx-port-type{flex:none;font-size:9.5px;opacity:.6;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.pbx-wrow{display:flex;align-items:center;gap:5px;min-width:0}
+.pbx-wrow[data-multi="1"]{flex-direction:column;align-items:stretch;gap:2px}
+.pbx-wlabel{flex:0 0 84px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;color:var(--dsw-alias-label-tertiary,var(--pb-fb-fg,#999))}
+.pbx-wrow[data-multi="1"] .pbx-wlabel{flex:none}
+.pbx-wctl{flex:1 1 auto;min-width:0}
+.pbx-node-ta{min-height:58px;font-size:11.5px}
+.pbx-node-unknown{font-size:10.5px;color:var(--dsw-alias-state-warn-primary,#b98a2f);line-height:1.45}
+.pbx-unkv{display:flex;gap:5px;font-size:10.5px;min-width:0}
+.pbx-unkv .pbx-wlabel{flex:0 0 84px}
+.pbx-unkv-v{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary,inherit)}
+
+/* —— 队列条 —— */
+.pbx-queue{flex:none;display:flex;flex-direction:column;gap:3px;max-height:118px;overflow:auto;padding:5px 9px;
+  border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));border-radius:9px;background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.06));font-size:11.5px}
+.pbx-q-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.pbx-q-title{font-size:11.5px;font-weight:650;flex:none}
+.pbx-q-item{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%}
+.pbx-q-name{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pbx-q-progress{display:inline-flex;align-items:center;gap:4px;flex:none}
+.pbx-q-bar{display:inline-block;width:72px;height:4px;border-radius:2px;background:var(--dsw-alias-bg-layer-3,rgba(127,127,127,.28));overflow:hidden}
+.pbx-q-fill{display:block;height:100%;background:var(--pbx-accent,#5b8fd6)}
+
+@media (max-width: 1024px){
+  .pbx-body{flex-direction:column}
+  .pbx-side{flex:0 0 auto;width:auto;max-height:44vh}
+  .pbx-canvas{min-height:220px}
+  .pbx-top{row-gap:6px}
+}
+`;
+
+    /* ------------------------------------------------------------ 画布：组件 */
+
+    function CanvasNavIcon(props) {
+      const size = Number(props && props.size) || 16;
+      return h(
+        "svg",
+        { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true, focusable: "false" },
+        h("rect", { x: 2.5, y: 4, width: 7.5, height: 6.5, rx: 1.6, stroke: "currentColor", strokeWidth: 1.6 }),
+        h("rect", { x: 14, y: 4, width: 7.5, height: 6.5, rx: 1.6, stroke: "currentColor", strokeWidth: 1.6 }),
+        h("rect", { x: 8, y: 14, width: 8, height: 6.5, rx: 1.6, stroke: "currentColor", strokeWidth: 1.6 }),
+        h("path", { d: "M10 7.2h4M6.2 10.5v2.3c0 1 .8 1.8 1.8 1.8h2.3M17.8 10.5v2.3c0 1-.8 1.8-1.8 1.8H13.7", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" }),
+      );
+    }
+
+    /** 节点卡片里的一个控件（combo / number / bool / text / multiline / color）。 */
+    function canvasWidgetInput(w, val, setVal, disabled) {
+      const kind = w.kind;
+      if (val !== null && typeof val === "object") {
+        let txt = "";
+        try { txt = JSON.stringify(val); } catch { txt = String(val); }
+        return h("input", { className: "pbx-input", type: "text", value: txt, readOnly: true, title: w.name });
+      }
+      if (kind === "combo") {
+        const options = Array.isArray(w.options) ? w.options.slice() : [];
+        const cur = val === undefined || val === null ? "" : String(val);
+        if (val !== undefined && val !== null && !options.some((o) => String(o) === cur)) options.push(val);
+        return h("select", {
+          className: "pbx-select",
+          value: cur,
+          disabled: !!disabled,
+          onChange: (e) => {
+            const sv = e.target.value;
+            const found = options.find((o) => String(o) === sv);
+            setVal(found === undefined ? sv : found);
+          },
+        }, options.map((o, i) => h("option", { key: String(o) + ":" + i, value: String(o) }, String(o))));
+      }
+      if (kind === "bool") {
+        return h("input", { className: "pbx-check", type: "checkbox", checked: !!val, disabled: !!disabled, onChange: (e) => setVal(!!e.target.checked) });
+      }
+      if (kind === "number") {
+        const nv = val === "" || val === undefined || val === null ? "" : val;
+        const p = {
+          className: "pbx-input pbx-num",
+          type: "number",
+          value: nv,
+          disabled: !!disabled,
+          onChange: (e) => {
+            const raw = e.target.value;
+            if (raw === "") { setVal(""); return; }
+            const n = Number(raw);
+            if (Number.isFinite(n)) setVal(n);
+          },
+        };
+        if (typeof w.min === "number") p.min = w.min;
+        if (typeof w.max === "number") p.max = w.max;
+        if (typeof w.step === "number") p.step = w.step;
+        return h("input", p);
+      }
+      if (kind === "multiline") {
+        return h("textarea", {
+          className: "pbx-textarea pbx-node-ta",
+          rows: 3,
+          value: val === undefined || val === null ? "" : String(val),
+          disabled: !!disabled,
+          onChange: (e) => setVal(e.target.value),
+        });
+      }
+      return h("input", {
+        className: "pbx-input",
+        type: "text",
+        value: val === undefined || val === null ? "" : String(val),
+        disabled: !!disabled,
+        onChange: (e) => setVal(e.target.value),
+      });
+    }
+
+    /**
+     * 节点卡片：头部 + 输入端口 + 控件 + 输出端口。
+     * 用 React.memo：拖一个节点/改一个控件时其余卡片 props 不变，不重渲染。
+     */
+    /**
+     * 节点中文简介（三层兜底，保证界面上永远显示中文）：
+     *   1. 随包词典 data/canvas-descriptions.json 的 nodes[type]；
+     *   2. object_info 的 description 本身含中文时直接用；
+     *   3. `<中文分类>类节点`（分类译名来自同一份数据的 categories），连分类都没有就写通用中文。
+     * 英文原说明不直接铺在卡片上，只作为悬停提示（descEn）。
+     */
+    function canvasNodeDescText(type, schema, dict, cats) {
+      const t = String(type || "");
+      const hit = dict && typeof dict[t] === "string" ? dict[t].trim() : "";
+      if (hit) return hit;
+      const en = schema && typeof schema.description === "string" ? schema.description.trim() : "";
+      if (en && /[\u4e00-\u9fff]/.test(en)) return en;
+      const cat = schema && typeof schema.category === "string" ? schema.category : "";
+      const catZh = cat && cats && typeof cats[cat] === "string" ? String(cats[cat]).trim() : "";
+      if (catZh) return catZh + "类节点（简介未收录）";
+      return "ComfyUI 节点（简介未收录）";
+    }
+
+    const canvasMemo = React.memo || ((c) => c);
+    const CanvasNodeCard = canvasMemo(function CanvasNodeCard(props) {
+      const { node, schema, pendingSrc, onHeadDown, onRemove, onOutDown, onWidget, onUploadImage, onPickImage } = props;
+      const named = canvasIsObj(node.widgets_values_named) ? node.widgets_values_named : {};
+      const inputs = Array.isArray(node.inputs) ? node.inputs : [];
+      const linkedInputs = new Map();
+      for (const inp of inputs) {
+        if (inp && inp.name && inp.link !== null && inp.link !== undefined) linkedInputs.set(inp.name, inp);
+      }
+      const sockets = [];
+      const seen = new Set();
+      if (schema) {
+        for (const s of schema.inputs) {
+          if (!seen.has(s.name)) { seen.add(s.name); sockets.push({ name: s.name, type: s.type }); }
+        }
+        for (const w of schema.widgets) {
+          if (linkedInputs.has(w.name) && !seen.has(w.name)) {
+            seen.add(w.name);
+            const inp = linkedInputs.get(w.name);
+            sockets.push({ name: w.name, type: (inp && inp.type) || w.type || "*" });
+          }
+        }
+      } else {
+        for (const inp of inputs) {
+          if (inp && inp.name && !seen.has(inp.name)) { seen.add(inp.name); sockets.push({ name: inp.name, type: inp.type || "*" }); }
+        }
+      }
+      const outputs = Array.isArray(node.outputs) ? node.outputs : [];
+      const widgets = schema ? schema.widgets : [];
+      const unknown = !schema;
+      const title = node.title || (schema ? schema.type : node.type);
+
+      const children = [];
+      if (node.title && schema && node.title !== schema.type) children.push(h("div", { key: "t", className: "pbx-node-type" }, node.type));
+      // 节点简介：优先中文简介（data/canvas-descriptions.json），其次 object_info 的 description。
+      // 放在节点标题下方，一眼能看出这个节点是干什么的。
+      const nodeDesc = typeof props.desc === "string" ? props.desc.trim() : "";
+      const descEn = typeof props.descEn === "string" ? props.descEn.trim() : "";
+      if (nodeDesc) {
+        children.push(h("div", {
+          key: "desc",
+          className: "pbx-node-desc",
+          title: descEn && descEn !== nodeDesc ? nodeDesc + "\n" + descEn : nodeDesc,
+        }, nodeDesc));
+      }
+      if (sockets.length) {
+        children.push(h("div", { key: "ins", className: "pbx-ios" }, sockets.map((s) => {
+          const key = canvasInKey(node.id, s.name);
+          return h("div", { key: "i:" + s.name, className: "pbx-port-row pbx-port-in-row", "data-pbx-in": key, title: s.type || "*" },
+            h("span", { className: "pbx-port pbx-port-in", "data-pbx-port": key, "data-filled": linkedInputs.has(s.name) ? "1" : "0" }),
+            h("span", { className: "pbx-port-name" }, s.name),
+            h("span", { className: "pbx-port-type" }, String(s.type || "*")),
+          );
+        })));
+      }
+      for (const w of widgets) {
+        const val = named[w.name] !== undefined ? named[w.name] : w.default;
+        const isLinked = linkedInputs.has(w.name);
+        // LoadImage 之类的图片选择控件：多给一个「上传」按钮，上传完直接把文件名写回控件。
+        const isImagePick = node.type === "LoadImage" && w.name === "image";
+        children.push(h("div", { key: "w:" + w.name, className: "pbx-wrow", "data-multi": w.kind === "multiline" ? "1" : "0" },
+          h("span", { className: "pbx-wlabel", title: w.name + (isLinked ? " · " + tc("fc.linkedNote") : "") }, w.name),
+          h("div", { className: "pbx-wctl" },
+            canvasWidgetInput(w, val, (nv) => onWidget(node.id, w.name, nv), isLinked),
+            isImagePick ? h("button", {
+              type: "button",
+              className: "pbx-mini-btn pbx-upload-btn",
+              title: tc("ref.uploadHint"),
+              onClick: (e) => { e.stopPropagation(); onUploadImage(node.id, w.name); },
+            }, tc("ref.upload")) : null,
+            isImagePick ? h("button", {
+              type: "button",
+              className: "pbx-mini-btn pbx-upload-btn",
+              title: tc("ref.pickHint"),
+              onClick: (e) => { e.stopPropagation(); onPickImage(node.id, w.name); },
+            }, tc("ref.pick")) : null,
+          ),
+        ));
+      }
+      if (unknown) {
+        const entries = Object.entries(named);
+        if (entries.length) {
+          children.push(h("div", { key: "unk", className: "pbx-node-unknown" }, tc("fc.unknownWidgets")));
+          for (const [k, v] of entries) {
+            let txt = "";
+            try { txt = typeof v === "string" ? v : JSON.stringify(v); } catch { txt = String(v); }
+            children.push(h("div", { key: "u:" + k, className: "pbx-unkv", title: k },
+              h("span", { className: "pbx-wlabel" }, k),
+              h("span", { className: "pbx-unkv-v" }, txt === undefined ? "" : String(txt)),
+            ));
+          }
+        }
+      }
+      if (outputs.length) {
+        children.push(h("div", { key: "outs", className: "pbx-ios pbx-outs" }, outputs.map((o, slot) => {
+          const oKey = canvasOutKey(node.id, slot);
+          return h("div", { key: "o:" + slot, className: "pbx-port-row pbx-port-out-row" },
+            h("span", { className: "pbx-port-type" }, String((o && o.type) || "*")),
+            h("span", { className: "pbx-port-name" }, (o && o.name) || ("out" + slot)),
+            h("span", {
+              className: "pbx-port pbx-port-out",
+              "data-pbx-port": oKey,
+              "data-filled": Array.isArray(o && o.links) && o.links.length ? "1" : "0",
+              "data-on": pendingSrc ? "1" : "0",
+              title: tc("fc.dragOut"),
+              onPointerDown: (e) => onOutDown(node, slot, (o && o.type) || "*", e),
+            }),
+          );
+        })));
+      }
+
+      return h("div", {
+        className: "pbx-node",
+        "data-pbx-node": node.id,
+        "data-warn": unknown ? "1" : "0",
+        style: { left: Math.round(node.pos[0]) + "px", top: Math.round(node.pos[1]) + "px" },
+        onPointerDown: (e) => { e.stopPropagation(); },
+      },
+        h("div", { className: "pbx-node-head", onPointerDown: (e) => onHeadDown(node, e) },
+          h("span", { className: "pbx-node-title", title: node.type }, title),
+          unknown ? h("span", { className: "pbx-node-warn", title: tc("nodes.unknown") }, "!") : null,
+          h("button", { type: "button", className: "pbx-node-x", title: tc("fc.del"), onClick: (e) => { e.stopPropagation(); onRemove(node.id); } }, "×"),
+        ),
+        h("div", { className: "pbx-node-body" }, children),
+      );
+    });
+
+    /* —— 快捷画布 —— */
+
+    function CanvasQuick(props) {
+      const { quick, models, modelsErr, modelsLoading, negSupported, lastFocused, setLastFocused, onChange, onOpenLoRAs, queue,
+        quickTemplate, quickTemplateLoading, wfList, wfListLoading, onPickWorkflow, onPickBuiltin, onNotice } = props;
+      const fam = canvasFamilyOf(models, quick.family);
+      const tpl = canvasCurrentTemplate(models, quick);
+      const fams = models && Array.isArray(models.families) ? models.families : [];
+      const famModels = fam && Array.isArray(fam.models) ? fam.models : [];
+      const samplerOpts = canvasOptionList(models && models.samplers);
+      const schedulerOpts = canvasOptionList(models && models.schedulers);
+      const s = quick.sampler || {};
+      const loras = Array.isArray(quick.loras) ? quick.loras : [];
+      const loraList = models && Array.isArray(models.loras) ? models.loras : [];
+      const metaOfLora = (name) => loraList.find((l) => l && l.name === name) || null;
+
+      /* —— 工作流模式（workflowId 非空；内置模式全部走原逻辑） —— */
+      const wfMode = !!quick.workflowId;
+      const wfDesc = wfMode && canvasIsObj(quickTemplate) && quickTemplate.id === quick.workflowId ? quickTemplate : null;
+      const wfSup = wfDesc && canvasIsObj(wfDesc.supports) ? wfDesc.supports : null;
+      const wfSupport = (k) => (wfSup ? wfSup[k] !== false : true);
+      const wfRefs = wfDesc && Array.isArray(wfDesc.refs) ? wfDesc.refs : [];
+      const wfLoras = Array.isArray(quick.wfLoras) ? quick.wfLoras : [];
+      const wfModelOpts = wfDesc && wfDesc.values && wfDesc.values.model && Array.isArray(wfDesc.values.model.options)
+        ? wfDesc.values.model.options : [];
+      const wfItems = (Array.isArray(wfList) ? wfList : []).filter((w) => canvasIsObj(w)
+        && w.format === "api" && w.exists !== false && !w.disabled && w.id !== undefined && w.id !== null && String(w.id) !== "");
+      const wfListed = wfMode ? (wfItems.find((w) => String(w.id) === quick.workflowId) || null) : null;
+      const wfLabel = (wfDesc && (wfDesc.label || wfDesc.name)) || (wfListed && (wfListed.label || wfListed.name)) || quick.workflowId || "";
+      const wfKind = (wfDesc && wfDesc.kind) || (wfListed && wfListed.kind) || "";
+      const wfBaseModel = (wfDesc && wfDesc.baseModel) || (wfListed && wfListed.baseModel) || "";
+      const wfFamily = (wfDesc && wfDesc.family) || "";
+      // 参考图槽位的选图/上传状态（内置模式不会用到，但 hook 必须无条件调用）
+      const [refPicker, setRefPicker] = useState(null);
+      const [refBusy, setRefBusy] = useState("");
+      const refFileRef = useRef(null);
+      const refUploadTargetRef = useRef("");
+      const quickNowRef = useRef(quick);
+      quickNowRef.current = quick;
+
+      const setPrompt = (k, v) => onChange(Object.assign({}, quick, { prompt: Object.assign({}, quick.prompt, { [k]: v }) }));
+      const setSampler = (k, v) => onChange(Object.assign({}, quick, { sampler: Object.assign({}, quick.sampler, { [k]: v }) }));
+      const setNum = (k, raw) => {
+        if (raw === "") { setSampler(k, ""); return; }
+        const n = Number(raw);
+        if (Number.isFinite(n)) setSampler(k, n);
+      };
+      const card = (step, title, extra, ...children) => h("section", { className: "pbx-card" },
+        h("div", { className: "pbx-card-head" },
+          h("span", { className: "pbx-step" }, step),
+          h("b", null, title),
+          h("div", { className: "pbx-spacer" }),
+          extra || null,
+        ),
+        ...children,
+      );
+      const optionWith = (opts, cur) => {
+        const arr = opts.slice();
+        const c = cur === undefined || cur === null ? "" : String(cur);
+        if (c && !arr.some((o) => String(o) === c)) arr.push(cur);
+        return arr;
+      };
+      const numField = (k, label, extraProps) => h("label", { className: "pbx-field" },
+        h("span", { className: "pbx-lab" }, label),
+        h("input", Object.assign({
+          className: "pbx-input pbx-num",
+          type: "number",
+          value: s[k] === undefined || s[k] === null ? "" : s[k],
+          onChange: (e) => setNum(k, e.target.value),
+        }, extraProps || {})),
+      );
+
+      /* —— 工作流模式：写入器 + 参考图选图/上传 —— */
+      const setRef = (nodeId, value) => {
+        const cur = quickNowRef.current || quick;
+        onChange(Object.assign({}, cur, { refs: Object.assign({}, cur.refs, { [nodeId]: value }) }));
+      };
+      const setWfModel = (v) => onChange(Object.assign({}, quick, { wfModel: v }));
+      const setWfLoraWeight = (idx, weight) => onChange(Object.assign({}, quick, {
+        wfLoras: (quick.wfLoras || []).map((l, i) => (i === idx ? Object.assign({}, l, { weight }) : l)),
+      }));
+      const openRefPicker = (nodeId, initialPane) => {
+        setRefPicker({ nodeId, initialPane: initialPane === "pose" || initialPane === "attach" ? initialPane : "comfy" });
+      };
+      const pickRef = (name) => {
+        const target = refPicker && refPicker.nodeId;
+        setRefPicker(null);
+        if (!target || !name) return;
+        setRef(target, name);
+      };
+      const startRefUpload = (nodeId) => {
+        refUploadTargetRef.current = nodeId;
+        const el = refFileRef.current;
+        if (el) {
+          try { el.value = ""; } catch { /* 忽略 */ }
+          el.click();
+          return;
+        }
+        if (typeof onNotice === "function") onNotice("error", tc("ref.uploadFail") + "file input 未就绪");
+      };
+      const onRefFileChange = async (e) => {
+        const input = e.target;
+        const file = input && input.files && input.files[0];
+        const nodeId = refUploadTargetRef.current;
+        try {
+          if (input) input.value = "";
+          if (!file || !nodeId) return;
+          setRefBusy(nodeId);
+          if (typeof onNotice === "function") onNotice("info", tc("ref.uploading") + " " + file.name);
+          const name = await canvasUploadRefImage(file);
+          setRef(nodeId, name);
+          if (typeof onNotice === "function") onNotice("info", tc("ref.uploaded") + name);
+        } catch (err) {
+          if (typeof onNotice === "function") onNotice("error", String((err && err.message) || err));
+        } finally {
+          refUploadTargetRef.current = "";
+          setRefBusy("");
+        }
+      };
+
+      /* —— 工作流/模板选择器（卡片区顶部整行；内置模板与工作流库分组） —— */
+      const builtinOpts = [];
+      for (const f of fams) {
+        if (!f || !f.id) continue;
+        const tpls = Array.isArray(f.templates) ? f.templates.filter((t) => t && t.id) : [];
+        const list = tpls.length ? tpls : [{ id: f.id + "/t2i", label: "t2i" }];
+        for (const t of list) {
+          builtinOpts.push({ value: "b|" + f.id + "|" + t.id, label: (f.label || f.id) + " · " + (t.label || t.id) });
+        }
+      }
+      const wfKinds = [];
+      const wfKindMap = {};
+      for (const w of wfItems) {
+        const k = String(w.kind || "");
+        if (!wfKindMap[k]) { wfKindMap[k] = []; wfKinds.push(k); }
+        wfKindMap[k].push(w);
+      }
+      const wfKindGroups = wfKinds.map((k) => h("optgroup", { key: "wfgroup:" + (k || "_"), label: k ? tc("wf.pick.library") + k : tc("wf.pick.libraryPlain") },
+        ...wfKindMap[k].map((w) => {
+          const wid = String(w.id);
+          const nm = String(w.label || w.name || wid);
+          const tags = [];
+          if (w.kind) tags.push(String(w.kind));
+          if (w.needsRef) tags.push(tc("wf.needsRef"));
+          return h("option", { key: "wf:" + wid, value: "w|" + wid }, nm + (tags.length ? " · " + tags.join(" · ") : ""));
+        })));
+      const selValue = wfMode ? ("w|" + quick.workflowId) : ("b|" + (quick.family || "") + "|" + (quick.templateId || ""));
+      const hasSel = wfMode
+        ? wfItems.some((w) => String(w.id) === quick.workflowId)
+        : builtinOpts.some((o) => o.value === selValue);
+      const onPickSource = (e) => {
+        const v = String(e.target.value || "");
+        if (!v) return;
+        if (v.indexOf("w|") === 0) {
+          const wid = v.slice(2);
+          if (wid && typeof onPickWorkflow === "function") onPickWorkflow(wid);
+          return;
+        }
+        if (v.indexOf("b|") === 0 && typeof onPickBuiltin === "function") {
+          const parts = v.slice(2).split("|");
+          onPickBuiltin(parts[0] || "", parts[1] || "");
+        }
+      };
+      const backBuiltin = () => {
+        let target = null;
+        for (const f of fams) {
+          if (!f || !f.id) continue;
+          const tpls = Array.isArray(f.templates) ? f.templates.filter((t) => t && t.id) : [];
+          const tid = tpls.length ? tpls[0].id : (f.id + "/t2i");
+          if (quick.family && f.id === quick.family) { target = { famId: f.id, tplId: tid }; break; }
+          if (!target) target = { famId: f.id, tplId: tid };
+        }
+        if (typeof onPickBuiltin === "function") onPickBuiltin(target ? target.famId : "", target ? target.tplId : "");
+      };
+      const wfPickCard = h("section", { className: "pbx-card pbx-wf-pick" },
+        h("div", { className: "pbx-card-head" },
+          h("span", { className: "pbx-step" }, "◆"),
+          h("b", null, tc("wf.pick.label")),
+          h("div", { className: "pbx-spacer" }),
+          wfMode ? h("span", { className: "pbx-tag", "data-kind": "on" }, tc("wf.mode.wf")) : null,
+          quickTemplateLoading ? h("span", { className: "pbx-hint" }, tc("wf.pick.loading")) : null,
+        ),
+        h("div", { className: "pbx-row" },
+          h("select", { className: "pbx-select", style: { flex: "1 1 220px", minWidth: 0 }, value: hasSel ? selValue : (wfMode ? selValue : ""), onChange: onPickSource },
+            !hasSel && !wfMode ? h("option", { value: "", disabled: true }, tc("wf.pick.placeholder")) : null,
+            !hasSel && wfMode ? h("option", { key: "cur", value: selValue, disabled: true }, wfLabel || quick.workflowId) : null,
+            builtinOpts.length ? h("optgroup", { label: tc("wf.pick.builtin") },
+              ...builtinOpts.map((o) => h("option", { key: o.value, value: o.value }, o.label))) : null,
+            ...wfKindGroups,
+          ),
+          wfMode ? h("button", { type: "button", className: "pbx-mini-btn", title: tc("wf.card.back"), onClick: backBuiltin }, tc("wf.card.back")) : null,
+        ),
+        models && !wfListLoading && !wfItems.length ? h("div", { className: "pbx-hint" }, tc("wf.pick.empty")) : null,
+        wfMode ? h("div", { className: "pbx-wf-info" },
+          h("span", { className: "pbx-tag", "data-kind": "on", title: quick.workflowId }, wfLabel || quick.workflowId),
+          wfKind ? h("span", { className: "pbx-tag", "data-kind": "plain" }, wfKind) : null,
+          wfBaseModel ? h("span", { className: "pbx-tag", "data-kind": "plain", title: tc("wf.baseModel") }, wfBaseModel) : null,
+          wfFamily ? h("span", { className: "pbx-hint" }, tc("wf.family") + " " + wfFamily) : null,
+        ) : null,
+      );
+      let stepCount = 0;
+      const nextStep = () => {
+        stepCount += 1;
+        return ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧"][stepCount - 1] || String(stepCount);
+      };
+
+      /* ① 提示词（workflow 模式按 supports.prompt / supports.negative 自适应；内置模式原样） */
+      const wfPosOk = !wfMode || wfSupport("prompt");
+      // cfg=1 时 ComfyUI 数学上丢弃负向分支（analyzeWorkflow 给 supports.negative=false +
+      // negativeReason="cfg1"）。但 cfg 在画布上可调，旧画板 negDisabledFor 也按当前 cfg
+      // 动态判：用户把 CFG 调到 >1 后负向重新可用，所以这里按当前 quick.sampler.cfg 动态放开。
+      const wfNegReason = wfDesc && typeof wfDesc.negativeReason === "string" ? wfDesc.negativeReason : "";
+      const wfCfgRaw = s.cfg;
+      const wfCfgNum = (wfCfgRaw === "" || wfCfgRaw === null || wfCfgRaw === undefined) ? NaN : Number(wfCfgRaw);
+      const wfNegCfgBlocked = wfMode && wfNegReason === "cfg1" && !(Number.isFinite(wfCfgNum) && Math.abs(wfCfgNum - 1) > 1e-6);
+      const wfNegOk = !wfMode || ((wfSupport("negative") || wfNegReason === "cfg1") && !wfNegCfgBlocked);
+      const promptCard = card(nextStep(), tc("prompt.pos"), null,
+        wfMode && !wfPosOk ? h("div", { className: "pbx-hint pbx-neg-hint" }, tc("wf.prompt.none")) : null,
+        wfPosOk ? h("div", { className: "pbx-row" },
+          h("span", { className: "pbx-hint" }, tc("prompt.target") + "：" + ((lastFocused === "negative" && wfNegOk) ? tc("prompt.focusNeg") : tc("prompt.focusPos"))),
+          h("div", { className: "pbx-spacer" }),
+          h("button", { type: "button", className: "pbx-mini-btn", onClick: () => setPrompt("positive", "") }, tc("prompt.clear") + " " + tc("prompt.focusPos")),
+        ) : null,
+        wfPosOk ? h("textarea", {
+          className: "pbx-textarea pbx-ta-pos",
+          placeholder: tc("prompt.posPh"),
+          value: (quick.prompt && quick.prompt.positive) || "",
+          onFocus: () => setLastFocused("positive"),
+          onChange: (e) => setPrompt("positive", e.target.value),
+        }) : null,
+        wfNegOk ? h("div", { className: "pbx-row" },
+          h("span", { className: "pbx-lab" }, tc("prompt.neg")),
+          h("div", { className: "pbx-spacer" }),
+          h("button", { type: "button", className: "pbx-mini-btn", onClick: () => setPrompt("negative", "") }, tc("prompt.clear")),
+        ) : null,
+        wfNegOk ? h("textarea", {
+          className: "pbx-textarea pbx-ta-neg",
+          placeholder: tc("prompt.negPh"),
+          value: (quick.prompt && quick.prompt.negative) || "",
+          onFocus: () => setLastFocused("negative"),
+          onChange: (e) => setPrompt("negative", e.target.value),
+        }) : null,
+        wfMode && !wfNegOk ? h("div", { className: "pbx-hint pbx-neg-hint" }, wfNegCfgBlocked ? tc("wf.prompt.negcfg1") : tc("wf.prompt.noneg")) : null,
+        !wfMode && !negSupported ? h("div", { className: "pbx-hint pbx-neg-hint" }, tc("tpl.negativeHint")) : null,
+      );
+
+      /* 参考图（仅 workflow 模式且 descriptor 有 refs 槽位时显示） */
+      // 槽位角色照旧画板 roleOf 规则（mask 优先，其次看当前文件名）；
+      // 多槽位且全是「参考图」时按序号叫 参考图 1/2…
+      const wfRefRoles = wfRefs.map((r) => {
+        const nid = String(r.nodeId);
+        const cur = (quick.refs && typeof quick.refs[nid] === "string") ? quick.refs[nid] : "";
+        return canvasRefRole(r.mask ? "mask" : (r.type || ""), cur);
+      });
+      const wfRefAllDefault = wfRefs.length > 1 && wfRefRoles.every((x) => x === "参考图");
+      const refsCard = wfMode && wfRefs.length ? card(nextStep(), tc("wf.ref.title"), null,
+        ...wfRefs.map((r, idx) => {
+          const nid = String(r.nodeId);
+          const cur = (quick.refs && typeof quick.refs[nid] === "string") ? quick.refs[nid] : "";
+          const busy = refBusy === nid;
+          const role = wfRefAllDefault ? "参考图 " + (idx + 1) : wfRefRoles[idx];
+          // 默认页签：槽位角色是「姿势图」→ 姿势库；其他 → ComfyUI 已有
+          const initPane = wfRefRoles[idx] === "姿势图" ? "pose" : "comfy";
+          return h("div", { key: nid, className: "pbx-ref-slot" },
+            h("div", { className: "pbx-row" },
+              h("span", { className: "pbx-tag", "data-kind": r.mask ? "warn" : "plain" }, role + " #" + nid),
+            ),
+            h("div", { className: "pbx-row" },
+              h("input", {
+                className: "pbx-input",
+                style: { flex: "1 1 110px", minWidth: 0 },
+                type: "text",
+                value: cur,
+                placeholder: tc("wf.ref.ph"),
+                title: cur || "",
+                onChange: (e) => setRef(nid, e.target.value),
+              }),
+              h("button", { type: "button", className: "pbx-mini-btn", disabled: busy, title: tc("ref.pickHint"), onClick: () => openRefPicker(nid, initPane) }, tc("ref.pick")),
+              h("button", { type: "button", className: "pbx-mini-btn", disabled: busy, onClick: () => startRefUpload(nid) }, busy ? tc("ref.uploading") : tc("ref.upload")),
+            ),
+            cur ? h("img", { className: "pbx-ref-img", src: canvasRefImageUrl(cur), alt: cur, title: cur, loading: "lazy" }) : null,
+          );
+        }),
+      ) : null;
+
+      /* ② 底模（workflow 模式显示工作流信息 + 可选底模下拉；内置模式保持原样） */
+      const wfMetaText = [
+        wfLabel ? tc("wf.card.base") + "：" + wfLabel : "",
+        wfKind ? tc("wf.kind") + " " + wfKind : "",
+        wfBaseModel ? tc("wf.baseModel") + " " + wfBaseModel : "",
+        wfFamily ? tc("wf.family") + " " + wfFamily : "",
+      ].filter(Boolean).join(" · ");
+      const baseCard = wfMode
+        ? card(nextStep(), tc("wf.card.base"), null,
+            quickTemplateLoading && !wfDesc ? h("div", { className: "pbx-hint" }, tc("wf.pick.loading")) : null,
+            !quickTemplateLoading && !wfDesc ? h("div", { className: "pbx-row" },
+              h("span", { className: "pbx-hint" }, tc("wf.noDesc")),
+              h("button", { type: "button", className: "pbx-mini-btn", onClick: () => { if (typeof onPickWorkflow === "function") onPickWorkflow(quick.workflowId); } }, tc("retry")),
+            ) : null,
+            wfMetaText ? h("div", { className: "pbx-meta" }, wfMetaText) : null,
+            wfDesc && wfSupport("model") && wfModelOpts.length ? h("label", { className: "pbx-field" },
+              h("span", { className: "pbx-lab" }, tc("base.model")),
+              h("select", { className: "pbx-select", value: String(quick.wfModel || ""), onChange: (e) => setWfModel(e.target.value) },
+                ...optionWith(wfModelOpts, quick.wfModel).map((o) => h("option", { key: String(o), value: String(o) }, String(o))),
+              ),
+            ) : null,
+            wfDesc && wfDesc.notes && wfDesc.notes.length ? h("div", { className: "pbx-meta" }, tc("wf.notes") + " · " + wfDesc.notes.join(" · ")) : null,
+            // 告警与旧画板同口径分级：逐条【正常/异常/待核实】+ ↳ 理由，避免设计说明
+            // （cfg=1、单输出编码器等）也用告警橙色吓人。
+            wfDesc && wfDesc.warnings && wfDesc.warnings.length ? renderWfWarnings(wfDesc.warnings) : null,
+          )
+        : card(nextStep(), tc("tab.base"), null,
+            !models && (modelsLoading || !modelsErr) ? h("div", { className: "pbx-hint" }, tc("models.loading")) : null,
+            !models && modelsErr ? h("div", { className: "pbx-side-inner" },
+              h("div", { className: "pbx-err" }, tc("models.err") + modelsErr),
+              h("button", { type: "button", className: "pbx-btn", onClick: props.onRefreshModels }, tc("retry")),
+            ) : null,
+            models && !fams.length ? h("div", { className: "pbx-empty" }, tc("base.none")) : null,
+            fams.length ? h("label", { className: "pbx-field" },
+              h("span", { className: "pbx-lab" }, tc("base.family")),
+              h("select", { className: "pbx-select", value: quick.family || "", onChange: (e) => props.onSwitchFamily(e.target.value) },
+                ...fams.map((f) => h("option", { key: f.id, value: f.id }, (f.label || f.id) + (f.available === false ? " · " + tc("base.unavailable") : ""))),
+              ),
+            ) : null,
+            fam && Array.isArray(fam.templates) && fam.templates.length ? h("label", { className: "pbx-field" },
+              h("span", { className: "pbx-lab" }, tc("base.template")),
+              h("select", { className: "pbx-select", value: quick.templateId || "", onChange: (e) => props.onSwitchTemplate(e.target.value) },
+                ...fam.templates.filter((t) => t && t.id).map((t) => h("option", { key: t.id, value: t.id }, (t.label || t.id) + (t.negativeSupport === false ? " · " + tc("tpl.noneg") : ""))),
+              ),
+            ) : null,
+            famModels.length ? h("label", { className: "pbx-field" },
+              h("span", { className: "pbx-lab" }, tc("base.model")),
+              h("select", { className: "pbx-select", value: (quick.base && quick.base.model) || "", onChange: (e) => props.onPickModel(quick.family, e.target.value) },
+                ...famModels.map((m) => h("option", { key: m.name, value: m.name }, m.name + (m.available === false ? " · " + tc("base.missing") : ""))),
+              ),
+            ) : null,
+            fam ? h("div", { className: "pbx-meta" }, [
+              fam.loader ? tc("base.loader") + " " + fam.loader : "",
+              fam.clip ? "CLIP " + fam.clip + (fam.clipType ? " (" + fam.clipType + ")" : "") : "",
+              fam.vae ? "VAE " + fam.vae : "",
+            ].filter(Boolean).join(" · ")) : null,
+            fam && fam.available === false ? h("div", { className: "pbx-warn" }, tc("base.unavailable")) : null,
+            tpl && tpl.negativeSupport === false ? h("div", { className: "pbx-hint" }, tc("tpl.negativeHint")) : null,
+          );
+
+      /* ③ LoRA（workflow 模式列 wfLoras 节点，只读名字 + 权重；内置模式原样） */
+      const loraCard = wfMode
+        ? card(nextStep(), tc("lora.title"), null,
+            wfLoras.length ? h("div", { className: "pbx-lora-list" }, ...wfLoras.map((l, idx) => {
+              const key = String(l.nodeId || "") + ":" + idx;
+              return h("div", { key, className: "pbx-lora-item" },
+                h("div", { className: "pbx-lora-item-top" },
+                  h("span", { className: "pbx-lora-item-name", title: (l.name || "") + " #" + l.nodeId }, l.name || ("#" + l.nodeId)),
+                  h("input", {
+                    className: "pbx-input pbx-weight",
+                    type: "number",
+                    min: 0,
+                    max: 2,
+                    step: 0.05,
+                    value: l.weight === undefined || l.weight === null ? "" : l.weight,
+                    title: tc("lora.weight"),
+                    onChange: (e) => {
+                      const raw = e.target.value;
+                      setWfLoraWeight(idx, raw === "" ? "" : (Number.isFinite(Number(raw)) ? Number(raw) : l.weight));
+                    },
+                  }),
+                ),
+              );
+            })) : h("div", { className: "pbx-hint" }, wfDesc ? tc("wf.lora.none") : (quickTemplateLoading ? tc("wf.pick.loading") : tc("wf.noDesc"))),
+          )
+        : card(nextStep(), tc("lora.title"),
+            h("button", { type: "button", className: "pbx-mini-btn", onClick: onOpenLoRAs }, tc("lora.add")),
+            !loras.length ? h("div", { className: "pbx-hint" }, tc("lora.none")) : null,
+            loras.length ? h("div", { className: "pbx-lora-list" }, ...loras.map((l) => {
+              const meta = metaOfLora(l.name);
+              const descText = (meta && (meta.desc || meta.note)) || "";
+              return h("div", { key: l.name, className: "pbx-lora-item" },
+                h("div", { className: "pbx-lora-item-top" },
+                  h("span", { className: "pbx-lora-item-name", title: l.name + (descText ? " · " + descText : "") }, (meta && (meta.label || meta.file)) || l.name),
+                  h("input", {
+                    className: "pbx-input pbx-weight",
+                    type: "number",
+                    min: 0,
+                    max: 2,
+                    step: 0.05,
+                    value: l.weight === undefined || l.weight === null ? "" : l.weight,
+                    title: tc("lora.weight"),
+                    onChange: (e) => {
+                      const raw = e.target.value;
+                      props.onSetLoraWeight(l.name, raw === "" ? "" : (Number.isFinite(Number(raw)) ? Number(raw) : l.weight));
+                    },
+                  }),
+                  h("button", { type: "button", className: "pbx-mini-btn", title: tc("lora.remove"), onClick: () => props.onRemoveLora(l.name) }, "×"),
+                ),
+                descText ? h("div", { className: "pbx-lora-item-desc", title: descText }, descText) : null,
+              );
+            })) : null,
+          );
+
+      /* ④ 采样（workflow 模式按 supports 显隐；内置模式原样全显示） */
+      const sizePresets = [[832, 1216], [1216, 832], [1024, 1024], [512, 512]];
+      const wfSizeOk = !wfMode || wfSupport("size");
+      const wfStepsOk = !wfMode || wfSupport("steps");
+      const wfCfgOk = !wfMode || wfSupport("cfg");
+      const wfSeedOk = !wfMode || wfSupport("seed");
+      const wfDenoiseOk = !wfMode || wfSupport("denoise");
+      const wfSamplerOk = !wfMode || wfSupport("sampler");
+      const wfSchedulerOk = !wfMode || wfSupport("scheduler");
+      const samplerFields = [];
+      if (wfSizeOk) samplerFields.push(numField("width", tc("sampler.width"), { min: 64, max: 4096, step: 8 }));
+      if (wfSizeOk) samplerFields.push(numField("height", tc("sampler.height"), { min: 64, max: 4096, step: 8 }));
+      if (wfStepsOk) samplerFields.push(numField("steps", tc("sampler.steps"), { min: 1, max: 400, step: 1 }));
+      if (wfCfgOk) samplerFields.push(numField("cfg", tc("sampler.cfg"), { min: 0, max: 50, step: 0.1 }));
+      if (wfSeedOk) samplerFields.push(h("label", { className: "pbx-field" },
+        h("span", { className: "pbx-lab" }, tc("sampler.seed")),
+        h("div", { className: "pbx-row" },
+          h("input", {
+            className: "pbx-input pbx-num",
+            style: { flex: "1 1 60px", minWidth: 0 },
+            type: "number",
+            step: 1,
+            value: s.seed === undefined || s.seed === null ? -1 : s.seed,
+            onChange: (e) => setNum("seed", e.target.value),
+          }),
+          h("button", { type: "button", className: "pbx-mini-btn", title: tc("sampler.rand"), onClick: () => setSampler("seed", -1) }, "🎲"),
+        ),
+      ));
+      if (wfDenoiseOk) samplerFields.push(numField("denoise", tc("sampler.denoise"), { min: 0, max: 1, step: 0.05 }));
+      const samplerNone = wfMode && !samplerFields.length && !wfSamplerOk && !wfSchedulerOk;
+      const samplerCard = card(nextStep(), tc("sampler.title"), null,
+        samplerNone ? h("div", { className: "pbx-hint" }, tc("wf.sampler.none")) : null,
+        wfSizeOk ? h("div", { className: "pbx-presets" }, ...sizePresets.map((pair) => {
+          const w = pair[0], hh = pair[1];
+          const on = toNum(s.width, 0) === w && toNum(s.height, 0) === hh;
+          return h("button", {
+            key: w + "x" + hh,
+            type: "button",
+            className: "pbx-chip",
+            "data-on": on ? "1" : "0",
+            onClick: () => onChange(Object.assign({}, quick, { sampler: Object.assign({}, quick.sampler, { width: w, height: hh }) })),
+          }, w + "×" + hh);
+        })) : null,
+        samplerFields.length ? h("div", { className: "pbx-field-grid" }, ...samplerFields) : null,
+        wfSamplerOk ? h("label", { className: "pbx-field" },
+          h("span", { className: "pbx-lab" }, tc("sampler.sampler")),
+          samplerOpts.length
+            ? h("select", { className: "pbx-select", value: String(s.sampler || ""), onChange: (e) => setSampler("sampler", e.target.value) },
+                ...optionWith(samplerOpts, s.sampler).map((o) => h("option", { key: o, value: o }, o)))
+            : h("input", { className: "pbx-input", type: "text", value: s.sampler || "", onChange: (e) => setSampler("sampler", e.target.value) }),
+        ) : null,
+        wfSchedulerOk ? h("label", { className: "pbx-field" },
+          h("span", { className: "pbx-lab" }, tc("sampler.scheduler")),
+          schedulerOpts.length
+            ? h("select", { className: "pbx-select", value: String(s.scheduler || ""), onChange: (e) => setSampler("scheduler", e.target.value) },
+                ...optionWith(schedulerOpts, s.scheduler).map((o) => h("option", { key: o, value: o }, o)))
+            : h("input", { className: "pbx-input", type: "text", value: s.scheduler || "", onChange: (e) => setSampler("scheduler", e.target.value) }),
+        ) : null,
+      );
+
+      /* ⑤ 输出 */
+      const latest = canvasLatestJob(queue);
+      const latestJob = latest ? latest.job : null;
+      const latestImgs = latestJob && Array.isArray(latestJob.images)
+        ? latestJob.images.filter((im) => canvasIsObj(im) && im.filename)
+        : [];
+      const latestPct = latestJob ? canvasProgressPercent(latestJob.progress) : null;
+      const latestStatusRaw = latest ? (latest.running ? "running" : String(latestJob.status || "done")) : "";
+      const statusKey = ["done", "error", "canceled", "lost", "running", "queued"].indexOf(latestStatusRaw) >= 0 ? latestStatusRaw : "done";
+      const tone = statusKey === "done" ? "ok" : (statusKey === "error" ? "err" : "plain");
+      const wfPrefixOk = !wfMode || wfSupport("prefix");
+      const outputCard = card(nextStep(), tc("output.title"), null,
+        wfPrefixOk ? h("label", { className: "pbx-field" },
+          h("span", { className: "pbx-lab" }, tc("output.prefix")),
+          h("input", {
+            className: "pbx-input",
+            type: "text",
+            value: (quick.output && quick.output.prefix) || "",
+            onChange: (e) => onChange(Object.assign({}, quick, { output: Object.assign({}, quick.output, { prefix: e.target.value }) })),
+          }),
+        ) : h("div", { className: "pbx-hint" }, tc("wf.output.noprefix")),
+        latest ? h("div", { className: "pbx-out-status" },
+          h("span", { className: "pbx-tag", "data-kind": latestJob.source === "agent" ? "agent" : "user" }, latestJob.source === "agent" ? tc("queue.agent") : tc("queue.user")),
+          h("span", { className: "pbx-tag", "data-kind": tone }, tc("output." + statusKey)),
+          h("span", { className: "pbx-hint", title: latestJob.label || latestJob.jobId || "" }, latestJob.label || latestJob.jobId || ""),
+          latestPct !== null ? h("span", { className: "pbx-hint" }, latestPct + "%") : null,
+        ) : null,
+        latestPct !== null && latestStatusRaw === "running" ? h("div", { className: "pbx-out-bar" },
+          h("span", { className: "pbx-out-fill", style: { width: latestPct + "%" } })) : null,
+        latest && latestJob.error ? h("div", { className: "pbx-err" }, String(latestJob.error)) : null,
+        latestImgs.length ? h("div", { className: "pbx-imgs" }, ...latestImgs.map((im, i) => {
+          const url = canvasImageUrl(im);
+          return h("a", { key: (im.filename || String(i)) + ":" + i, className: "pbx-img-link", href: url, target: "_blank", rel: "noopener", title: im.filename || "" },
+            h("img", { className: "pbx-img", src: url, alt: im.filename || ("image " + (i + 1)) }));
+        })) : (latest && latestStatusRaw === "done" ? h("div", { className: "pbx-hint" }, tc("output.noimgs")) : null),
+        !latest ? h("div", { className: "pbx-hint" }, tc("output.none")) : null,
+      );
+
+      return h("div", { className: "pbx-quick" },
+        wfPickCard, promptCard, refsCard, baseCard, loraCard, samplerCard, outputCard,
+        refPicker ? h(CanvasRefSourcePicker, {
+          initialPane: refPicker.initialPane,
+          title: tc("ref.pickerTitle"),
+          onClose: () => setRefPicker(null),
+          onPick: pickRef,
+          onNotice,
+        }) : null,
+        h("input", {
+          ref: refFileRef,
+          type: "file",
+          accept: "image/png,image/jpeg,image/webp",
+          className: "pbx-hidden-file",
+          tabIndex: -1,
+          onChange: onRefFileChange,
+        }),
+      );
+    }
+
+    /* —— 侧栏：底模 —— */
+
+    function CanvasBasePanel(props) {
+      const { models, modelsErr, modelsLoading, modelsRefreshing, quick, onPickModel, onSwitchFamily, onSwitchTemplate, onRefresh } = props;
+      if (modelsLoading && !models) return h("div", { className: "pbx-empty" }, tc("models.loading"));
+      if (modelsErr && !models) {
+        return h("div", { className: "pbx-side-inner" },
+          h("div", { className: "pbx-err" }, tc("models.err") + modelsErr),
+          h("button", { type: "button", className: "pbx-btn", onClick: onRefresh }, tc("retry")),
+        );
+      }
+      const fams = models && Array.isArray(models.families) ? models.families : [];
+      const src = models && models.source;
+      const srcKey = src === "live" ? "source.live" : (src === "cache" ? "source.cache" : "source.seed");
+      return h("div", { className: "pbx-side-inner" },
+        h("div", { className: "pbx-row" },
+          h("span", { className: "pbx-tag", "data-kind": models && models.offline ? "off" : "ok" }, tc(srcKey)),
+          models && models.offline ? h("span", { className: "pbx-hint" }, tc("comfy.offline.models")) : null,
+          models && models.fetchedAt ? h("span", { className: "pbx-hint" }, tc("fetched") + " " + canvasTimeText(models.fetchedAt)) : null,
+          h("div", { className: "pbx-spacer" }),
+          h("button", { type: "button", className: "pbx-btn", disabled: !!modelsRefreshing, onClick: onRefresh }, modelsRefreshing ? tc("loading") : tc("refresh")),
+        ),
+        modelsErr ? h("div", { className: "pbx-warn" }, tc("models.err") + modelsErr) : null,
+        h("div", { className: "pbx-hint" }, tc("base.hint")),
+        !fams.length ? h("div", { className: "pbx-empty" }, tc("base.none")) : null,
+        ...fams.map((fam) => {
+          const isCur = quick.family === fam.id;
+          const modelsArr = Array.isArray(fam.models) ? fam.models : [];
+          const tpls = Array.isArray(fam.templates) ? fam.templates.filter((t) => t && t.id) : [];
+          return h("div", { key: fam.id, className: "pbx-fam", "data-on": isCur ? "1" : "0" },
+            h("button", { type: "button", className: "pbx-fam-head", title: tc("base.pickFamily"), onClick: () => onSwitchFamily(fam.id) },
+              h("span", { className: "pbx-fam-name" }, fam.label || fam.id),
+              fam.available === false ? h("span", { className: "pbx-tag", "data-kind": "off" }, tc("base.unavailable")) : null,
+              isCur ? h("span", { className: "pbx-tag", "data-kind": "on" }, tc("base.current")) : null,
+            ),
+            isCur && tpls.length ? h("label", { className: "pbx-row" },
+              h("span", { className: "pbx-lab" }, tc("base.template")),
+              h("select", {
+                className: "pbx-select",
+                style: { flex: "1 1 120px", width: "auto" },
+                value: quick.templateId || "",
+                onChange: (e) => onSwitchTemplate(e.target.value),
+              }, ...tpls.map((t) => h("option", { key: t.id, value: t.id }, (t.label || t.id) + (t.negativeSupport === false ? " · " + tc("tpl.noneg") : "")))),
+            ) : null,
+            h("div", { className: "pbx-meta" }, [
+              fam.loader ? tc("base.loader") + " " + fam.loader : "",
+              fam.clip ? "CLIP " + fam.clip + (fam.clipType ? " (" + fam.clipType + ")" : "") : "",
+              fam.vae ? "VAE " + fam.vae : "",
+            ].filter(Boolean).join(" · ")),
+            h("div", { className: "pbx-fam-models" }, ...modelsArr.map((m) => {
+              if (!m || typeof m.name !== "string") return null;
+              const on = isCur && quick.base && quick.base.model === m.name;
+              return h("button", {
+                key: m.name,
+                type: "button",
+                className: "pbx-model",
+                "data-on": on ? "1" : "0",
+                title: m.name,
+                onClick: () => onPickModel(fam.id, m.name),
+              },
+                h("span", { className: "pbx-model-name" }, m.name),
+                m.available === false
+                  ? h("span", { className: "pbx-tag", "data-kind": "off" }, tc("base.missing"))
+                  : (m.available === null || m.available === undefined ? h("span", { className: "pbx-tag", "data-kind": "unknown" }, tc("base.unknown")) : null),
+              );
+            })),
+          );
+        }),
+      );
+    }
+
+    /* —— 侧栏：LoRA —— */
+
+    function CanvasLoraPanel(props) {
+      const { models, quick, showAll, setShowAll, onToggle, onSetWeight } = props;
+      const [q, setQ] = useState("");
+      const loras = models && Array.isArray(models.loras) ? models.loras.filter((l) => canvasIsObj(l) && typeof l.name === "string") : [];
+      const fam = quick.family || "";
+      const needle = q.trim().toLowerCase();
+      const selected = new Map((quick.loras || []).map((l) => [l.name, l]));
+      const list = loras.filter((l) => {
+        if (!showAll && fam && l.family && l.family !== fam) return false;
+        if (!needle) return true;
+        return `${l.name} ${l.label || ""} ${l.folder || ""} ${l.note || ""} ${l.desc || ""}`.toLowerCase().indexOf(needle) >= 0;
+      });
+      return h("div", { className: "pbx-side-inner" },
+        h("div", { className: "pbx-row" },
+          h("input", { className: "pbx-input", style: { flex: "1 1 120px", width: "auto" }, placeholder: tc("lora.search"), value: q, onChange: (e) => setQ(e.target.value) }),
+          h("button", { type: "button", className: "pbx-chip", "data-on": showAll ? "1" : "0", onClick: () => setShowAll(!showAll) }, showAll ? tc("lora.all") : tc("lora.onlyFamily")),
+        ),
+        h("div", { className: "pbx-hint" }, tc("lora.selected") + " " + selected.size + " · " + tc("lora.listCount") + " " + list.length),
+        !list.length ? h("div", { className: "pbx-empty" }, tc("lora.empty")) : null,
+        ...list.map((l) => {
+          const on = selected.has(l.name);
+          const w = on ? selected.get(l.name).weight : 1;
+          return h("div", { key: l.name, className: "pbx-lora-row", "data-on": on ? "1" : "0" },
+            h("button", { type: "button", className: "pbx-lora-main", title: l.name, onClick: () => onToggle(l.name) },
+              h("span", { className: "pbx-lora-label" }, l.label || l.file || l.name),
+              h("span", { className: "pbx-lora-name" }, l.name),
+              h("span", { className: "pbx-row pbx-gap4" },
+                l.family ? h("span", { className: "pbx-tag", "data-kind": "plain" }, l.family) : h("span", { className: "pbx-tag", "data-kind": "plain" }, tc("lora.unknownFam")),
+                l.compat === "ok"
+                  ? h("span", { className: "pbx-tag", "data-kind": "ok" }, tc("lora.compat.ok"))
+                  : h("span", { className: "pbx-tag", "data-kind": "unknown" }, tc("lora.compat.unknown")),
+                on ? h("span", { className: "pbx-tag", "data-kind": "on" }, tc("lora.selected")) : null,
+              ),
+              (l.desc || l.note) ? h("span", { className: "pbx-lora-desc", title: l.desc || l.note }, l.desc || l.note) : null,
+              (l.note && l.desc && l.note !== l.desc) ? h("span", { className: "pbx-hint" }, l.note) : null,
+            ),
+            on ? h("input", {
+              className: "pbx-input pbx-weight",
+              type: "number",
+              min: 0,
+              max: 2,
+              step: 0.05,
+              value: w === undefined || w === null ? "" : w,
+              title: tc("lora.weight"),
+              onChange: (e) => {
+                const raw = e.target.value;
+                onSetWeight(l.name, raw === "" ? "" : (Number.isFinite(Number(raw)) ? Number(raw) : w));
+              },
+            }) : null,
+          );
+        }),
+      );
+    }
+
+    /* —— 侧栏：词库（简版，/prompt-board/library） —— */
+
+    function CanvasLibraryPanel(props) {
+      const { library, libLoading, libErr, lastFocused, setLastFocused, onAppend, onReload } = props;
+      const [q, setQ] = useState("");
+      const [openMap, setOpenMap] = useState({});
+      const lib = canvasIsObj(library) ? library : null;
+      const groupsWithTerms = React.useMemo(() => {
+        const gs = lib && Array.isArray(lib.groups) ? lib.groups.filter(canvasIsObj).slice() : [];
+        const ts = lib && Array.isArray(lib.terms) ? lib.terms : [];
+        const by = new Map();
+        for (const t of ts) {
+          if (!canvasIsObj(t)) continue;
+          const key = t.group || "_";
+          if (!by.has(key)) by.set(key, []);
+          by.get(key).push(t);
+        }
+        gs.sort((a, b) => toNum(a.order, 0) - toNum(b.order, 0));
+        const out = [];
+        for (const g of gs) {
+          const id = g.id === undefined || g.id === null ? "" : String(g.id);
+          if (!id || !by.has(id)) continue;
+          out.push({ id, name: g.name || g.nameEn || id, group: g, terms: by.get(id) });
+          by.delete(id);
+        }
+        for (const [id, list] of by) out.push({ id, name: id === "_" ? "—" : id, group: null, terms: list });
+        return out;
+      }, [lib]);
+      const needle = q.trim().toLowerCase();
+      const filtered = React.useMemo(() => {
+        if (!needle) return groupsWithTerms;
+        return groupsWithTerms.map((g) => ({
+          id: g.id, name: g.name, group: g.group,
+          terms: g.terms.filter((t) => `${t.en || ""} ${t.zh || ""} ${Array.isArray(t.tags) ? t.tags.join(" ") : ""}`.toLowerCase().indexOf(needle) >= 0),
+        })).filter((g) => g.terms.length);
+      }, [groupsWithTerms, needle]);
+      if (!lib) {
+        if (libLoading) return h("div", { className: "pbx-empty" }, tc("lib.loading"));
+        return h("div", { className: "pbx-side-inner" },
+          h("div", { className: "pbx-err" }, tc("lib.err") + (libErr || "")),
+          h("button", { type: "button", className: "pbx-btn", onClick: onReload }, tc("retry")),
+        );
+      }
+      if (!groupsWithTerms.length) return h("div", { className: "pbx-empty" }, tc("lib.empty"));
+      let budget = 400;
+      const totalCount = filtered.reduce((a, g) => a + g.terms.length, 0);
+      return h("div", { className: "pbx-side-inner" },
+        h("input", { className: "pbx-input", placeholder: tc("lib.search"), value: q, onChange: (e) => setQ(e.target.value) }),
+        h("div", { className: "pbx-row" },
+          h("span", { className: "pbx-lab" }, tc("prompt.target")),
+          h("button", { type: "button", className: "pbx-chip", "data-on": lastFocused === "positive" ? "1" : "0", onClick: () => setLastFocused("positive") }, tc("prompt.focusPos")),
+          h("button", { type: "button", className: "pbx-chip", "data-on": lastFocused === "negative" ? "1" : "0", onClick: () => setLastFocused("negative") }, tc("prompt.focusNeg")),
+          h("span", { className: "pbx-hint" }, totalCount + " " + tc("lib.count")),
+        ),
+        h("div", { className: "pbx-hint" }, tc("lib.hint")),
+        ...filtered.map((g) => {
+          const open = needle ? openMap[g.id] !== false : openMap[g.id] === true;
+          const shownTerms = open ? g.terms.slice(0, Math.max(0, budget)) : [];
+          budget -= shownTerms.length;
+          return h("div", { key: g.id, className: "pbx-lib-group" },
+            h("button", {
+              type: "button",
+              className: "pbx-lib-head",
+              "data-open": open ? "1" : "0",
+              onClick: () => setOpenMap((m) => Object.assign({}, m, { [g.id]: !open })),
+            },
+              h("span", { className: "pbx-lib-caret" }, open ? "▾" : "▸"),
+              h("span", { className: "pbx-lib-name" }, g.name),
+              h("span", { className: "pbx-lib-count" }, String(g.terms.length)),
+            ),
+            open ? h("div", { className: "pbx-lib-terms" },
+              ...shownTerms.map((t, i) => {
+                const en = String(t.en || "").trim();
+                const zh = String(t.zh || "").trim();
+                const tid = t.id !== undefined && t.id !== null ? String(t.id) : String(i);
+                return h("button", {
+                  key: g.id + ":" + tid + ":" + i,
+                  type: "button",
+                  className: "pbx-term",
+                  "data-sens": t.sensitive ? "1" : "0",
+                  title: [t.note, t.zh_missing ? "无中文译名" : ""].filter(Boolean).join(" · ") || "",
+                  onClick: () => onAppend(t, g.group),
+                },
+                  h("span", null, en || zh),
+                  en && zh ? h("em", null, `(${zh})`) : null,
+                  t.sensitive ? h("span", { className: "pbx-term-sens", title: "sensitive" }) : null,
+                );
+              }),
+              g.terms.length > shownTerms.length ? h("div", { className: "pbx-hint" }, tc("lib.more") + " " + (g.terms.length - shownTerms.length)) : null,
+            ) : null,
+          );
+        }),
+        !filtered.length ? h("div", { className: "pbx-empty" }, tc("lib.nomatch")) : null,
+      );
+    }
+
+    /* —— 侧栏：节点库（/object_info 搜索） —— */
+
+    function CanvasNodesPanel(props) {
+      const { schemas, oiLoading, oiErr, onRetry, onAdd, nodeDescriptions, nodeCategories } = props;
+      const [q, setQ] = useState("");
+      const descOf = (x) => canvasNodeDescText(x.type, x.schema, nodeDescriptions, nodeCategories);
+      const catOf = (x) => {
+        const raw = x.schema && typeof x.schema.category === "string" ? x.schema.category : "";
+        if (!raw) return "";
+        return (nodeCategories && typeof nodeCategories[raw] === "string" && nodeCategories[raw]) || raw;
+      };
+      const all = React.useMemo(() => {
+        const keys = schemas ? Object.keys(schemas) : [];
+        return keys.map((k) => ({ type: k, schema: schemas[k] })).sort((a, b) => {
+          const ca = a.schema.category || "";
+          const cb = b.schema.category || "";
+          return ca === cb ? a.type.localeCompare(b.type) : ca.localeCompare(cb);
+        });
+      }, [schemas]);
+      const needle = q.trim().toLowerCase();
+      const matched = React.useMemo(() => {
+        if (!needle) return all;
+        return all.filter((x) => `${x.type} ${x.schema.category || ""} ${x.schema.description || ""} ${descOf(x)} ${catOf(x)}`.toLowerCase().indexOf(needle) >= 0);
+      }, [all, needle, nodeDescriptions, nodeCategories]);
+      if (!all.length) {
+        if (oiLoading) return h("div", { className: "pbx-empty" }, tc("nodes.loading"));
+        if (oiErr) {
+          return h("div", { className: "pbx-side-inner" },
+            h("div", { className: "pbx-err" }, tc("nodes.err") + oiErr),
+            h("button", { type: "button", className: "pbx-btn", onClick: onRetry }, tc("retry")),
+          );
+        }
+        return h("div", { className: "pbx-side-inner" },
+          h("div", { className: "pbx-hint" }, tc("nodes.loading")),
+          h("button", { type: "button", className: "pbx-btn", onClick: onRetry }, tc("retry")),
+        );
+      }
+      const shown = matched.slice(0, 80);
+      return h("div", { className: "pbx-side-inner" },
+        h("input", { className: "pbx-input", placeholder: tc("nodes.search"), value: q, onChange: (e) => setQ(e.target.value) }),
+        h("div", { className: "pbx-hint" },
+          tc("nodes.total") + " " + all.length
+          + (needle ? " · " + tc("nodes.match") + " " + matched.length : "")
+          + (matched.length > shown.length ? " · " + tc("nodes.shown") + " " + shown.length : "")
+          + " · " + tc("nodes.add")),
+        ...shown.map((x) => h("button", {
+          key: x.type,
+          type: "button",
+          className: "pbx-node-item",
+          draggable: true,
+          title: descOf(x) + ((x.schema && x.schema.description) ? "\n" + x.schema.description : "") + " · " + tc("nodes.drag"),
+          onDragStart: (e) => {
+            // 拖到画布上直接落点新建（HTML5 DnD；不支持时点击仍可加）
+            try {
+              e.dataTransfer.setData(CANVAS_DRAG_MIME, x.type);
+              e.dataTransfer.setData("text/plain", x.type);
+              e.dataTransfer.effectAllowed = "copy";
+            } catch { /* 老浏览器：退回点击添加 */ }
+          },
+          onClick: () => onAdd(x.type),
+        },
+          h("span", { className: "pbx-node-item-name" }, x.type),
+          x.schema.category ? h("span", { className: "pbx-node-item-cat" }, catOf(x)) : null,
+          descOf(x) ? h("span", { className: "pbx-node-item-desc", title: descOf(x) }, descOf(x)) : null,
+        )),
+        !matched.length ? h("div", { className: "pbx-empty" }, tc("nodes.nomatch")) : null,
+      );
+    }
+
+    /* —— 侧栏：已存工作流 —— */
+
+    /**
+     * 出图库侧栏面板：复用旧 /prompt-board/live 的 recent，网格展示所有出图。
+     * 每张图走 /prompt-board/img 代理，点开灯箱看大图；带来源/提示词/时间。
+     */
+    function CanvasAssetsPanel(props) {
+      const { assets, assetsLoading, assetsErr, onReload, onUseAsRef } = props;
+      const [big, setBig] = useState("");
+      const [filter, setFilter] = useState("all");
+      const sourceKey = (s) => (s === "panel" ? "assets.source.panel"
+        : (s === "external" ? "assets.source.external"
+        : (s === "agent" ? "assets.source.agent" : "assets.source.user")));
+      const filtered = filter === "all" ? assets : assets.filter((a) => {
+        const s = a && a.source;
+        if (filter === "mine") return s === "user" || s === "panel" || s === "";
+        if (filter === "agent") return s === "agent";
+        if (filter === "external") return s === "external";
+        return true;
+      });
+      const filters = [
+        ["all", "assets.filter.all"],
+        ["mine", "assets.source.user"],
+        ["agent", "assets.source.agent"],
+        ["external", "assets.source.external"],
+      ];
+      return h("div", { className: "pbx-side-inner" },
+        h("div", { className: "pbx-row" },
+          h("span", { className: "pbx-hint" }, filtered.length + " / " + assets.length + " " + tc("assets.count")),
+          h("div", { className: "pbx-spacer" }),
+          h("button", { type: "button", className: "pbx-btn", disabled: !!assetsLoading, title: tc("assets.hint"), onClick: onReload }, assetsLoading ? tc("assets.loading") : tc("assets.reload")),
+        ),
+        h("div", { className: "pbx-asset-filters" }, ...filters.map((row) => h("button", {
+          key: row[0],
+          type: "button",
+          className: "pbx-asset-filter",
+          "data-on": filter === row[0] ? "1" : "0",
+          onClick: () => setFilter(row[0]),
+        }, tc(row[1])))),
+        assetsErr ? h("div", { className: "pbx-err" }, tc("assets.err") + assetsErr) : null,
+        !assetsLoading && !assets.length && !assetsErr ? h("div", { className: "pbx-empty" }, tc("assets.empty")) : null,
+        !assetsLoading && assets.length && !filtered.length && !assetsErr ? h("div", { className: "pbx-empty" }, tc("assets.filterEmpty")) : null,
+        filtered.length ? h("div", { className: "pbx-assets" }, ...filtered.map((a) => {
+          const url = canvasImageUrl(a.img);
+          const filename = (a.img && a.img.filename) || "";
+          const when = a.startedAt ? new Date(a.startedAt).toLocaleString() : "";
+          return h("div", { key: a.key, className: "pbx-asset" },
+            h("img", {
+              className: "pbx-asset-img",
+              src: url,
+              alt: filename,
+              title: a.positive || filename || "",
+              loading: "lazy",
+              onClick: () => setBig(url),
+            }),
+            h("div", { className: "pbx-asset-meta" },
+              h("span", { className: "pbx-tag", "data-kind": a.source === "external" ? "plain" : "agent" }, tc(sourceKey(a.source))),
+              when ? h("span", { className: "pbx-hint" }, when) : null,
+              a.workflow ? h("span", { className: "pbx-hint", title: a.workflow }, a.workflow) : null,
+            ),
+            a.positive ? h("div", { className: "pbx-asset-prompt", title: a.positive }, a.positive) : null,
+            h("div", { className: "pbx-asset-actions" },
+              h("button", {
+                type: "button",
+                className: "pbx-btn pbx-asset-act",
+                title: tc("assets.useRef"),
+                onClick: () => { if (typeof onUseAsRef === "function") onUseAsRef(a); },
+              }, tc("assets.useRef")),
+              h("a", {
+                className: "pbx-btn pbx-asset-act",
+                href: url,
+                download: filename,
+                title: filename,
+                rel: "noopener",
+              }, tc("assets.download")),
+            ),
+          );
+        })) : null,
+        big ? h("div", { className: "pbx-lightbox", onClick: () => setBig("") },
+          h("img", { className: "pbx-lightbox-img", src: big, alt: tc("output.big"), onClick: (e) => e.stopPropagation() }),
+          h("button", { type: "button", className: "pbx-lightbox-x", onClick: () => setBig("") }, "×"),
+        ) : null,
+      );
+    }
+
+    function CanvasWorkflowsPanel(props) {
+      const { wfList, wfErr, wfListLoading, wfLoadingId, onLoad, onReload } = props;
+      return h("div", { className: "pbx-side-inner" },
+        h("div", { className: "pbx-row" },
+          h("span", { className: "pbx-hint" }, wfList.length + " " + tc("wf.count")),
+          h("div", { className: "pbx-spacer" }),
+          h("button", { type: "button", className: "pbx-btn", disabled: !!wfListLoading, title: tc("wf.reloadHint"), onClick: onReload }, wfListLoading ? tc("loading") : tc("wf.reload")),
+        ),
+        wfErr ? h("div", { className: "pbx-err" }, tc("wf.err") + wfErr) : null,
+        ...wfList.map((w) => {
+          if (!canvasIsObj(w)) return null;
+          const key = w.id !== undefined && w.id !== null ? String(w.id) : (w.name || "");
+          return h("div", { key, className: "pbx-wf-row", "data-disabled": w.disabled ? "1" : "0" },
+            h("div", { className: "pbx-wf-main" },
+              h("span", { className: "pbx-wf-name", title: w.name || key }, w.name || key),
+              h("span", { className: "pbx-row pbx-gap4" },
+                h("span", { className: "pbx-tag", "data-kind": "plain" }, w.format === "api" ? tc("wf.api") : tc("wf.ui")),
+                w.baseModel ? h("span", { className: "pbx-tag", "data-kind": "plain" }, String(w.baseModel)) : null,
+                w.disabled ? h("span", { className: "pbx-tag", "data-kind": "warn" }, tc("wf.disabled")) : null,
+                w.exists === false ? h("span", { className: "pbx-tag", "data-kind": "off" }, tc("wf.missing")) : null,
+              ),
+              renderWfWarningInline(w.warnings),
+            ),
+            h("button", {
+              type: "button",
+              className: "pbx-btn",
+              disabled: !!wfLoadingId || w.exists === false,
+              onClick: () => onLoad(w),
+            }, wfLoadingId === key ? tc("wf.loading") : tc("wf.load")),
+          );
+        }),
+        !wfList.length && !wfErr ? h("div", { className: "pbx-empty" }, tc("wf.empty")) : null,
+      );
+    }
+
+    /* —— 侧栏壳 —— */
+
+    function CanvasSide(props) {
+      const { mode, tab, setTab, children } = props;
+      const tabs = mode === "full"
+        ? [["nodes", "tab.nodes"], ["workflows", "tab.workflows"], ["base", "tab.base"], ["lora", "tab.lora"], ["library", "tab.library"], ["assets", "tab.assets"]]
+        : [["base", "tab.base"], ["lora", "tab.lora"], ["library", "tab.library"], ["assets", "tab.assets"]];
+      return h("aside", { className: "pbx-side" },
+        h("div", { className: "pbx-tabs" }, tabs.map((row) => h("button", {
+          key: row[0],
+          type: "button",
+          className: "pbx-tab",
+          "data-on": tab === row[0] ? "1" : "0",
+          onClick: () => setTab(row[0]),
+        }, tc(row[1])))),
+        h("div", { className: "pbx-side-body" }, children),
+      );
+    }
+
+    /* —— 队列条 —— */
+
+    function CanvasQueueBar(props) {
+      const { queue, queueErr, canceling, onCancel } = props;
+      const q = canvasIsObj(queue) ? queue : {};
+      const running = canvasIsObj(q.running) ? q.running : null;
+      const pending = Array.isArray(q.pending) ? q.pending.filter(canvasIsObj) : [];
+      const recent = Array.isArray(q.recent) ? q.recent.filter(canvasIsObj) : [];
+      const counts = canvasIsObj(q.counts) ? q.counts : {};
+      const srcLabel = (s) => (s === "agent" ? tc("queue.agent") : (s === "user" ? tc("queue.user") : String(s || "")));
+      const pct = running ? canvasProgressPercent(running.progress) : null;
+      const statusOf = (st) => {
+        const s = String(st || "done");
+        return ["done", "error", "canceled", "lost", "running", "queued"].indexOf(s) >= 0 ? s : "done";
+      };
+      const toneOf = (s) => (s === "done" ? "ok" : (s === "error" ? "err" : "plain"));
+      return h("div", { className: "pbx-queue" },
+        h("div", { className: "pbx-q-row" },
+          h("b", { className: "pbx-q-title" }, tc("queue.title")),
+          running
+            ? h("span", { className: "pbx-q-item" },
+                h("span", { className: "pbx-tag", "data-kind": running.source === "agent" ? "agent" : "user" }, srcLabel(running.source)),
+                h("span", { className: "pbx-q-name", title: running.label || running.jobId || "" }, running.label || running.jobId || ""),
+                h("span", { className: "pbx-hint" }, tc("output." + statusOf(running.status || "running"))),
+                pct !== null ? h("span", { className: "pbx-q-progress" },
+                  h("span", { className: "pbx-q-bar" }, h("span", { className: "pbx-q-fill", style: { width: pct + "%" } })),
+                  pct + "%") : null,
+                h("button", {
+                  type: "button",
+                  className: "pbx-mini-btn",
+                  disabled: canceling === running.jobId,
+                  onClick: () => onCancel(running.jobId),
+                }, canceling === running.jobId ? "…" : tc("cancel")),
+              )
+            : h("span", { className: "pbx-hint" }, tc("queue.idle")),
+          counts.queued !== undefined
+            ? h("span", { className: "pbx-hint" }, tc("queue.counts", { q: counts.queued, a: counts.agentQueued || 0, u: counts.userQueued || 0 }))
+            : null,
+          q.waitingExternal ? h("span", { className: "pbx-tag", "data-kind": "warn" }, tc("queue.waitExternal")) : null,
+          h("div", { className: "pbx-spacer" }),
+          q.updatedAt ? h("span", { className: "pbx-hint" }, canvasTimeText(q.updatedAt)) : null,
+        ),
+        pending.length ? h("div", { className: "pbx-q-row" },
+          h("span", { className: "pbx-hint" }, tc("queue.pending")),
+          ...pending.map((p, i) => h("span", { key: p.jobId || ("p" + i), className: "pbx-q-item", title: Array.isArray(p.warnings) && p.warnings.length ? p.warnings.join(" · ") : "" },
+            h("span", { className: "pbx-hint" }, "#" + (p.position !== undefined && p.position !== null ? p.position : i + 1)),
+            h("span", { className: "pbx-tag", "data-kind": p.source === "agent" ? "agent" : "user" }, p.source === "agent" ? tc("queue.agentPriority") : srcLabel(p.source)),
+            h("span", { className: "pbx-q-name" }, p.label || p.jobId || ""),
+            h("button", {
+              type: "button",
+              className: "pbx-mini-btn",
+              disabled: canceling === p.jobId,
+              onClick: () => onCancel(p.jobId),
+            }, canceling === p.jobId ? "…" : tc("cancel")),
+          )),
+        ) : null,
+        recent.length ? h("div", { className: "pbx-q-row" },
+          h("span", { className: "pbx-hint" }, tc("queue.recent")),
+          ...recent.slice(0, 6).map((r, i) => {
+            const st = statusOf(r.status);
+            return h("span", { key: r.jobId || ("r" + i), className: "pbx-q-item", title: r.error ? String(r.error) : "" },
+              h("span", { className: "pbx-tag", "data-kind": toneOf(st) }, tc("output." + st)),
+              h("span", { className: "pbx-q-name" }, r.label || r.jobId || ""),
+              r.error ? h("span", { className: "pbx-err" }, String(r.error).slice(0, 80)) : null,
+            );
+          }),
+        ) : null,
+        q.lastError ? h("div", { className: "pbx-err" }, tc("queue.lastError") + String(q.lastError)) : null,
+        queueErr ? h("div", { className: "pbx-warn" }, tc("queue.err") + queueErr) : null,
+      );
+    }
+
+    /* —— 全功能节点画布 —— */
+
+    function CanvasFull(props) {
+      const { graph, onGraphChange, schemas, ensureObjectInfo, onNotice, initialViewport, fitToken, addNodeRef, queue, nodeDescriptions, nodeCategories, starterFamily } = props;
+
+      const wrapRef = useRef(null);
+      const fileRef = useRef(null);
+      const imgFileRef = useRef(null);
+      const imgTargetRef = useRef(null);
+      // 选图面板：pickerTargetRef 记「哪个节点的哪个控件」，picker 只记当前目标与默认来源页签；
+      // 列表加载/分页/导入都由共用的 CanvasRefSourcePicker 自己管。
+      const [picker, setPicker] = useState(null); // { target:{nodeId,widgetName}, initialPane }
+      // 选图目标用 ref 存：副作用（patchWidget/toast）不放在 setState updater 里，
+      // 避免 StrictMode/并发渲染下 updater 被多次调用造成重复填入。
+      const pickerTargetRef = useRef(null);
+      const [view, setView] = useState(() => canvasNormalizeViewport(initialViewport));
+      const viewRef = useRef(view);
+      viewRef.current = view;
+      const graphRef = useRef(graph);
+      graphRef.current = graph;
+      const schemasRef = useRef(schemas);
+      schemasRef.current = schemas;
+      const onGraphChangeRef = useRef(onGraphChange);
+      onGraphChangeRef.current = onGraphChange;
+      const onNoticeRef = useRef(onNotice);
+      onNoticeRef.current = onNotice;
+      const ensureOiRef = useRef(ensureObjectInfo);
+      ensureOiRef.current = ensureObjectInfo;
+      const nodeDescRef = useRef(nodeDescriptions || {});
+      nodeDescRef.current = nodeDescriptions || {};
+      const nodeCatRef = useRef(nodeCategories || {});
+      nodeCatRef.current = nodeCategories || {};
+      const starterFamilyRef = useRef(starterFamily || "");
+      starterFamilyRef.current = starterFamily || "";
+
+      const dragRef = useRef(null);
+      const pendingRef = useRef(null);
+      const portPosRef = useRef(new Map());
+      const [pending, setPending] = useState(null);
+      const [dragKind, setDragKind] = useState("");
+      const [, setPortTick] = useState(0);
+      const [busy, setBusy] = useState("");
+      const busyRef = useRef(false);
+      const [fitSeq, setFitSeq] = useState(0);
+      const [dropHint, setDropHint] = useState(false);
+      const [dropFile, setDropFile] = useState(false);
+      const lastDropSigRef = useRef("");
+      const actRef = useRef({});
+      const completeLinkRef = useRef(null);
+      const winRef = useRef(null);
+      const attachWinRef = useRef(() => {});
+      const detachWinRef = useRef(() => {});
+      const applyNodePosRef = useRef(() => {});
+
+      // 窗口级 pointer 监听只建一次，靠 ref 读最新状态（避免闭包过期 / 反复增删同一个函数引用）
+      if (!winRef.current) {
+        const rafFn = (fn) => (typeof requestAnimationFrame === "function" ? requestAnimationFrame(fn) : setTimeout(fn, 16));
+        const cafFn = (id) => {
+          try {
+            if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(id);
+            else clearTimeout(id);
+          } catch { /* ignore */ }
+        };
+        winRef.current = {
+          raf: rafFn,
+          caf: cafFn,
+          move: (e) => {
+            const d = dragRef.current;
+            if (d) {
+              if (d.kind === "pan") {
+                d.last = [d.vx + (e.clientX - d.sx), d.vy + (e.clientY - d.sy)];
+                if (!d.raf) {
+                  d.raf = rafFn(() => {
+                    d.raf = 0;
+                    const p = d.last;
+                    if (!p) return;
+                    const cur = viewRef.current;
+                    const nv = { x: p[0], y: p[1], s: cur.s };
+                    viewRef.current = nv;
+                    setView(nv);
+                  });
+                }
+              } else if (d.kind === "node") {
+                d.last = [d.nx + (e.clientX - d.sx) / d.scale, d.ny + (e.clientY - d.sy) / d.scale];
+                if (!d.raf) {
+                  d.raf = rafFn(() => {
+                    d.raf = 0;
+                    const p = d.last;
+                    if (!p) return;
+                    applyNodePosRef.current(d.id, p[0], p[1]);
+                  });
+                }
+              }
+            }
+            const p = pendingRef.current;
+            if (p) {
+              const wrap = wrapRef.current;
+              if (wrap) {
+                const wr = wrap.getBoundingClientRect();
+                const v = viewRef.current;
+                const mx = (e.clientX - wr.left - v.x) / v.s;
+                const my = (e.clientY - wr.top - v.y) / v.s;
+                p.mx = mx;
+                p.my = my;
+                setPending({ fromId: p.fromId, fromSlot: p.fromSlot, type: p.type, mx, my });
+              }
+            }
+          },
+          up: (e) => { actRef.current.finishPointer(e, false); },
+          cancel: (e) => { actRef.current.finishPointer(e, true); },
+        };
+      }
+      const win = winRef.current;
+
+      const detachWin = useCallback(() => {
+        window.removeEventListener("pointermove", win.move);
+        window.removeEventListener("pointerup", win.up);
+        window.removeEventListener("pointercancel", win.cancel);
+      }, [win]);
+      const attachWin = useCallback(() => {
+        window.removeEventListener("pointermove", win.move);
+        window.removeEventListener("pointerup", win.up);
+        window.removeEventListener("pointercancel", win.cancel);
+        window.addEventListener("pointermove", win.move);
+        window.addEventListener("pointerup", win.up);
+        window.addEventListener("pointercancel", win.cancel);
+      }, [win]);
+      attachWinRef.current = attachWin;
+      detachWinRef.current = detachWin;
+
+      applyNodePosRef.current = (id, x, y) => {
+        const nx = Math.round(x);
+        const ny = Math.round(y);
+        onGraphChangeRef.current((prev) => Object.assign({}, prev, {
+          nodes: prev.nodes.map((n) => (n.id === id ? Object.assign({}, n, { pos: [nx, ny] }) : n)),
+        }));
+      };
+
+      /* —— 节点/连线操作（稳定引用，供 memo 卡片使用） —— */
+
+      const patchWidget = useCallback((nodeId, name, value) => {
+        onGraphChangeRef.current((prev) => Object.assign({}, prev, {
+          nodes: prev.nodes.map((n) => (n.id === nodeId
+            ? Object.assign({}, n, {
+                widgets_values_named: Object.assign({}, canvasIsObj(n.widgets_values_named) ? n.widgets_values_named : {}, { [name]: value }),
+              })
+            : n)),
+        }));
+      }, []);
+
+      const removeNode = useCallback((nodeId) => {
+        if (pendingRef.current && pendingRef.current.fromId === nodeId) {
+          pendingRef.current = null;
+          setPending(null);
+          detachWinRef.current();
+        }
+        // 选图面板正开着且目标节点被删：关掉面板并清目标，避免后续填入幽灵节点。
+        if (pickerTargetRef.current && pickerTargetRef.current.nodeId === nodeId) {
+          pickerTargetRef.current = null;
+          setPicker(null);
+        }
+        onGraphChangeRef.current((prev) => {
+          const gone = new Set(prev.links.filter((l) => l[1] === nodeId || l[3] === nodeId).map((l) => l[0]));
+          const nodes = prev.nodes.filter((n) => n.id !== nodeId).map((n) => {
+            if (!gone.size) return n;
+            let nextN = n;
+            let changed = false;
+            if (Array.isArray(n.inputs) && n.inputs.some((i) => i && gone.has(i.link))) {
+              nextN = Object.assign({}, nextN, { inputs: nextN.inputs.map((i) => (i && gone.has(i.link)) ? Object.assign({}, i, { link: null }) : i) });
+              changed = true;
+            }
+            if (Array.isArray(n.outputs) && n.outputs.some((o) => o && Array.isArray(o.links) && o.links.some((x) => gone.has(x)))) {
+              nextN = Object.assign({}, nextN, { outputs: nextN.outputs.map((o) => (o && Array.isArray(o.links) && o.links.some((x) => gone.has(x))) ? Object.assign({}, o, { links: o.links.filter((x) => !gone.has(x)) }) : o) });
+              changed = true;
+            }
+            return changed ? nextN : n;
+          });
+          return Object.assign({}, prev, { nodes, links: prev.links.filter((l) => l[1] !== nodeId && l[3] !== nodeId) });
+        });
+      }, []);
+
+      const removeLink = useCallback((linkId) => {
+        onGraphChangeRef.current((prev) => {
+          const link = prev.links.find((l) => l[0] === linkId);
+          if (!link) return prev;
+          const nodes = prev.nodes.map((n) => {
+            let nextN = n;
+            let changed = false;
+            if (Array.isArray(n.inputs) && n.inputs.some((i) => i && i.link === linkId)) {
+              nextN = Object.assign({}, nextN, { inputs: nextN.inputs.map((i) => (i && i.link === linkId) ? Object.assign({}, i, { link: null }) : i) });
+              changed = true;
+            }
+            if (Array.isArray(n.outputs) && n.outputs.some((o) => o && Array.isArray(o.links) && o.links.indexOf(linkId) >= 0)) {
+              nextN = Object.assign({}, nextN, { outputs: nextN.outputs.map((o) => (o && Array.isArray(o.links) && o.links.indexOf(linkId) >= 0) ? Object.assign({}, o, { links: o.links.filter((x) => x !== linkId) }) : o) });
+              changed = true;
+            }
+            return changed ? nextN : n;
+          });
+          return Object.assign({}, prev, { nodes, links: prev.links.filter((l) => l[0] !== linkId) });
+        });
+      }, []);
+
+      const startNodeDrag = useCallback((node, e) => {
+        if (!e || (e.pointerType === "mouse" && e.button !== 0)) return;
+        if (e.target && e.target.closest && e.target.closest("button,input,select,textarea")) return;
+        e.stopPropagation();
+        e.preventDefault();
+        const v = viewRef.current;
+        dragRef.current = {
+          kind: "node",
+          id: String(node.id),
+          sx: e.clientX,
+          sy: e.clientY,
+          nx: node.pos[0],
+          ny: node.pos[1],
+          scale: v.s || 1,
+          raf: 0,
+          last: null,
+        };
+        setDragKind("node");
+        attachWinRef.current();
+      }, []);
+
+      const startLink = useCallback((node, slot, type, e) => {
+        if (!e || (e.pointerType === "mouse" && e.button !== 0)) return;
+        e.stopPropagation();
+        e.preventDefault();
+        const wrap = wrapRef.current;
+        let mx = 0, my = 0;
+        if (wrap) {
+          const wr = wrap.getBoundingClientRect();
+          const v = viewRef.current;
+          mx = (e.clientX - wr.left - v.x) / v.s;
+          my = (e.clientY - wr.top - v.y) / v.s;
+        }
+        const p = { fromId: String(node.id), fromSlot: slot, type: type || "*", mx, my };
+        pendingRef.current = p;
+        setPending({ fromId: p.fromId, fromSlot: p.fromSlot, type: p.type, mx, my });
+        attachWinRef.current();
+      }, []);
+
+      const completeLink = useCallback((p, target) => {
+        if (!p || !target) return;
+        const g = graphRef.current;
+        if (target.nodeId === p.fromId) {
+          onNoticeRef.current("error", tc("fc.selfLink"));
+          return;
+        }
+        const srcNode = g.nodes.find((n) => n.id === p.fromId);
+        const dstNode = g.nodes.find((n) => n.id === target.nodeId);
+        if (!srcNode || !dstNode) return;
+        const srcOut = Array.isArray(srcNode.outputs) ? srcNode.outputs[p.fromSlot] : null;
+        if (!srcOut) {
+          onNoticeRef.current("error", tc("fc.noslot"));
+          return;
+        }
+        const outType = srcOut.type || p.type || "*";
+        const dstSchema = schemasRef.current ? schemasRef.current[dstNode.type] : null;
+        let inType = "*";
+        const existing = Array.isArray(dstNode.inputs) ? dstNode.inputs.find((i) => i && i.name === target.name) : null;
+        if (existing && existing.type) inType = existing.type;
+        else if (dstSchema) {
+          const ss = dstSchema.inputs.find((x) => x.name === target.name);
+          if (ss) inType = ss.type;
+          else {
+            const ww = dstSchema.widgets.find((x) => x.name === target.name);
+            if (ww) inType = ww.kind === "combo" ? "COMBO" : (ww.type || "*");
+          }
+        }
+        if (!canvasTypesCompatible(outType, inType)) {
+          onNoticeRef.current("error", tc("fc.typeMismatch") + " " + String(outType) + " → " + String(inType));
+          return;
+        }
+        onGraphChangeRef.current((prev) => {
+          const sN = prev.nodes.find((n) => n.id === p.fromId);
+          const tN = prev.nodes.find((n) => n.id === target.nodeId);
+          if (!sN || !tN) return prev;
+          const sOuts = Array.isArray(sN.outputs) ? sN.outputs : [];
+          if (!sOuts[p.fromSlot]) return prev;
+          const lid = canvasNextLinkId(prev);
+          const tIns0 = Array.isArray(tN.inputs) ? tN.inputs : [];
+          let idx = tIns0.findIndex((i) => i && i.name === target.name);
+          let idxType = "*";
+          const tsc = schemasRef.current ? schemasRef.current[tN.type] : null;
+          if (tsc) {
+            const ss = tsc.inputs.find((x) => x.name === target.name);
+            if (ss) idxType = ss.type;
+            else {
+              const ww = tsc.widgets.find((x) => x.name === target.name);
+              if (ww) idxType = ww.kind === "combo" ? "COMBO" : (ww.type || "*");
+            }
+          }
+          if (idx >= 0 && tIns0[idx] && tIns0[idx].type) idxType = tIns0[idx].type;
+          const oldLid = idx >= 0 && tIns0[idx] ? (tIns0[idx].link === undefined ? null : tIns0[idx].link) : null;
+          if (idx < 0) idx = tIns0.length;
+          const nodes = prev.nodes.map((n) => {
+            if (n.id === sN.id) {
+              const outs = (Array.isArray(n.outputs) ? n.outputs : []).map((o, si) => {
+                const base = o || { name: "out" + si, type: "*", links: [] };
+                let lks = Array.isArray(base.links) ? base.links.filter((x) => x !== oldLid) : [];
+                if (si === p.fromSlot) lks = lks.concat([lid]);
+                return Object.assign({}, base, { links: lks });
+              });
+              return Object.assign({}, n, { outputs: outs });
+            }
+            if (n.id === tN.id) {
+              const ins = (Array.isArray(n.inputs) ? n.inputs : []).slice();
+              if (idx < ins.length) ins[idx] = Object.assign({}, ins[idx], { link: lid });
+              else ins.push({ name: target.name, type: idxType, link: lid });
+              let outs = n.outputs;
+              if (oldLid !== null && Array.isArray(outs)) {
+                outs = outs.map((o) => (o && Array.isArray(o.links) && o.links.indexOf(oldLid) >= 0) ? Object.assign({}, o, { links: o.links.filter((x) => x !== oldLid) }) : o);
+              }
+              return Object.assign({}, n, { inputs: ins, outputs: outs });
+            }
+            let nextN = n;
+            let changed = false;
+            if (oldLid !== null && Array.isArray(n.outputs) && n.outputs.some((o) => o && Array.isArray(o.links) && o.links.indexOf(oldLid) >= 0)) {
+              nextN = Object.assign({}, nextN, { outputs: nextN.outputs.map((o) => (o && Array.isArray(o.links) && o.links.indexOf(oldLid) >= 0) ? Object.assign({}, o, { links: o.links.filter((x) => x !== oldLid) }) : o) });
+              changed = true;
+            }
+            if (oldLid !== null && Array.isArray(n.inputs) && n.inputs.some((i) => i && i.link === oldLid)) {
+              nextN = Object.assign({}, nextN, { inputs: nextN.inputs.map((i) => (i && i.link === oldLid) ? Object.assign({}, i, { link: null }) : i) });
+              changed = true;
+            }
+            return changed ? nextN : n;
+          });
+          const newLink = [lid, sN.id, p.fromSlot, tN.id, idx, outType];
+          const links = prev.links.filter((l) => l[0] !== oldLid).concat([newLink]);
+          return Object.assign({}, prev, {
+            nodes,
+            links,
+            last_link_id: Math.max(toNum(prev.last_link_id, 0), typeof lid === "number" ? lid : 0),
+          });
+        });
+      }, []);
+      completeLinkRef.current = completeLink;
+
+      const addNode = useCallback((type, at) => {
+        if (!type) return;
+        const g = graphRef.current;
+        const sc = schemasRef.current ? schemasRef.current[type] : null;
+        const wrap = wrapRef.current;
+        let cx = 240, cy = 160;
+        if (wrap) {
+          const r = wrap.getBoundingClientRect();
+          const v = viewRef.current;
+          if (at && Number.isFinite(at.clientX) && Number.isFinite(at.clientY)) {
+            // 从左侧节点库拖进来的：落点就是鼠标位置（换成画布坐标，节点中心对齐指针）
+            cx = (at.clientX - r.left - v.x) / v.s;
+            cy = (at.clientY - r.top - v.y) / v.s;
+          } else {
+            cx = (r.width * 0.45 - v.x) / v.s;
+            cy = (r.height * 0.28 - v.y) / v.s;
+          }
+        }
+        const id = canvasNextNodeId(g);
+        const off = at ? 0 : (g.nodes.length % 6) * 22;
+        const node = {
+          id,
+          type,
+          pos: [Math.round(cx - 130 + off), Math.round(cy - 50 + off)],
+          inputs: sc ? sc.inputs.map((i) => ({ name: i.name, type: i.type, link: null })) : [],
+          outputs: sc ? sc.outputs.map((o) => ({ name: o.name, type: o.type, links: [] })) : [],
+          widgets_values_named: sc ? canvasWidgetDefaults(sc) : {},
+          flags: {},
+          mode: 0,
+          order: g.nodes.length,
+        };
+        if (!sc) node.widgets_values = [];
+        onGraphChangeRef.current((prev) => {
+          if (prev.nodes.some((n) => n.id === id)) return prev;
+          const num = Number(id);
+          return Object.assign({}, prev, {
+            nodes: prev.nodes.concat([node]),
+            last_node_id: Math.max(toNum(prev.last_node_id, 0), Number.isFinite(num) ? num : 0),
+          });
+        });
+      }, []);
+
+      /* —— 导入 / 导出 —— */
+
+      // JSON 文件识别：扩展名 .json（大小写不敏感），或 MIME 是 application/json。
+      const canvasIsJsonFile = (file) => {
+        if (!file || typeof file !== "object") return false;
+        if (/\.json$/i.test(String(file.name || ""))) return true;
+        return String(file.type || "").toLowerCase() === "application/json";
+      };
+
+      const runImport = useCallback(async (text) => {
+        let data;
+        try { data = JSON.parse(text); } catch { onNoticeRef.current("error", tc("fc.importfail") + tc("fc.badjson")); return; }
+        let sch = schemasRef.current || {};
+        if (!Object.keys(sch).length && ensureOiRef.current) {
+          const oi = await ensureOiRef.current();
+          if (oi) sch = canvasBuildSchemas(oi);
+        }
+        let next = null;
+        try {
+          if (canvasIsUiGraph(data)) next = canvasImportUi(data, sch);
+          else if (canvasIsApiPrompt(data)) next = canvasApiToGraph(data, sch);
+        } catch (err) {
+          onNoticeRef.current("error", tc("fc.importfail") + String((err && err.message) || err));
+          return;
+        }
+        if (!next) { onNoticeRef.current("error", tc("fc.importfail") + tc("fc.unrecognized")); return; }
+        pendingRef.current = null;
+        setPending(null);
+        onGraphChangeRef.current(next);
+        setFitSeq((x) => x + 1);
+        onNoticeRef.current("info", tc("fc.imported") + " · " + next.nodes.length + " " + tc("fc.nodes"));
+      }, []);
+
+      const onFileChange = useCallback(async (e) => {
+        const input = e.target;
+        const file = input && input.files && input.files[0];
+        try {
+          if (input) input.value = "";
+          if (!file) return;
+          const text = await canvasReadFileText(file);
+          await runImport(text);
+        } catch (err) {
+          onNoticeRef.current("error", tc("fc.importfail") + String((err && err.message) || err));
+        }
+      }, [runImport]);
+
+      /**
+       * 一键载入启动工作流：向 Host 取一条按当前底模家族生成的文生图 API prompt，
+       * 用与「导入 JSON」相同的链路（runImport）转成可见节点图，之后点顶栏「运行」即可出图。
+       * 画布已有节点时先确认，避免误覆盖用户正在改的图。
+       */
+      const loadStarter = useCallback(async () => {
+        if (busyRef.current) return;
+        const cur = graphRef.current;
+        if (cur && Array.isArray(cur.nodes) && cur.nodes.length) {
+          let ok = true;
+          try {
+            if (typeof window !== "undefined" && typeof window.confirm === "function") {
+              ok = window.confirm(tc("starter.replace"));
+            }
+          } catch { ok = true; }
+          if (!ok) return;
+        }
+        busyRef.current = true;
+        setBusy("starter");
+        try {
+          const fam = String(starterFamilyRef.current || "").trim();
+          const url = "/prompt-board/canvas/starter" + (fam ? "?family=" + encodeURIComponent(fam) : "");
+          const d = await capi(url, null, { timeoutMs: 60000 });
+          const api = d && canvasIsObj(d.api) ? d.api : null;
+          if (!api) throw new Error((d && d.error) || tc("starter.fail"));
+          await runImport(JSON.stringify(api));
+          onNoticeRef.current("info", tc("starter.loaded") + (d && d.label ? " · " + d.label : ""));
+          if (Array.isArray(d && d.warnings) && d.warnings.length) {
+            onNoticeRef.current("warn", d.warnings.map(String).join(" · "));
+          }
+        } catch (err) {
+          onNoticeRef.current("error", tc("starter.fail") + String((err && err.message) || err));
+        } finally {
+          busyRef.current = false;
+          setBusy("");
+        }
+      }, [runImport]);
+
+      /** 桌面拖进来的 .json 文件：限大 + 去重后复用 onFileChange 的 runImport 转换链。 */
+      const handleJsonDrop = useCallback(async (file) => {
+        if (file.size > 10 * 1024 * 1024) {
+          onNoticeRef.current("error", tc("drag.json.toobig") + file.name);
+          return;
+        }
+        const sig = [file.name, file.size, file.lastModified].join("|");
+        if (lastDropSigRef.current === sig) {
+          onNoticeRef.current("warn", tc("drag.json.dup") + file.name);
+          return;
+        }
+        try {
+          const text = await canvasReadFileText(file);
+          lastDropSigRef.current = sig;
+          await runImport(text);
+        } catch (err) {
+          onNoticeRef.current("error", tc("fc.importfail") + String((err && err.message) || err));
+        }
+      }, [runImport]);
+
+      /* —— 参考图上传（LoadImage 节点）—— */
+
+      const startUploadImage = useCallback((nodeId, widgetName) => {
+        imgTargetRef.current = { nodeId, widgetName: widgetName || "image" };
+        const el = imgFileRef.current;
+        if (el) {
+          try { el.value = ""; } catch { /* 忽略 */ }
+          el.click();
+          return;
+        }
+        onNoticeRef.current("error", tc("ref.uploadFail") + "file input 未就绪");
+      }, []);
+
+      const onImgFileChange = useCallback(async (e) => {
+        const input = e.target;
+        const file = input && input.files && input.files[0];
+        const target = imgTargetRef.current;
+        try {
+          if (input) input.value = "";
+          if (!file || !target) return;
+          onNoticeRef.current("info", tc("ref.uploading") + " " + file.name);
+          const name = await canvasUploadRefImage(file);
+          patchWidget(target.nodeId, target.widgetName, name);
+          onNoticeRef.current("info", tc("ref.uploaded") + name);
+        } catch (err) {
+          onNoticeRef.current("error", String((err && err.message) || err));
+        } finally {
+          imgTargetRef.current = null;
+        }
+      }, [patchWidget]);
+
+      /**
+       * 打开「选图」面板：姿势库 / 对话里的图 / ComfyUI 已有三来源。
+       *
+       * 和上传按钮互补——上传管「本地新图」，选图管已有图（ComfyUI input/、姿势库、对话附件）。
+       * 默认页签看控件当前文件名：含 pose → 姿势库，否则 ComfyUI 已有。
+       */
+      const openPicker = useCallback((nodeId, widgetName) => {
+        const target = { nodeId, widgetName: widgetName || "image" };
+        pickerTargetRef.current = target;
+        let cur = "";
+        try {
+          const g = graphRef.current;
+          const node = g && Array.isArray(g.nodes) ? g.nodes.find((n) => n && n.id === nodeId) : null;
+          const named = node && canvasIsObj(node.widgets_values_named) ? node.widgets_values_named : {};
+          const v = named[target.widgetName];
+          cur = typeof v === "string" ? v : "";
+        } catch { cur = ""; }
+        const initialPane = /pose/i.test(cur) ? "pose" : "comfy";
+        setPicker({ target, initialPane });
+      }, []);
+
+      const pickRefImage = useCallback((name) => {
+        const target = pickerTargetRef.current;
+        pickerTargetRef.current = null;
+        setPicker(null);
+        if (!target || target.nodeId === undefined || !name) return;
+        patchWidget(target.nodeId, target.widgetName, name);
+      }, [patchWidget]);
+
+      const exportUi = useCallback(() => {
+        try {
+          const g = graphRef.current;
+          if (!g || !g.nodes.length) { onNoticeRef.current("warn", tc("fc.empty")); return; }
+          const out = canvasBuildUiExport(g, schemasRef.current || {});
+          canvasDownloadJson(out, `pb-canvas-${Date.now()}.json`);
+          onNoticeRef.current("info", tc("fc.exportedUi"));
+        } catch (err) {
+          onNoticeRef.current("error", tc("fc.exportfail") + String((err && err.message) || err));
+        }
+      }, []);
+
+      const exportApi = useCallback(async () => {
+        if (busyRef.current) return;
+        const g = graphRef.current;
+        if (!g || !g.nodes.length) { onNoticeRef.current("warn", tc("fc.empty")); return; }
+        busyRef.current = true;
+        setBusy("api");
+        try {
+          const out = canvasBuildUiExport(g, schemasRef.current || {});
+          const d = await capi("/prompt-board/canvas/convert", { method: "POST", body: { graph: out } }, { timeoutMs: 0 });
+          const api = d && canvasIsObj(d.api) ? d.api : null;
+          if (!api) throw new Error(tc("fc.unrecognized"));
+          canvasDownloadJson(api, `pb-canvas-api-${Date.now()}.json`);
+          if (Array.isArray(d.warnings) && d.warnings.length) onNoticeRef.current("warn", d.warnings.join("\n"));
+          onNoticeRef.current("info", tc("fc.exportedApi"));
+        } catch (err) {
+          onNoticeRef.current("error", tc("fc.exportfail") + String((err && err.message) || err));
+        } finally {
+          busyRef.current = false;
+          setBusy("");
+        }
+      }, []);
+
+      /* —— 视图 —— */
+
+      const fitView = useCallback(() => {
+        const el = wrapRef.current;
+        const g = graphRef.current;
+        const nv = { x: 40, y: 40, s: 1 };
+        if (!el || !g || !g.nodes.length) {
+          viewRef.current = nv;
+          setView(nv);
+          return;
+        }
+        const r = el.getBoundingClientRect();
+        const v = viewRef.current;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        const els = el.querySelectorAll("[data-pbx-node]");
+        if (els.length) {
+          for (let i = 0; i < els.length; i++) {
+            const b = els[i].getBoundingClientRect();
+            const x1 = (b.left - r.left - v.x) / v.s;
+            const y1 = (b.top - r.top - v.y) / v.s;
+            const x2 = (b.right - r.left - v.x) / v.s;
+            const y2 = (b.bottom - r.top - v.y) / v.s;
+            if (x1 < minX) minX = x1;
+            if (y1 < minY) minY = y1;
+            if (x2 > maxX) maxX = x2;
+            if (y2 > maxY) maxY = y2;
+          }
+        }
+        if (!Number.isFinite(minX)) {
+          for (const n of g.nodes) {
+            const p = n.pos || [0, 0];
+            minX = Math.min(minX, p[0]);
+            minY = Math.min(minY, p[1]);
+            maxX = Math.max(maxX, p[0] + 260);
+            maxY = Math.max(maxY, p[1] + 160);
+          }
+        }
+        const bw = Math.max(40, maxX - minX);
+        const bh = Math.max(40, maxY - minY);
+        const pad = 30;
+        const ns = canvasClamp(Math.min((r.width - pad * 2) / bw, (r.height - pad * 2) / bh), 0.3, 1.5);
+        const fitted = {
+          x: Math.round((r.width - bw * ns) / 2 - minX * ns),
+          y: Math.round((r.height - bh * ns) / 2 - minY * ns),
+          s: ns,
+        };
+        viewRef.current = fitted;
+        setView(fitted);
+      }, []);
+
+      const resetView = useCallback(() => {
+        const nv = { x: 40, y: 40, s: 1 };
+        viewRef.current = nv;
+        setView(nv);
+      }, []);
+
+      const onCanvasPointerDown = useCallback((e) => {
+        if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
+        if (pendingRef.current) {
+          pendingRef.current = null;
+          setPending(null);
+          detachWinRef.current();
+          return;
+        }
+        if (dragRef.current) return;
+        e.preventDefault();
+        const v = viewRef.current;
+        dragRef.current = { kind: "pan", sx: e.clientX, sy: e.clientY, vx: v.x, vy: v.y, raf: 0, last: null };
+        setDragKind("pan");
+        attachWinRef.current();
+      }, []);
+
+      actRef.current.finishPointer = (e, canceled) => {
+        const p = pendingRef.current;
+        if (p) {
+          pendingRef.current = null;
+          setPending(null);
+          if (!canceled && e) {
+            const target = canvasDropTargetAt(e.clientX, e.clientY);
+            if (target && completeLinkRef.current) completeLinkRef.current(p, target);
+          }
+        }
+        const d = dragRef.current;
+        if (d) {
+          if (d.raf) {
+            win.caf(d.raf);
+            d.raf = 0;
+            if (!canceled && d.last) {
+              if (d.kind === "node") applyNodePosRef.current(d.id, d.last[0], d.last[1]);
+              else if (d.kind === "pan") {
+                const cur = viewRef.current;
+                const nv = { x: d.last[0], y: d.last[1], s: cur.s };
+                viewRef.current = nv;
+                setView(nv);
+              }
+            }
+          }
+          dragRef.current = null;
+          setDragKind("");
+        }
+        detachWinRef.current();
+      };
+
+      /* —— 端口坐标测量（屏幕 → 画布坐标），供 SVG 连线端点使用 —— */
+
+      const measurePorts = () => {
+        const wrap = wrapRef.current;
+        if (!wrap) return;
+        const wr = wrap.getBoundingClientRect();
+        const v = viewRef.current;
+        const next = new Map();
+        let changed = false;
+        const els = wrap.querySelectorAll("[data-pbx-port]");
+        for (let i = 0; i < els.length; i++) {
+          const el = els[i];
+          const key = el.getAttribute("data-pbx-port");
+          if (!key) continue;
+          const r = el.getBoundingClientRect();
+          const sx = r.left + r.width / 2 - wr.left;
+          const sy = r.top + r.height / 2 - wr.top;
+          const cx = (sx - v.x) / v.s;
+          const cy = (sy - v.y) / v.s;
+          next.set(key, { x: cx, y: cy });
+          const old = portPosRef.current.get(key);
+          if (!old || Math.abs(old.x - cx) > 0.75 || Math.abs(old.y - cy) > 0.75) changed = true;
+        }
+        if (next.size !== portPosRef.current.size) changed = true;
+        portPosRef.current = next;
+        if (changed) setPortTick((t) => t + 1);
+      };
+      React.useLayoutEffect(() => {
+        measurePorts();
+      });
+
+      /* —— effects —— */
+
+      useEffect(() => {
+        const el = wrapRef.current;
+        if (!el || typeof el.addEventListener !== "function") return undefined;
+        const onWheel = (e) => {
+          if (e.cancelable) e.preventDefault();
+          const v = viewRef.current;
+          const r = el.getBoundingClientRect();
+          const sx = e.clientX - r.left;
+          const sy = e.clientY - r.top;
+          const factor = Math.exp(-canvasClamp(e.deltaY, -500, 500) * 0.0015);
+          const ns = canvasClamp(v.s * factor, 0.3, 2);
+          if (Math.abs(ns - v.s) < 0.0001) return;
+          const cx = (sx - v.x) / v.s;
+          const cy = (sy - v.y) / v.s;
+          const nv = { x: sx - cx * ns, y: sy - cy * ns, s: ns };
+          viewRef.current = nv;
+          setView(nv);
+        };
+        el.addEventListener("wheel", onWheel, { passive: false });
+        return () => el.removeEventListener("wheel", onWheel);
+      }, []);
+
+      useEffect(() => {
+        if (fitToken || fitSeq) fitView();
+      }, [fitToken, fitSeq, fitView]);
+
+      useEffect(() => {
+        const tmr = setTimeout(() => { canvasWritePersist({ viewport: view }); }, 400);
+        return () => clearTimeout(tmr);
+      }, [view]);
+
+      const pendingOn = !!pending;
+      useEffect(() => {
+        if (!pendingOn) return undefined;
+        const onKey = (e) => {
+          if (e.key !== "Escape") return;
+          pendingRef.current = null;
+          setPending(null);
+          const d = dragRef.current;
+          if (d && d.raf) {
+            win.caf(d.raf);
+            d.raf = 0;
+          }
+          dragRef.current = null;
+          setDragKind("");
+          detachWinRef.current();
+        };
+        window.addEventListener("keydown", onKey, true);
+        return () => window.removeEventListener("keydown", onKey, true);
+      }, [pendingOn, win]);
+
+      useEffect(() => () => {
+        detachWinRef.current();
+        const d = dragRef.current;
+        if (d && d.raf) win.caf(d.raf);
+        dragRef.current = null;
+        pendingRef.current = null;
+      }, [win]);
+
+      useEffect(() => {
+        if (!addNodeRef) return undefined;
+        addNodeRef.current = addNode;
+        return () => { if (addNodeRef.current === addNode) addNodeRef.current = null; };
+      }, [addNodeRef, addNode]);
+
+      /* —— 连线路径 —— */
+
+      const nodeMap = new Map((graph.nodes || []).map((n) => [n.id, n]));
+      const linkPaths = [];
+      for (const l of (graph.links || [])) {
+        if (!Array.isArray(l)) continue;
+        const lid = l[0];
+        const fromId = String(l[1]);
+        const fromSlot = toNum(l[2], 0);
+        const toId = String(l[3]);
+        const toSlot = toNum(l[4], 0);
+        const dst = nodeMap.get(toId);
+        if (!dst) continue;
+        const a = portPosRef.current.get(canvasOutKey(fromId, fromSlot));
+        const inp = dst.inputs && dst.inputs[toSlot];
+        const b = inp ? portPosRef.current.get(canvasInKey(toId, inp.name)) : null;
+        if (!a || !b) continue;
+        const d = canvasLinkPath(a.x, a.y, b.x, b.y);
+        linkPaths.push(h("g", { key: "l:" + lid },
+          h("path", { className: "pbx-link", d }),
+          h("path", {
+            className: "pbx-link-hit",
+            d,
+            onClick: () => removeLink(lid),
+            onPointerDown: (e) => { e.stopPropagation(); },
+          }, h("title", null, tc("fc.delLink"))),
+        ));
+      }
+      let pendingPath = null;
+      if (pending) {
+        const a = portPosRef.current.get(canvasOutKey(pending.fromId, pending.fromSlot));
+        if (a) pendingPath = h("path", { className: "pbx-link-pending", d: canvasLinkPath(a.x, a.y, pending.mx, pending.my) });
+      }
+
+      return h("div", { className: "pbx-fc" },
+        h("input", {
+          ref: fileRef,
+          type: "file",
+          accept: ".json,application/json",
+          className: "pbx-hidden-file",
+          tabIndex: -1,
+          onChange: onFileChange,
+        }),
+        // 参考图上传用的隐藏 file input（LoadImage 节点上的「上传」按钮触发）
+        h("input", {
+          ref: imgFileRef,
+          type: "file",
+          accept: "image/png,image/jpeg,image/webp",
+          className: "pbx-hidden-file",
+          tabIndex: -1,
+          onChange: onImgFileChange,
+        }),
+        // 选图面板：姿势库 / 对话里的图 / ComfyUI 已有三来源（与快捷画布参考图共用）。
+        picker ? h(CanvasRefSourcePicker, {
+          initialPane: picker.initialPane,
+          title: tc("ref.pickerTitle"),
+          onClose: () => { pickerTargetRef.current = null; setPicker(null); },
+          onPick: pickRefImage,
+          onNotice: (kind, msg) => onNoticeRef.current(kind, msg),
+        }) : null,
+        h("div", { className: "pbx-fc-bar" },
+          h("button", { type: "button", className: "pbx-btn", disabled: busy === "starter", title: tc("starter.btnHint"), onClick: loadStarter }, busy === "starter" ? tc("starter.loading") : "✦ " + tc("starter.load")),
+          h("button", { type: "button", className: "pbx-btn", onClick: () => { const el = fileRef.current; if (el) el.click(); } }, tc("fc.import")),
+          h("button", { type: "button", className: "pbx-btn", onClick: exportUi }, tc("fc.export")),
+          h("button", { type: "button", className: "pbx-btn", disabled: busy === "api", onClick: exportApi }, busy === "api" ? tc("fc.converting") : tc("fc.exportApi")),
+          h("span", { className: "pbx-vsep" }),
+          h("button", { type: "button", className: "pbx-btn", onClick: fitView }, tc("fc.fit")),
+          h("button", { type: "button", className: "pbx-btn", onClick: resetView, title: tc("fc.reset") }, "100%"),
+          h("div", { className: "pbx-spacer" }),
+          h("span", { className: "pbx-hint" }, (graph.nodes ? graph.nodes.length : 0) + " " + tc("fc.nodes") + " · " + tc("fc.hint")),
+        ),
+        h("div", {
+          ref: wrapRef,
+          className: "pbx-canvas",
+          "data-drag": dragKind || "none",
+          "data-drop": dropHint ? "1" : "0",
+          "data-drop-file": dropFile ? "1" : "0",
+          // 网格跟着视图走：缩放时点距一起变，平移时整体跟着挪（和 ComfyUI 的手感一致）
+          style: {
+            // 大格每 5 个小格一条（110px），点阵每 22px 一个
+            backgroundSize: `${110 * view.s}px ${110 * view.s}px, ${110 * view.s}px ${110 * view.s}px, ${22 * view.s}px ${22 * view.s}px`,
+            backgroundPosition: `${view.x}px ${view.y}px, ${view.x}px ${view.y}px, ${view.x}px ${view.y}px`,
+          },
+          onPointerDown: onCanvasPointerDown,
+          onDragOver: (e) => {
+            // 接两类拖拽：节点库拖出来的节点，以及桌面拖进来的 .json 工作流文件。
+            // 别的拖拽（链接、文字、非 json 文件）不 preventDefault，交给浏览器默认行为。
+            let types = [];
+            try {
+              types = e.dataTransfer && e.dataTransfer.types ? Array.from(e.dataTransfer.types) : [];
+            } catch { return; }
+            const isNodeDrag = types.indexOf(CANVAS_DRAG_MIME) >= 0;
+            let isFileDrag = false;
+            try {
+              const files = e.dataTransfer && e.dataTransfer.files;
+              if (files && files.length) {
+                for (let i = 0; i < files.length; i++) {
+                  if (canvasIsJsonFile(files[i])) { isFileDrag = true; break; }
+                }
+              }
+            } catch { isFileDrag = false; }
+            if (!isNodeDrag && !isFileDrag) return;
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+            setDropHint(isNodeDrag);
+            setDropFile(isFileDrag);
+          },
+          onDragLeave: (e) => {
+            // 只在真正离开画布时收提示（子元素间移动不触发 leave 的 currentTarget 判断）
+            if (e && e.currentTarget && e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return;
+            setDropHint(false);
+            setDropFile(false);
+          },
+          onDrop: (e) => {
+            setDropHint(false);
+            setDropFile(false);
+            // 文件拖拽优先：只认 .json，其它文件优雅忽略（不 preventDefault，不抢别的拖放）
+            try {
+              const files = e.dataTransfer && e.dataTransfer.files;
+              if (files && files.length) {
+                let json = null;
+                for (let i = 0; i < files.length; i++) {
+                  if (canvasIsJsonFile(files[i])) { json = files[i]; break; }
+                }
+                if (json) {
+                  e.preventDefault();
+                  handleJsonDrop(json);
+                }
+                return;
+              }
+            } catch { /* 读 files 失败就当普通拖放继续走节点逻辑 */ }
+            let type = "";
+            let custom = false;
+            try {
+              type = e.dataTransfer.getData(CANVAS_DRAG_MIME) || "";
+              custom = !!type;
+              if (!type) type = e.dataTransfer.getData("text/plain") || "";
+            } catch { type = ""; }
+            type = String(type || "").trim();
+            if (!type) return;
+            const known = !!(schemasRef.current && schemasRef.current[type]);
+            // 自定义 MIME 一定是节点库来的；text/plain 兜底只在确实是个节点类型时才认，
+            // 免得把随手拖进来的文字当成未知节点弹提示。
+            if (!custom && !known) return;
+            e.preventDefault();
+            if (!known) {
+              onNoticeRef.current("warn", tc("nodes.unknown") + type);
+              return;
+            }
+            addNode(type, { clientX: e.clientX, clientY: e.clientY });
+          },
+        },
+          h("div", { className: "pbx-layer", style: { transform: `translate(${Math.round(view.x)}px, ${Math.round(view.y)}px) scale(${view.s})` } },
+            h("svg", { className: "pbx-links", width: 1, height: 1 }, ...linkPaths, pendingPath),
+            ...(graph.nodes || []).map((n) => h(CanvasNodeCard, {
+              key: n.id,
+              node: n,
+              schema: schemas ? (schemas[n.type] || null) : null,
+              desc: canvasNodeDescText(n.type, schemas ? (schemas[n.type] || null) : null, nodeDescRef.current, nodeCatRef.current),
+              descEn: (schemas && schemas[n.type] && schemas[n.type].description) || "",
+              pendingSrc: !!(pending && pending.fromId === n.id),
+              onHeadDown: startNodeDrag,
+              onRemove: removeNode,
+              onOutDown: startLink,
+              onWidget: patchWidget,
+              onUploadImage: startUploadImage,
+              onPickImage: openPicker,
+            })),
+          ),
+          graph.nodes && graph.nodes.length ? null : h("div", { className: "pbx-canvas-empty" },
+            h("div", { className: "pbx-canvas-empty-hint" }, tc("fc.empty")),
+            h("div", { className: "pbx-canvas-empty-sub" }, tc("starter.hint")),
+            h("button", {
+              type: "button",
+              className: "pbx-btn pbx-canvas-empty-btn",
+              "data-variant": "primary",
+              disabled: busy === "starter",
+              title: tc("starter.btnHint"),
+              onPointerDown: (e) => { e.stopPropagation(); },
+              onClick: loadStarter,
+            }, busy === "starter" ? tc("starter.loading") : "✦ " + tc("starter.load")),
+          ),
+          pending ? h("div", { className: "pbx-pending-hint" }, tc("fc.pending")) : null,
+          dropFile ? h("div", { className: "pbx-drop-json-hint" }, tc("drag.json.hint")) : null,
+        ),
+        // 全功能画布底部：出图结果条（进度 + 缩略图 + 打开大图）。
+        // 和快捷画布⑤共用同一份队列快照，只是位置在画布下方而不是卡片里。
+        h(CanvasOutputStrip, { queue, label: tc("run.label.full") }),
+      );
+    }
+
+    /* —— 全功能画布：底部出图条 —— */
+
+    function CanvasOutputStrip(props) {
+      const { queue, label } = props;
+      const latest = canvasLatestJob(queue);
+      const job = latest ? latest.job : null;
+      const pct = job ? canvasProgressPercent(job.progress) : null;
+      const statusRaw = latest ? (latest.running ? "running" : String(job.status || "done")) : "";
+      const statusKey = ["done", "error", "canceled", "lost", "running", "queued"].indexOf(statusRaw) >= 0 ? statusRaw : "done";
+      const imgs = job && Array.isArray(job.images) ? job.images.filter((im) => canvasIsObj(im) && im.filename) : [];
+      const [big, setBig] = useState("");
+      if (!job) return null;
+      return h("div", { className: "pbx-outstrip" },
+        h("div", { className: "pbx-outstrip-head" },
+          h("b", { className: "pbx-outstrip-title" }, label),
+          h("span", { className: "pbx-tag", "data-kind": job.source === "agent" ? "agent" : "user" }, job.source === "agent" ? tc("queue.agent") : tc("queue.user")),
+          h("span", { className: "pbx-tag", "data-kind": statusKey === "done" ? "ok" : (statusKey === "error" ? "err" : "plain") }, tc("output." + statusKey)),
+          pct !== null ? h("span", { className: "pbx-hint" }, pct + "%") : null,
+          h("div", { className: "pbx-spacer" }),
+          imgs.length ? h("span", { className: "pbx-hint" }, imgs.length + " " + tc("output.imgs")) : null,
+        ),
+        pct !== null && statusRaw === "running" ? h("div", { className: "pbx-out-bar" },
+          h("span", { className: "pbx-out-fill", style: { width: pct + "%" } })) : null,
+        job.error ? h("div", { className: "pbx-err" }, String(job.error)) : null,
+        imgs.length ? h("div", { className: "pbx-outstrip-imgs" }, ...imgs.map((im, i) => {
+          const url = canvasImageUrl(im);
+          return h("img", {
+            key: (im.filename || String(i)) + ":" + i,
+            className: "pbx-img pbx-img-sm",
+            src: url,
+            alt: im.filename || ("image " + (i + 1)),
+            title: im.filename || "",
+            onClick: () => setBig(url),
+          });
+        })) : null,
+        big ? h("div", { className: "pbx-lightbox", onClick: () => setBig("") },
+          h("img", { className: "pbx-lightbox-img", src: big, alt: tc("output.big"), onClick: (e) => e.stopPropagation() }),
+          h("button", { type: "button", className: "pbx-lightbox-x", onClick: () => setBig("") }, "×"),
+        ) : null,
+      );
+    }
+
+    /* ------------------------------------------------------------ 画布：页面（main slot） */
+
+    function CanvasPage() {
+      const [initial] = useState(() => canvasReadPersist());
+      const [mode, setMode] = useState(initial.mode);
+      const [quick, setQuick] = useState(initial.quick);
+      const [graph, setGraph] = useState(initial.graph);
+      const [tab, setTab] = useState(initial.mode === "full" ? "nodes" : "base");
+      const [lastFocused, setLastFocused] = useState("positive");
+      const [boot, setBoot] = useState(null);
+      const [models, setModels] = useState(null);
+      const [modelsLoading, setModelsLoading] = useState(true);
+      const [modelsErr, setModelsErr] = useState("");
+      const [modelsRefreshing, setModelsRefreshing] = useState(false);
+      const [objectInfo, setObjectInfo] = useState(null);
+      const [oiLoading, setOiLoading] = useState(false);
+      const [oiErr, setOiErr] = useState("");
+      const [wfList, setWfList] = useState([]);
+      const [wfErr, setWfErr] = useState("");
+      const [wfListLoading, setWfListLoading] = useState(false);
+      const [wfLoadingId, setWfLoadingId] = useState("");
+      const [library, setLibrary] = useState(null);
+      const [libLoading, setLibLoading] = useState(true);
+      const [libErr, setLibErr] = useState("");
+      const [queue, setQueue] = useState(null);
+      const [queueErr, setQueueErr] = useState("");
+      // 节点中文简介（canvas/boot 返回；全功能画布节点卡片 + 节点库显示）。
+      const [nodeDescriptions, setNodeDescriptions] = useState({});
+      const [nodeCategories, setNodeCategories] = useState({});
+      // 出图库：复用旧画板 /prompt-board/live 的 recent（含画布/旧画板/外部任务出的图）。
+      const [assets, setAssets] = useState([]);
+      const [assetsLoading, setAssetsLoading] = useState(false);
+      const [assetsErr, setAssetsErr] = useState("");
+      const [notices, setNotices] = useState([]);
+      const [running, setRunning] = useState(false);
+      const [canceling, setCanceling] = useState("");
+      const [showAllLoras, setShowAllLoras] = useState(false);
+      const [fitToken, setFitToken] = useState(0);
+      // 快捷画布 · 工作流模式：quick-template 描述的当前工作流（卡片渲染与 runNow 校验用）。
+      const [quickTemplate, setQuickTemplate] = useState(null);
+      const [quickTplLoading, setQuickTplLoading] = useState(false);
+
+      const mountedRef = useRef(true);
+      const quickRef = useRef(quick);
+      quickRef.current = quick;
+      const modelsRef = useRef(models);
+      modelsRef.current = models;
+      const graphRef = useRef(graph);
+      graphRef.current = graph;
+      const objectInfoRef = useRef(null);
+      const oiPromiseRef = useRef(null);
+      const runBusyRef = useRef(false);
+      const cancelBusyRef = useRef("");
+      const wfBusyRef = useRef("");
+      const quickTemplateRef = useRef(null);
+      const wfDescReqRef = useRef("");
+      const quickTplBusyRef = useRef("");
+      const addNodeRef = useRef(null);
+      const insertedRef = useRef({});
+      const schemas = React.useMemo(() => canvasBuildSchemas(objectInfo), [objectInfo]);
+      const schemasRef = useRef(schemas);
+      schemasRef.current = schemas;
+      const comfyUrl = (boot && boot.comfyUrl) || "http://127.0.0.1:8188";
+      // 状态条 title：地址 + 版本 + 是否由端口自动发现切过来。
+      // 复用旧插件的 comfyAlive（它才会扫端口），画布不自己实现发现逻辑。
+      const comfyTitle = comfyUrl
+        + (boot && boot.comfyVersion ? " · ComfyUI " + boot.comfyVersion : "")
+        + (boot && boot.comfyAuto ? " · " + tc("comfy.auto") : "");
+      const comfyUrlRef = useRef(comfyUrl);
+      comfyUrlRef.current = comfyUrl;
+
+      useEffect(() => {
+        mountedRef.current = true;
+        return () => { mountedRef.current = false; };
+      }, []);
+
+      const pushNotice = useCallback((kind, text) => {
+        const msg = String(text === undefined || text === null ? "" : text).trim();
+        if (!msg) return;
+        const id = ++canvasNoticeSeq;
+        setNotices((prev) => prev.concat([{ id, kind: kind || "info", text: msg }]).slice(-5));
+      }, []);
+      const dismissNotice = useCallback((id) => {
+        setNotices((prev) => prev.filter((n) => n.id !== id));
+      }, []);
+      const updateQuick = useCallback((next) => {
+        const q = canvasNormalizeQuick(next);
+        quickRef.current = q;
+        setQuick(q);
+      }, []);
+      const updateGraph = useCallback((next) => {
+        const prev = graphRef.current;
+        const g = typeof next === "function" ? next(prev) : next;
+        graphRef.current = g;
+        setGraph(g);
+      }, []);
+
+      /* —— 数据加载 —— */
+
+      const applyModelsData = useCallback((d) => {
+        const next = {
+          families: d && Array.isArray(d.families) ? d.families : [],
+          loras: d && Array.isArray(d.loras) ? d.loras : [],
+          samplers: d && Array.isArray(d.samplers) ? d.samplers : [],
+          schedulers: d && Array.isArray(d.schedulers) ? d.schedulers : [],
+          source: d && d.source,
+          fetchedAt: d && d.fetchedAt,
+          offline: !!(d && d.offline),
+          catalogVersion: d && d.catalogVersion,
+        };
+        modelsRef.current = next;
+        setModels(next);
+        setModelsErr("");
+        setModelsLoading(false);
+        setQuick((prev) => {
+          const q = canvasSyncQuick(prev, next);
+          quickRef.current = q;
+          return q;
+        });
+      }, []);
+
+      const loadModels = useCallback(async (opts) => {
+        const o = opts || {};
+        if (o.refresh) setModelsRefreshing(true);
+        else setModelsLoading(true);
+        try {
+          const d = await capi("/prompt-board/canvas/models" + (o.refresh ? "?refresh=1" : ""), null, { timeoutMs: 60000 });
+          if (!mountedRef.current) return;
+          applyModelsData(d);
+        } catch (e) {
+          if (!mountedRef.current) return;
+          setModelsErr(String((e && e.message) || e));
+          setModelsLoading(false);
+        } finally {
+          if (mountedRef.current) setModelsRefreshing(false);
+        }
+      }, [applyModelsData]);
+
+      const loadWorkflows = useCallback(async () => {
+        setWfListLoading(true);
+        try {
+          const d = await capi("/prompt-board/canvas/workflows", null, { timeoutMs: 30000 });
+          if (!mountedRef.current) return;
+          setWfList(d && Array.isArray(d.workflows) ? d.workflows : []);
+          setWfErr("");
+        } catch (e) {
+          if (!mountedRef.current) return;
+          setWfErr(String((e && e.message) || e));
+        } finally {
+          if (mountedRef.current) setWfListLoading(false);
+        }
+      }, []);
+
+      const loadLibrary = useCallback(async () => {
+        setLibLoading(true);
+        try {
+          const d = await capi("/prompt-board/library", null, { timeoutMs: 30000 });
+          if (!mountedRef.current) return;
+          const lib = d && canvasIsObj(d.library) ? d.library
+            : (d && (Array.isArray(d.terms) || Array.isArray(d.groups)) ? d : null);
+          setLibrary(lib || { groups: [], terms: [] });
+          setLibErr("");
+        } catch (e) {
+          if (!mountedRef.current) return;
+          setLibErr(String((e && e.message) || e));
+        } finally {
+          if (mountedRef.current) setLibLoading(false);
+        }
+      }, []);
+
+      /**
+       * 出图库：复用旧画板 /prompt-board/live 的 recent，把每个任务的 images 摊平成图列表。
+       * 数据源是 ComfyUI history（含画布、旧画板、外部任务），不重复实现出图记录。
+       * 每张图带 promptId 去重，附来源/提示词/时间，走 /prompt-board/img 代理显示。
+       */
+      const loadAssets = useCallback(async () => {
+        setAssetsLoading(true);
+        try {
+          const d = await capi("/prompt-board/live", null, { timeoutMs: 30000 });
+          if (!mountedRef.current) return;
+          const recent = d && Array.isArray(d.recent) ? d.recent : [];
+          const out = [];
+          const seen = new Set();
+          for (const item of recent) {
+            if (!canvasIsObj(item) || !Array.isArray(item.images)) continue;
+            const pid = String(item.promptId || "");
+            const imgs = item.images.filter((im) => canvasIsObj(im) && im.filename);
+            for (const im of imgs) {
+              const key = pid + ":" + im.filename + ":" + String(im.subfolder || "");
+              if (seen.has(key)) continue;
+              seen.add(key);
+              out.push({
+                key,
+                img: im,
+                promptId: pid,
+                source: String(item.source || ""),
+                workflow: String(item.workflow || ""),
+                positive: String(item.positive || ""),
+                startedAt: Number(item.startedAt) || 0,
+              });
+            }
+          }
+          setAssets(out);
+          setAssetsErr("");
+        } catch (e) {
+          if (!mountedRef.current) return;
+          setAssetsErr(String((e && e.message) || e));
+        } finally {
+          if (mountedRef.current) setAssetsLoading(false);
+        }
+      }, []);
+
+      const ensureObjectInfo = useCallback(() => {
+        if (objectInfoRef.current) return Promise.resolve(objectInfoRef.current);
+        if (oiPromiseRef.current) return oiPromiseRef.current;
+        setOiLoading(true);
+        setOiErr("");
+        const p = capi("/prompt-board/canvas/object-info", null, { timeoutMs: 90000 }).then((d) => {
+          const oi = d && canvasIsObj(d.objectInfo) ? d.objectInfo : null;
+          if (!oi) throw new Error(tc("nodes.err"));
+          objectInfoRef.current = oi;
+          if (mountedRef.current) {
+            setObjectInfo(oi);
+            setOiLoading(false);
+            setOiErr("");
+          }
+          return oi;
+        }).catch((e) => {
+          oiPromiseRef.current = null;
+          if (mountedRef.current) {
+            setOiLoading(false);
+            setOiErr(String((e && e.message) || e));
+          }
+          return null;
+        });
+        oiPromiseRef.current = p;
+        return p;
+      }, []);
+
+      useEffect(() => {
+        let alive = true;
+        (async () => {
+          try {
+            const d = await capi("/prompt-board/canvas/boot", null, { timeoutMs: 30000 });
+            if (!alive) return;
+            // comfy.url 是宿主探活后的真实地址（可能由端口自动发现切过），
+            // 比 comfyUrl（构造时的配置值）更准；两个都缺才退回默认。
+            const liveUrl = (d && d.comfy && typeof d.comfy.url === "string" && d.comfy.url)
+              || (d && typeof d.comfyUrl === "string" && d.comfyUrl)
+              || "http://127.0.0.1:8188";
+            // 宿主的 env-probe 结果：版本号用于状态条 title，warnings 转成顶部提示。
+            // 它是可选的——探测失败时 d.env 为 null，画布照常工作。
+            const env = d && canvasIsObj(d.env) ? d.env : null;
+            setBoot({
+              comfyUrl: liveUrl,
+              comfyOk: !d || d.comfyOk !== false,
+              comfyVersion: (d && d.comfy && typeof d.comfy.version === "string") ? d.comfy.version : "",
+              comfyAuto: !!(d && d.comfy && d.comfy.auto),
+              env,
+            });
+            if (env && Array.isArray(env.hints)) {
+              for (const hint of env.hints.slice(0, 4)) {
+                if (hint && hint.level === "error") pushNotice("error", String(hint.message || ""));
+              }
+            }
+            if (d && canvasIsObj(d.queue)) setQueue(d.queue);
+            if (d && canvasIsObj(d.nodeDescriptions)) setNodeDescriptions(d.nodeDescriptions);
+            if (d && canvasIsObj(d.nodeCategories)) setNodeCategories(d.nodeCategories);
+          } catch (e) {
+            if (!alive) return;
+            setBoot({ comfyUrl: "http://127.0.0.1:8188", comfyOk: false });
+            pushNotice("warn", tc("boot.fail") + String((e && e.message) || e));
+          }
+          if (!alive) return;
+          loadModels();
+          loadWorkflows();
+          loadLibrary();
+          loadAssets();
+        })();
+        return () => { alive = false; };
+      }, [loadModels, loadWorkflows, loadLibrary, loadAssets, pushNotice]);
+
+      // 队列轮询（挂载期间每 1 秒；页面隐藏时跳过；卸载清理定时器与监听）
+      useEffect(() => {
+        let alive = true;
+        let timer = 0;
+        const tick = async () => {
+          if (typeof document !== "undefined" && document.hidden) return;
+          try {
+            const d = await capi("/prompt-board/canvas/queue", null, { timeoutMs: 8000 });
+            if (!alive || !d) return;
+            const snap = canvasIsObj(d.queue) ? d.queue : d;
+            if (snap && (snap.running !== undefined || Array.isArray(snap.pending) || Array.isArray(snap.recent))) {
+              setQueue(snap);
+              setQueueErr("");
+            }
+          } catch (e) {
+            if (alive) setQueueErr(String((e && e.message) || e));
+          }
+        };
+        tick();
+        timer = setInterval(tick, 1000);
+        const onVis = () => { if (!document.hidden) tick(); };
+        if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("visibilitychange", onVis);
+        return () => {
+          alive = false;
+          clearInterval(timer);
+          if (typeof document !== "undefined" && document.removeEventListener) document.removeEventListener("visibilitychange", onVis);
+        };
+      }, []);
+
+      // 切到全功能画布时按需拉 /object_info（失败后不自动重试，可点重试）
+      useEffect(() => {
+        if (mode === "full" && !objectInfoRef.current && !oiPromiseRef.current && !oiLoading && !oiErr) ensureObjectInfo();
+      }, [mode, ensureObjectInfo, oiLoading, oiErr]);
+
+      // 持久化（防抖 400ms；拖动节点时由防抖吸收，不会每帧写 localStorage）
+      useEffect(() => {
+        const tmr = setTimeout(() => {
+          canvasWritePersist({ mode, quickState: quick, graph });
+        }, 400);
+        return () => clearTimeout(tmr);
+      }, [mode, quick, graph]);
+
+      /* —— 快捷画布动作 —— */
+
+      const resetQuickTemplate = useCallback(() => {
+        wfDescReqRef.current = "";
+        quickTemplateRef.current = null;
+        setQuickTemplate(null);
+      }, []);
+
+      /**
+       * 拉取工作流 quick-template 描述并应用到 quick（选库工作流 / 页面恢复共用）。
+       * opts.pick=true：用户主动选择，任何失败都回退内置模板并提示；
+       * opts.pick=false：页面恢复，只有「工作流不可用」（404 / 失效 / UI 格式）才清 workflowId 回退内置。
+       */
+      const loadQuickTemplate = useCallback(async (wid, opts) => {
+        const o = opts || {};
+        const id = String(wid || "");
+        if (!id) return null;
+        if (quickTplBusyRef.current === id) return null;
+        quickTplBusyRef.current = id;
+        wfDescReqRef.current = id;
+        setQuickTplLoading(true);
+        try {
+          const d = await capi("/prompt-board/canvas/quick-template?id=" + encodeURIComponent(id), null, { timeoutMs: 30000 });
+          const desc = canvasNormalizeQuickTemplate(d, id);
+          if (!mountedRef.current) return desc;
+          const cur = quickRef.current;
+          if (!cur || cur.workflowId !== id) return desc; // 请求期间已被切走，不覆盖
+          quickTemplateRef.current = desc;
+          setQuickTemplate(desc);
+          setQuick((prev) => {
+            if (prev.workflowId !== id) return prev;
+            // 用户主动选择：把 values 全量写进 quick；页面恢复：只刷新 descriptor、补缺失槽位
+            const q = o.pick ? canvasApplyWorkflowDescriptor(prev, desc) : canvasRefreshWorkflowQuick(prev, desc);
+            quickRef.current = q;
+            return q;
+          });
+          // 设计说明（cfg=1、单输出编码器等，level=ok）不再弹告警条；它们仍逐条显示在
+          // 快捷面板的告警区。只有真异常 / 未识别告警才弹 warn。
+          const wfAlerts = (Array.isArray(desc.warnings) ? desc.warnings : [])
+            .filter((x) => classifyWfWarning(x).level !== "ok");
+          if (wfAlerts.length) pushNotice("warn", wfAlerts.join("\n"));
+          if (o.pick) pushNotice("info", tc("wf.pick.ready") + desc.label);
+          return desc;
+        } catch (e) {
+          if (!mountedRef.current) return null;
+          const msg = String((e && e.message) || e);
+          const code = String((e && e.code) || "");
+          const gone = code === "workflow_not_found" || code === "workflow_file_missing"
+            || code === "workflow_disabled" || code === "workflow_ui_format" || (e && e.status === 404);
+          const cur = quickRef.current;
+          if (!cur || cur.workflowId !== id) return null; // 已切走：静默
+          if (o.pick || gone) {
+            resetQuickTemplate();
+            setQuick((prev) => {
+              if (prev.workflowId !== id) return prev;
+              const q = canvasResetToBuiltin(prev, modelsRef.current);
+              quickRef.current = q;
+              return q;
+            });
+            pushNotice("error", tc(o.pick ? "wf.pick.fail" : "wf.pick.restoreFail") + msg);
+          } else {
+            wfDescReqRef.current = "";
+            pushNotice("error", tc("wf.pick.warn") + msg);
+          }
+          return null;
+        } finally {
+          if (quickTplBusyRef.current === id) quickTplBusyRef.current = "";
+          // 并发切工作流时旧请求先结束：只要还有新请求在飞就保持 loading 状态
+          if (mountedRef.current) setQuickTplLoading(!!quickTplBusyRef.current);
+        }
+      }, [pushNotice, resetQuickTemplate]);
+
+      const pickWorkflow = useCallback((workflowId) => {
+        const wid = String(workflowId || "");
+        if (!wid) return;
+        const cur = quickRef.current;
+        if (cur && cur.workflowId === wid && quickTemplateRef.current && quickTemplateRef.current.id === wid) return;
+        resetQuickTemplate();
+        setQuick((prev) => {
+          const q = Object.assign({}, prev, { workflowId: wid });
+          quickRef.current = q;
+          return q;
+        });
+        loadQuickTemplate(wid, { pick: true });
+      }, [loadQuickTemplate, resetQuickTemplate]);
+
+      /** 选择内置模板（家族 + 模板）：退出工作流模式并套用模板默认值。 */
+      const pickBuiltin = useCallback((famId, tplId) => {
+        const m = modelsRef.current;
+        const fams = m && Array.isArray(m.families) ? m.families : [];
+        const fam = canvasFamilyOf(m, famId)
+          || fams.find((f) => f && f.id === (quickRef.current && quickRef.current.family))
+          || fams[0] || null;
+        resetQuickTemplate();
+        setQuick((prev) => {
+          if (!fam) {
+            const q = canvasClearWorkflow(prev);
+            quickRef.current = q;
+            return q;
+          }
+          const tpl = canvasTemplateOf(fam, tplId || "");
+          const q0 = canvasApplyTemplate(canvasClearWorkflow(prev), fam, tpl, { sameFamily: false });
+          const q1 = Object.assign({}, q0, { loras: canvasFilterLorasForFamily(q0.loras, fam.id, m) });
+          quickRef.current = q1;
+          return q1;
+        });
+      }, [resetQuickTemplate]);
+
+      // 页面恢复：localStorage 里已有 workflowId → 模型清单到了以后拉一次 quick-template 刷新 descriptor；
+      // 404 / 失效则由 loadQuickTemplate 清掉 workflowId 并提示。
+      const wfQuickId = (quick && quick.workflowId) || "";
+      useEffect(() => {
+        if (!wfQuickId || !models) return;
+        if (wfDescReqRef.current === wfQuickId) return;
+        if (quickTemplateRef.current && quickTemplateRef.current.id === wfQuickId) return;
+        loadQuickTemplate(wfQuickId, { pick: false });
+      }, [wfQuickId, models, loadQuickTemplate]);
+
+      const switchMode = useCallback((next) => {
+        const md = next === "full" ? "full" : "quick";
+        setMode(md);
+        setTab(md === "full" ? "nodes" : "base");
+      }, []);
+
+      const switchFamily = useCallback((famId) => {
+        const m = modelsRef.current;
+        const fam = canvasFamilyOf(m, famId);
+        if (!fam) return;
+        const tpl = canvasTemplateOf(fam, "");
+        resetQuickTemplate();
+        setQuick((prev) => {
+          const q0 = canvasApplyTemplate(canvasClearWorkflow(prev), fam, tpl, { sameFamily: false });
+          const q1 = Object.assign({}, q0, { loras: canvasFilterLorasForFamily(q0.loras, famId, m) });
+          quickRef.current = q1;
+          return q1;
+        });
+      }, [resetQuickTemplate]);
+
+      const switchTemplate = useCallback((tplId) => {
+        const m = modelsRef.current;
+        resetQuickTemplate();
+        setQuick((prev) => {
+          const fam = canvasFamilyOf(m, prev.family);
+          if (!fam) return prev;
+          const tpl = canvasTemplateOf(fam, tplId);
+          const q1 = canvasApplyTemplate(canvasClearWorkflow(prev), fam, tpl, { sameFamily: true });
+          quickRef.current = q1;
+          return q1;
+        });
+      }, [resetQuickTemplate]);
+
+      const pickModel = useCallback((famId, modelName) => {
+        const m = modelsRef.current;
+        const fam = canvasFamilyOf(m, famId);
+        if (!fam) return;
+        resetQuickTemplate();
+        setQuick((prev) => {
+          const same = prev.family === fam.id;
+          const tpl = canvasTemplateOf(fam, same ? prev.templateId : "");
+          let q1 = canvasApplyTemplate(canvasClearWorkflow(prev), fam, tpl, { sameFamily: same });
+          q1 = Object.assign({}, q1, { base: { family: fam.id, model: modelName } });
+          if (!same) q1 = Object.assign({}, q1, { loras: canvasFilterLorasForFamily(q1.loras, fam.id, m) });
+          quickRef.current = q1;
+          return q1;
+        });
+      }, [resetQuickTemplate]);
+
+      const toggleLora = useCallback((name) => {
+        if (!name) return;
+        setQuick((prev) => {
+          const list = Array.isArray(prev.loras) ? prev.loras : [];
+          const has = list.some((l) => l.name === name);
+          const next = has ? list.filter((l) => l.name !== name) : list.concat([{ name, weight: 1 }]);
+          const q1 = Object.assign({}, prev, { loras: next });
+          quickRef.current = q1;
+          return q1;
+        });
+      }, []);
+
+      const setLoraWeight = useCallback((name, weight) => {
+        setQuick((prev) => {
+          const list = (prev.loras || []).map((l) => (l.name === name ? Object.assign({}, l, { weight }) : l));
+          const q1 = Object.assign({}, prev, { loras: list });
+          quickRef.current = q1;
+          return q1;
+        });
+      }, []);
+
+      const appendTerm = useCallback((term, group) => {
+        if (!canvasIsObj(term)) return;
+        const box = lastFocused === "negative" ? "negative" : "positive";
+        const text = displayText(term);
+        if (!text) return;
+        const join = (group && typeof group.join === "string" && group.join) ? group.join : ", ";
+        const single = !!(group && group.multi === false);
+        const key = box + ":" + (term.group || (group && group.id) || "_");
+        const q = quickRef.current;
+        let cur = String((q.prompt && q.prompt[box]) || "");
+        if (single && insertedRef.current[key]) {
+          const prevText = insertedRef.current[key];
+          cur = cur.split(prevText).join("").replace(/,\s*,/g, ",").replace(/^[\s,，]+|[\s,，]+$/g, "");
+        }
+        cur = cur ? `${cur}${join}${text}` : text;
+        if (single) insertedRef.current[key] = text;
+        const next = Object.assign({}, q, { prompt: Object.assign({}, q.prompt, { [box]: cur }) });
+        quickRef.current = next;
+        setQuick(next);
+      }, [lastFocused]);
+
+      /* —— 运行 / 取消 / 载入工作流 —— */
+
+      const runNow = useCallback(async () => {
+        if (runBusyRef.current) return;
+        const md = mode;
+        const q = quickRef.current;
+        const g = graphRef.current;
+        const wfIdNow = String((q && q.workflowId) || "");
+        const wfDescNow = wfIdNow && quickTemplateRef.current && quickTemplateRef.current.id === wfIdNow ? quickTemplateRef.current : null;
+        if (md === "quick") {
+          // workflow 模式：只有 supports.prompt 为真才要求正向提示词非空（如 upscale 没有提示词节点也能跑）
+          const sup = wfDescNow && canvasIsObj(wfDescNow.supports) ? wfDescNow.supports : null;
+          const needPrompt = !sup || sup.prompt !== false;
+          const pos = String((q.prompt && q.prompt.positive) || "").trim();
+          if (needPrompt && !pos) { pushNotice("error", tc("run.noprompt")); return; }
+          // 参考图槽位：descriptor 里列出的槽位都必须有文件
+          if (wfIdNow && wfDescNow && Array.isArray(wfDescNow.refs)) {
+            const missing = wfDescNow.refs.filter((r) => canvasIsObj(r) && r.nodeId !== undefined && r.nodeId !== null
+              && !String((q.refs && q.refs[String(r.nodeId)]) || "").trim());
+            if (missing.length) {
+              pushNotice("error", tc("wf.run.noref") + "：" + missing.map((r) => "#" + r.nodeId).join("、"));
+              return;
+            }
+          }
+        } else if (!g || !Array.isArray(g.nodes) || !g.nodes.length) {
+          pushNotice("error", tc("run.emptyGraph"));
+          return;
+        }
+        runBusyRef.current = true;
+        setRunning(true);
+        try {
+          let body;
+          if (md === "quick") {
+            body = {
+              source: "user",
+              mode: "quick",
+              state: canvasBuildQuickState(q, modelsRef.current),
+              label: canvasQuickLabel(q, modelsRef.current, wfDescNow),
+            };
+          } else {
+            const outGraph = canvasBuildUiExport(g, schemasRef.current || {});
+            body = {
+              source: "user",
+              mode: "full",
+              graph: outGraph,
+              label: tc("run.label.full") + " · " + g.nodes.length + " " + tc("fc.nodes"),
+            };
+          }
+          // 不设超时：/canvas/run 可能要等调度器与 ComfyUI 收下 prompt
+          const d = await capi("/prompt-board/canvas/run", { method: "POST", body }, { timeoutMs: 0 });
+          if (!mountedRef.current) return;
+          if (d && canvasIsObj(d.queue)) setQueue(d.queue);
+          if (Array.isArray(d && d.warnings) && d.warnings.length) pushNotice("warn", d.warnings.join("\n"));
+          const job = d && d.job;
+          pushNotice("info", tc("run.queued") + ([
+            job && job.label ? job.label : "",
+            job && job.jobId ? "(" + job.jobId + ")" : "",
+            job && job.position !== undefined && job.position !== null ? "#" + job.position : "",
+          ].filter(Boolean).join(" ")));
+        } catch (e) {
+          if (mountedRef.current) pushNotice("error", tc("run.failed") + String((e && e.message) || e));
+        } finally {
+          runBusyRef.current = false;
+          if (mountedRef.current) setRunning(false);
+        }
+      }, [mode, pushNotice]);
+
+      const cancelJob = useCallback(async (jobId) => {
+        if (!jobId || cancelBusyRef.current) return;
+        cancelBusyRef.current = String(jobId);
+        setCanceling(String(jobId));
+        try {
+          const d = await capi("/prompt-board/canvas/cancel", { method: "POST", body: { jobId } }, { timeoutMs: 30000 });
+          if (!mountedRef.current) return;
+          if (d && canvasIsObj(d.queue)) setQueue(d.queue);
+          pushNotice("info", tc("cancel.ok"));
+        } catch (e) {
+          if (mountedRef.current) pushNotice("error", tc("cancel.fail") + String((e && e.message) || e));
+        } finally {
+          cancelBusyRef.current = "";
+          if (mountedRef.current) setCanceling("");
+        }
+      }, [pushNotice]);
+
+      const loadWorkflow = useCallback(async (wf) => {
+        if (!wf || wf.id === undefined || wf.id === null || wf.id === "" || wfBusyRef.current) return;
+        const wid = String(wf.id);
+        wfBusyRef.current = wid;
+        setWfLoadingId(wid);
+        try {
+          let oi = objectInfoRef.current;
+          if (!oi) oi = await ensureObjectInfo();
+          const schemasNow = oi ? canvasBuildSchemas(oi) : (schemasRef.current || {});
+          const d = await capi(`/prompt-board/canvas/workflow?id=${encodeURIComponent(wid)}`, null, { timeoutMs: 90000 });
+          const w = d && canvasIsObj(d.workflow) ? d.workflow : null;
+          if (!w) throw new Error(tc("msg.wfmissing"));
+          const data = w.data;
+          let next = null;
+          if (canvasIsUiGraph(data)) next = canvasImportUi(data, schemasNow);
+          else if (canvasIsApiPrompt(data)) next = canvasApiToGraph(data, schemasNow);
+          if (!next) throw new Error(tc("fc.unrecognized"));
+          setGraph(next);
+          graphRef.current = next;
+          setMode("full");
+          setTab("workflows");
+          setFitToken((x) => x + 1);
+          pushNotice("info", tc("msg.wfloaded") + (w.name || wf.name || wid));
+        } catch (e) {
+          pushNotice("error", String((e && e.message) || e));
+        } finally {
+          wfBusyRef.current = "";
+          if (mountedRef.current) setWfLoadingId("");
+        }
+      }, [ensureObjectInfo, pushNotice]);
+
+      const openComfy = useCallback(() => {
+        const url = comfyUrlRef.current || "http://127.0.0.1:8188";
+        try { window.open(url, "_blank", "noopener"); } catch { /* 打不开就算了 */ }
+      }, []);
+
+      /* —— 渲染 —— */
+
+      const runningJob = queue && canvasIsObj(queue.running) ? queue.running : null;
+      const comfyOk = boot ? boot.comfyOk !== false : null;
+      const curTpl = canvasCurrentTemplate(models, quick);
+      const negSupported = !curTpl || curTpl.negativeSupport !== false;
+
+      let sideContent = null;
+      if (tab === "base") {
+        sideContent = h(CanvasBasePanel, {
+          models, modelsErr, modelsLoading, modelsRefreshing, quick,
+          onPickModel: pickModel,
+          onSwitchFamily: switchFamily,
+          onSwitchTemplate: switchTemplate,
+          onRefresh: () => loadModels({ refresh: true }),
+        });
+      } else if (tab === "lora") {
+        sideContent = h(CanvasLoraPanel, {
+          models, quick, showAll: showAllLoras, setShowAll: setShowAllLoras,
+          onToggle: toggleLora, onSetWeight: setLoraWeight,
+        });
+      } else if (tab === "library") {
+        sideContent = h(CanvasLibraryPanel, {
+          library, libLoading, libErr, lastFocused, setLastFocused,
+          onAppend: appendTerm, onReload: loadLibrary,
+        });
+      } else if (tab === "nodes") {
+        sideContent = h(CanvasNodesPanel, {
+          schemas, oiLoading, oiErr, nodeDescriptions, nodeCategories,
+          onRetry: () => ensureObjectInfo(),
+          onAdd: (type) => {
+            const fn = addNodeRef.current;
+            if (typeof fn === "function") fn(type);
+            else pushNotice("warn", tc("msg.plzFull"));
+          },
+        });
+      } else if (tab === "workflows") {
+        sideContent = h(CanvasWorkflowsPanel, {
+          wfList, wfErr, wfListLoading, wfLoadingId,
+          onLoad: loadWorkflow, onReload: loadWorkflows,
+        });
+      } else if (tab === "assets") {
+        sideContent = h(CanvasAssetsPanel, {
+          assets, assetsLoading, assetsErr, onReload: loadAssets,
+          onUseAsRef: (a) => {
+            const filename = a && a.img && a.img.filename;
+            if (mode !== "full" || !filename) { pushNotice("warn", tc("assets.needFull")); return; }
+            const g = graphRef.current || graph;
+            const nodes = g && Array.isArray(g.nodes) ? g.nodes : [];
+            const target = nodes.find((n) => n && n.type === "LoadImage");
+            if (!target) { pushNotice("warn", tc("assets.needFull")); return; }
+            updateGraph((prev) => Object.assign({}, prev, {
+              nodes: (prev.nodes || []).map((n) => (n.id === target.id
+                ? Object.assign({}, n, {
+                    widgets_values_named: Object.assign({}, canvasIsObj(n.widgets_values_named) ? n.widgets_values_named : {}, { image: filename }),
+                  })
+                : n)),
+            }));
+            pushNotice("info", tc("assets.refSet") + filename);
+          },
+        });
+      }
+
+      return h("div", { className: "pbx-root" },
+        h("div", { className: "pbx-top" },
+          h("div", { className: "pbx-title" }, tc("title")),
+          h("div", { className: "pbx-modes" },
+            h("button", { type: "button", className: "pbx-seg", "data-on": mode === "quick" ? "1" : "0", onClick: () => switchMode("quick") }, tc("mode.quick")),
+            h("button", { type: "button", className: "pbx-seg", "data-on": mode === "full" ? "1" : "0", onClick: () => switchMode("full") }, tc("mode.full")),
+          ),
+          h("div", { className: "pbx-spacer" }),
+          h("span", { className: "pbx-status", title: comfyTitle },
+            h("span", { className: "pbx-dot", "data-on": comfyOk === true ? "1" : "0" }),
+            comfyOk === null ? tc("comfy.checking") : (comfyOk ? tc("comfy.ok") : tc("comfy.offline")),
+          ),
+          h("button", { type: "button", className: "pbx-btn", title: comfyTitle, onClick: openComfy }, tc("open.comfy")),
+          h("button", {
+            type: "button",
+            className: "pbx-btn",
+            "data-variant": "primary",
+            disabled: running,
+            title: mode === "full" ? tc("run.label.full") : tc("mode.quick"),
+            onClick: runNow,
+          }, running ? tc("running") : "▶ " + tc("run")),
+          h("button", {
+            type: "button",
+            className: "pbx-btn",
+            "data-variant": "danger",
+            disabled: !runningJob || (!!runningJob.jobId && canceling === runningJob.jobId),
+            title: tc("stop"),
+            onClick: () => { if (runningJob && runningJob.jobId) cancelJob(runningJob.jobId); },
+          }, "■ " + tc("stop")),
+        ),
+        notices.length ? h("div", { className: "pbx-notices" }, ...notices.map((n) => h("div", { key: n.id, className: "pbx-notice", "data-kind": n.kind },
+          h("span", { className: "pbx-notice-text" }, n.text),
+          h("button", { type: "button", className: "pbx-notice-x", title: tc("warn.dismiss"), onClick: () => dismissNotice(n.id) }, "×"),
+        ))) : null,
+        h("div", { className: "pbx-body" },
+          h("div", { className: "pbx-main" },
+            mode === "quick"
+              ? h(CanvasQuick, {
+                  quick, models, modelsErr, modelsLoading, negSupported, lastFocused, setLastFocused, onChange: updateQuick, queue,
+                  quickTemplate, quickTemplateLoading: quickTplLoading, wfList, wfListLoading,
+                  onPickWorkflow: pickWorkflow, onPickBuiltin: pickBuiltin, onNotice: pushNotice,
+                  onOpenLoRAs: () => setTab("lora"),
+                  onRefreshModels: () => loadModels({ refresh: true }),
+                  onSwitchFamily: switchFamily,
+                  onSwitchTemplate: switchTemplate,
+                  onPickModel: pickModel,
+                  onSetLoraWeight: setLoraWeight,
+                  onRemoveLora: toggleLora,
+                })
+              : h(CanvasFull, {
+                  graph, onGraphChange: updateGraph, schemas, ensureObjectInfo, onNotice: pushNotice,
+                  initialViewport: initial.viewport, fitToken, addNodeRef, queue,
+                  nodeDescriptions, nodeCategories, starterFamily: (quick && quick.family) || "",
+                }),
+          ),
+          h(CanvasSide, { mode, tab, setTab }, sideContent),
+        ),
+        h(CanvasQueueBar, { queue, queueErr, canceling, onCancel: cancelJob }),
+      );
+    }
+
     /* ------------------------------------------------------------ 入口 */
 
     function apply(ctx) {
@@ -3808,6 +9258,35 @@ window.__ModuleLoader__.load({
       );
       ctx.slots.inject("shell.overlay", () =>
         ctx.slots.register({ name: "shell.overlay", id: "prompt-board.panel", order: 60 }, () => h(Board)),
+      );
+
+      // —— 画布（Canvas）追加注册：新 locale、新样式、左侧栏入口 + main 页面 ——
+      ctx.effect(() => ctx.locale.register(CANVAS_NS, { zh: CANVAS_ZH, en: CANVAS_EN }), "prompt-board:canvas-locale");
+      tc = ctx.locale.bind(CANVAS_NS);
+
+      const canvasStyleTag = document.createElement("style");
+      canvasStyleTag.setAttribute("data-dsh-prompt-board-canvas", "1");
+      canvasStyleTag.textContent = CANVAS_CSS;
+      document.head.append(canvasStyleTag);
+      ctx.effect(() => () => canvasStyleTag.remove(), "prompt-board:canvas-styles");
+
+      ctx.slots.inject("sidebar.panellist", () =>
+        ctx.slots.register(
+          {
+            name: "sidebar.panellist",
+            id: "prompt-board-canvas",
+            order: 2,
+            label: () => tc("nav"),
+            locale: CANVAS_NS,
+          },
+          (owner = {}) => h(CanvasNavIcon, { size: owner && owner.size != null ? owner.size : 16 }),
+        ),
+      );
+      ctx.slots.inject("main", () =>
+        ctx.slots.register(
+          { name: "main", key: "prompt-board-canvas", locale: CANVAS_NS },
+          CanvasPage,
+        ),
       );
     }
 

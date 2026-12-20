@@ -890,18 +890,34 @@ async function rebuildMetaIfStale() {
   const metaMtime = await mtimeOf(metaPath);
   if (!metaMtime) return { rebuilt: false, reason: "meta 不存在，等构建脚本生成" };
 
-  // 扫被监听目录顶层：任一 .json 比 meta 新 = 快照过期
+  // 快照过期判据：state/workflows.json 或任一源工作流文件比 meta 新。
+  // 2026-12-20 修正：旧实现只看 WF_DIRS 顶层 .json——漏了 workflows.json 本身，
+  // 也漏了自建工作流库的子目录（工作流库/Qwen/*.json 等，允许向下走一层）。
+  // 结果：改了子目录里的工作流、sync 重写了 workflows.json，meta 仍判「最新」不重建，
+  // label/notes/status 永远停在旧快照（12-sam-auto-inpaint-fast 的 ·不可用 就是这么留住的）。
   let newest = 0;
   let newestFile = "";
+  const noteNewest = async (p) => {
+    const mt = await mtimeOf(p);
+    if (mt > newest) { newest = mt; newestFile = p; }
+  };
+  await noteNewest(WF_FILE());
+  const ONE_LEVEL_WF_DIR = /(?:user[\\/]default[\\/]workflows|工作流库)[\\/]?$/i;
   for (const dir of WF_DIRS()) {
-    try {
-      const names = await readdir(dir);
-      for (const name of names) {
-        if (!/\.json$/i.test(name)) continue;
-        const mt = await mtimeOf(join(dir, name));
-        if (mt > newest) { newest = mt; newestFile = join(dir, name); }
+    let names = [];
+    try { names = await readdir(dir); } catch { continue; /* 目录不存在，跳过 */ }
+    for (const name of names) {
+      const full = join(dir, name);
+      if (/\.json$/i.test(name)) { await noteNewest(full); continue; }
+      if (!ONE_LEVEL_WF_DIR.test(String(dir))) continue;
+      let children = [];
+      try { children = await readdir(full, { withFileTypes: true }); } catch { continue; }
+      for (const ent of children) {
+        if (!ent || !ent.isFile()) continue;
+        if (!/\.json$/i.test(ent.name) || /\.bak/i.test(ent.name)) continue;
+        await noteNewest(join(full, ent.name));
       }
-    } catch { /* 目录不存在，跳过 */ }
+    }
   }
   if (newest <= metaMtime) return { rebuilt: false, reason: "快照是最新的" };
 
@@ -1108,7 +1124,7 @@ function fixLoraSlashes(wf) {  for (const node of Object.values(wf)) {
  * 按工作流索引里的字段映射把用户输入写进工作流。
  * 索引条目字段缺省时对应步骤自动跳过，不报错。
  */
-function patchWorkflow(wf, entry, payload) {
+export function patchWorkflow(wf, entry, payload) {
   const skipped = [];
   /**
    * 写一个输入键。
@@ -2188,6 +2204,86 @@ export function apply(ctx, config) {
       }
     };
   }, "prompt-board:refimage");
+
+  // 画布升级（v0.4.0）：双模式画布 + 独立出图队列（agent 优先 + 公平上限）。
+  // 只追加 /prompt-board/canvas/* 新路由；旧画板的 22 条路由与前端入口一律不动。
+  //
+  // 用动态 import 而不是顶层静态 import：画布模块是新加的，万一它自身有语法/加载
+  // 问题，静态 import 会让整个 index.js 加载失败——旧画板连带全挂。动态 import 失败
+  // 只丢画布，旧画板照常。这也是旧代码对 progress/sync 的同一套「可选增强」写法。
+  ctx.effect(() => {
+    let disposed = false;
+    let offs = [];
+    let svc = null;
+
+    import("./lib/canvas-routes.js")
+      .then((m) => {
+        if (disposed || !m || typeof m.createCanvasService !== "function") return;
+        svc = m.createCanvasService({
+          rawConfig: config,
+          stateDir: DATA_DIR,
+          pluginDir: HERE,
+          helper: {
+            sendJson,
+            fail,
+            replyBodyError,
+            readJsonBody,
+            sameOriginAllowed,
+            comfyUrl,
+            comfyAlive,
+            readJsonFile,
+            patchWorkflow,
+            getComfyBaseUrl: () => CFG.comfyUrl,
+            // 画布 /boot 复用宿主 env-probe 的参数（对齐 /env 路由 2040-2053）。
+            // 用 getter 跟随 CFG 热改：以前画布只传 comfyUrl + skipModels，
+            // env-probe 把空 workflowIndex 当成「真没有工作流」误报，
+            // hasWorkflowMeta 恒为 undefined 导致「缺体检数据可补跑」的提示永不出现。
+            // workflowDirs 同时作为 /canvas/workflow 路径穿越校验的白名单。
+            getCanvasContext: () => ({
+              comfyInputDir: CFG.comfyInputDir,
+              workflowDirs: Array.isArray(CFG.workflowDirs) ? CFG.workflowDirs.slice() : [],
+              rootCandidates: COMFY_ROOT_CANDIDATES,
+            }),
+            // 复用旧插件的实时工作流扫描（lib/sync.js 的 SYNCER）：
+            // 画布不自己扫目录，只在用户点「刷新」时催它重扫一遍。
+            rescanWorkflows: async () => {
+              const s = SYNCER;
+              if (!s || typeof s.refresh !== "function") return { ok: false, reason: "sync_unavailable" };
+              try {
+                await s.refresh();
+                return { ok: true };
+              } catch (e) {
+                return { ok: false, reason: String((e && e.message) || e) };
+              }
+            },
+            // 复用旧插件的 env-probe（ComfyUI 版本 / 显存 / 模型目录探测）。
+            probeEnvironment,
+          },
+          logger: ctx.logger || null,
+        });
+        for (const route of svc.routes()) {
+          try {
+            offs.push(ctx.webServer.register(route, `prompt-board:canvas:${route.path}`));
+          } catch { /* 重复路由：保留先注册的那条 */ }
+        }
+      })
+      .catch((e) => {
+        if (typeof ctx.logger?.warn === "function") {
+          ctx.logger.warn(`prompt-board 画布模块加载失败（旧画板不受影响）：${String(e?.message || e)}`);
+        }
+      });
+
+    return () => {
+      disposed = true;
+      const registered = offs;
+      offs = [];
+      for (const off of registered) {
+        try { off(); } catch { /* 已卸载 */ }
+      }
+      try { if (svc) svc.dispose(); } catch { /* 已释放 */ }
+      svc = null;
+    };
+  }, "prompt-board:canvas");
 }
 
 export const inject = ["webServer"];

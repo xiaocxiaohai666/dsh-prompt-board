@@ -80,6 +80,8 @@ function widgetOrder(oi, type) {
     const spec = specOf(oi, type, key);
     if (!spec) continue;
     const [t, opt] = spec;
+    // UI 展示型只读控件（如 ResolutionSelector.preview / RESOLUTION_PREVIEW）不进 API、不占位
+    if (opt && (opt.ratio_widget !== undefined || String(t) === "RESOLUTION_PREVIEW")) continue;
     if (opt && opt.forceInput === true) continue;
     // AUTOGROW 是一组连线口，不是 widget
     if (String(t).includes("AUTOGROW")) continue;
@@ -90,6 +92,46 @@ function widgetOrder(oi, type) {
     if (!isWidget) continue;
     out.push(key);
     if (SEED_WIDGETS.has(key)) out.push("__control_after_generate__");
+  }
+  return out;
+}
+
+/**
+ * 取一个节点的 widget 输入值（位置数组优先，动态组合节点回退 named）。
+ * 与 lib/canvas-uiapi.js 的 widgetInputsOf 保持同一判据：
+ * ComfyUI 前端只认 widgets_values 位置数组；named 只在动态组合节点或位置缺键时兜底。
+ */
+function widgetInputsOf(n, type, oi) {
+  const out = {};
+  const wv = n.widgets_values;
+  const named = n.widgets_values_named;
+  const hasNamed = named && typeof named === "object" && !Array.isArray(named);
+  const hasTypeInfo = hasType(oi, type);
+  const order = hasTypeInfo ? widgetOrder(oi, type) : null;
+  const dynamicCombo = hasTypeInfo && [...keysOf(oi, type, "required"), ...keysOf(oi, type, "optional")]
+    .some((key) => {
+      const spec = specOf(oi, type, key);
+      return Boolean(spec && String(spec[0] || "").includes("DYNAMICCOMBO"));
+    });
+  if (hasNamed && (dynamicCombo || !order || !Array.isArray(wv))) {
+    for (const [k, v] of Object.entries(named)) out[k] = v;
+    return out;
+  }
+  if (order && Array.isArray(wv)) {
+    order.forEach((key, i) => {
+      if (key === "__control_after_generate__") return;
+      if (i < wv.length) out[key] = wv[i];
+    });
+    if (hasNamed) for (const [k, v] of Object.entries(named)) if (!(k in out)) out[k] = v;
+    return out;
+  }
+  if (hasNamed) {
+    for (const [k, v] of Object.entries(named)) out[k] = v;
+    return out;
+  }
+  if (wv !== undefined && wv !== null && !Array.isArray(wv)) {
+    const only = (n.inputs || []).filter((x) => x.widget);
+    if (only.length === 1) out[only[0].name] = wv;
   }
   return out;
 }
@@ -226,30 +268,7 @@ function uiToApi(ui, oi) {
 
       // 普通节点
       const id = prefix + String(n.id);
-      const inputs = {};
-      const wv = n.widgets_values;
-      const named = n.widgets_values_named;
-
-      // 优先用 widgets_values_named：它是带键名的权威映射。
-      // widgets_values 是不带键名的位置数组，遇到 COMFY_DYNAMICCOMBO_V3 这类
-      // 「一个 widget 展开成多个子键」的节点，按位置对齐必然错位
-      // （实测 TextGenerate 的 0.95 被写给了 mtp）。named 有就直接用。
-      if (named && typeof named === "object" && !Array.isArray(named)) {
-        for (const [k, v] of Object.entries(named)) {
-          inputs[k] = v;
-        }
-      } else {
-        const order = hasType(oi, type) ? widgetOrder(oi, type) : null;
-        if (order && Array.isArray(wv)) {
-          order.forEach((key, i) => {
-            if (key === "__control_after_generate__") return;
-            if (i < wv.length) inputs[key] = wv[i];
-          });
-        } else if (wv !== undefined && wv !== null && !Array.isArray(wv)) {
-          const only = (n.inputs || []).filter((x) => x.widget);
-          if (only.length === 1) inputs[only[0].name] = wv;
-        }
-      }
+      const inputs = widgetInputsOf(n, type, oi);
 
       // 连线口覆盖 widget 值
       for (const inp of n.inputs || []) {
