@@ -57,7 +57,7 @@
 | **② 底模** | 底模家族下拉、模板下拉（同一家族内的模板）、模型文件下拉；下方只读显示该家族的加载器 / CLIP / VAE；家族标记不可用或文件缺失时提示 |
 | **③ LoRA** | 已选 LoRA 列表（显示名 + 权重输入 0–2 + × 移除）；「+ 添加 LoRA」跳到右侧「LoRA」页；未选时提示去右侧点选 |
 | **④ 采样** | 尺寸预设（832×1216 / 1216×832 / 1024×1024 / 512×512）、宽/高、步数、CFG、种子（旁边 🎲 按钮一键设回 `-1`）、降噪、采样器、调度器 |
-| **⑤ 输出** | 文件名前缀（默认 `pbx_`）；「最近任务」状态（来源 user/agent、状态、进度条、label）、失败原因、结果缩略图（点开新标签看原图，走旧 `/prompt-board/img` 代理） |
+| **⑤ 输出** | 文件名前缀（默认 `pbx_`）；「最近任务」状态（来源 user/agent、状态、进度条、label）、失败原因、混合媒体结果：图片（点开看大图）、视频（原生 `<video controls>`）、音频（原生 `<audio controls>`）、3D 模型（`.glb` 点开可关闭的预览弹层，其余扩展名/解析失败降级为文件名 + 下载链接 + 「暂不支持预览」），统一走旧 `/prompt-board/img` 代理 |
 
 「最近任务」优先显示**你自己正在运行**的任务；否则显示最近一条完成/失败的任务；都没有时显示正在跑的 agent 任务（agent 的任务也会显示在这里）。
 
@@ -205,6 +205,7 @@
 | 导出工作流 JSON | 工具栏「导出工作流」下载 UI 格式的 ComfyUI 工作流（`pb-canvas-<时间戳>.json`，含节点、连线、控件值与 `definitions` 透传）；文件可再被「导入 JSON」读回，也可拿到 ComfyUI 原生界面打开（回导未做真机验证） |
 | 导出 API JSON | 工具栏「导出 API JSON」：前端把图归一成 UI 格式发给 Host `/canvas/convert` 转换，下载 API prompt（`pb-canvas-api-<时间戳>.json`）；转换时的 warning 会显示在页面顶部通知里 |
 | 运行 | 顶栏「▶ 运行」：要求图里至少有一个节点（否则提示「画布是空的」）；不要求填正向提示词 |
+| 媒体输出预览 | 底部出图条与快捷画布「⑤ 输出」都读队列的 `job.media`（图片 / 视频 / 音频 / 3D 模型混合排列，每项带类型标签与文件名 `title`，旧快照没有 `media` 时自动从 `job.images` 推导）。视频 `<video controls preload="metadata" playsinline>`、音频 `<audio controls preload="metadata">` 直接播；3D 模型 `.glb` 点开弹层预览——**手写的最小 GLB(glTF 2.0 二进制) 解析 + WebGL 渲染**，不依赖任何 CDN/外部库：解析 JSON/BIN 块、scene/node 层级（`matrix` 或 TRS）、primitive 的 `POSITION/NORMAL/indices`，没有法线按面法线算并双面渲染；支持拖动旋转、滚轮缩放、关闭按钮/Esc/点遮罩关闭。`.obj/.fbx/.stl/.ply/.usd` 等或解析失败显示「暂不支持预览 / 模型解析失败」+ 文件名 + 下载链接，不抛未捕获异常 |
 
 **提示信息（notice）**：画布的报错/警告/提示显示为**画布主区（左侧大块区域）底部居中的悬浮 toast**，不插在布局流里、不压顶栏与右侧栏，也不会把画布往下挤。最多同时 3 条；同一句提示（同类型同文案）重复触发时合并为 `×N` 计数并重置计时；`info` 3 秒 / `warn` 6 秒 / `error` 15 秒**自动消失**（不需要手动点关闭）；想立刻消掉可以点一下提示本体，或点右上角加大的 `×`（24px 点击区）；超出 3 条时**优先淘汰最旧的 info/warn**，全是 error 时才淘汰最旧 error。
 
@@ -255,7 +256,7 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 
 - 快捷画布链路更短：`state` → `POST /canvas/run { mode:"quick", state }` → Host 的 `buildQuickPrompt()` 按家族模板生成 API prompt → 入队。
 - 节点库来自缓存或不可用时，全功能运行/转换会附带 warning「节点库来自缓存/不可用，转换可能不完整」。
-- 运行后进度、结果、取消都在底部**队列条**与快捷画布的「⑤ 输出」卡片里看（出图预览复用旧 `/prompt-board/img` 代理）。
+- 运行后进度、结果、取消都在底部**队列条**与快捷画布的「⑤ 输出」卡片里看（图片/视频/音频/3D 预览统一复用旧 `/prompt-board/img` 代理；媒体数量文案显示「个输出」）。
 - **资产工作栏（右侧栏「资产」tab，快捷/全功能都有）**：网格展示**最近完成的出图**，点开看大图（灯箱）。数据源是旧插件的 `GET /prompt-board/live`（ComfyUI history 的最近完成项），所以**画布、旧画板、外部任务**出的图都收进来，按 `promptId + filename` 去重；每张带来源标签、完成时间、工作流名与正向提示词。除浏览外还能：**按来源筛选**（全部 / 我的 / Agent / 外部）、**「用作参考图」**（把这张写进全功能画布第一个 `LoadImage` 节点的 image 控件；不在全功能画布或没有 LoadImage 节点会提示）、**下载**（`<a download>`）。刷新按钮重新拉 `/live`。
 - **空白画布也能直接出图**：「✦ 载入启动工作流」→ `GET /prompt-board/canvas/starter?family=<当前底模家族>` → Host 调 `buildQuickPrompt()` 生成一条 t2i 工作流（默认 `krea2`，出图最快；可带 `prompt` 提示词）→ 前端 `canvasApiToGraph()` 转成可见节点图 → 顶栏「▶ 运行」走 §3.4 的全功能链路出图。所以空白画布不再是"只能看、不能动"。
 
@@ -273,7 +274,7 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 - **子图可视化展开**：子图实例在画布上以「未知节点」只读展示（只读显示它已有的控件值），不能进到子图内部编辑；但 `definitions` 会原样透传，运行与导出 API 时由 Host 的 `uiToApi` 展开子图（实例 id 作前缀，`-10` 外部输入、`-20` 子图输出按定义解析）。
 - **Reroute / PrimitiveNode / Note 等纯 UI 节点的图形化编辑**：它们不在普通执行节点库里，画布上作为未知节点只读展示；转 API 时由 Host 处理（`Note` / `MarkdownNote` / `Reroute` / `PrimitiveNode` / `ImageCompare` / `Painter` / `PreviewBridge` / `MaskPreview` 跳过；`PrimitiveNode` 的字面量直接写进下游输入；依赖浏览器内存编辑器状态的节点整体丢弃并记 warning）。
 - **节点外观类功能**：节点分组框、颜色、自定义标题编辑、Note 的可视化便签、节点尺寸调整；节点卡片固定宽 260px。画布也不渲染 ComfyUI 的节点皮肤。
-- **视频工作流、依赖官方前端私有控件的长尾扩展节点**：没有专门适配与验证；节点按 `/object_info` 的普通控件展示，是否可用取决于该节点的控件是否被画布支持，拿不准请走「在 ComfyUI 打开」。
+- **视频/音频/3D 工作流的节点适配**：输出预览已支持（见 §3.1，队列按 `outputs` 的 `images/gifs/videos/audio/3d` 等已知键 + 扩展名/`animated` 标记/`format` 归类，未知键里带 `filename+subfolder` 的媒体数组也按扩展名收）；但工作流本身仍按 `/object_info` 的普通控件展示，没有为具体扩展节点的私有控件做专门适配与逐一真机验证，拿不准请走「在 ComfyUI 打开」。
 - **全功能画布里的模板/快捷参数面板**：底模、LoRA、词库页只服务于快捷画布；全功能画布有「载入启动工作流」这一条按家族生成文生图节点的入口（见 §3.1），其余用节点库/已存工作流/拖入或导入 JSON、或载入启动工作流后改参数。
 - **全功能画布的词库**：点词仍写进快捷画布的正/负向框（见 §2.5），不会直接改节点里的文本控件。
 
@@ -296,7 +297,7 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 | 4 | **公平上限 `maxAgentBurst`（默认 3）** | **只要有用户任务在等待**：连续派发 3 个 agent 任务后，下一次派发**必须**取 1 个用户任务（即使 agent 队列仍非空），随后计数清零重新开始。**没有用户任务等待时 agent 不受限**。设成 `0` 表示有用户等待时始终优先用户 |
 | 5 | **外部任务避让** | 调度器每次派发前先查 ComfyUI `/queue`：只要队列里出现任何**不属于本队列当前 running 任务**的 promptId（agent 直连 8188、旧画板 `/run`、ComfyUI 网页端提交），就视为外部任务，**不把排队中的任务提前塞进 ComfyUI**，等 ComfyUI 队列里只剩自己的任务或清空；此时队列条显示「外部任务占用中」。已在 ComfyUI 里的外部任务无法被 agent 优先/公平上限约束 |
 | 6 | **提交失败区分** | 网络失败/连不上：任务留在 queued 并记 `lastError`，下一轮重试（不丢任务）；ComfyUI 明确拒绝（HTTP 非 2xx）：标 `error` + `comfy_rejected`，不无限重试；HTTP 200 但没有 `prompt_id`：标 `error` + `comfy_no_prompt_id` |
-| 7 | **完成对账** | 运行中轮询 `/queue`；`promptId` 还在队列里就保持 running；不在队列里就查 `/history/{promptId}`：有输出图 → `done` + 图列表；`status=error` 或 `execution_error` → `error` + `comfy_error`；连续 2 个 tick 在 `/queue` 与 `/history` 都找不到 → `lost` + `job_lost` |
+| 7 | **完成对账** | 运行中轮询 `/queue`；`promptId` 还在队列里就保持 running；不在队列里就查 `/history/{promptId}`：有输出 → `done` + `media` 媒体列表（`kind: image/video/audio/model3d`；`images` 只保留图片类以兼容旧代码）；`status=error` 或 `execution_error` → `error` + `comfy_error`；连续 2 个 tick 在 `/queue` 与 `/history` 都找不到 → `lost` + `job_lost` |
 | 8 | **上限** | 等待队列（pending）上限 **20** 条（running 与最近完成不算在内），满了新提交回 `429 queue_full` |
 
 补充：
@@ -332,10 +333,10 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 ### 4.5 持久化与重启恢复
 
 - 队列每次变化都落盘到 **`stateDir/canvas-queue.json`**（先写临时文件再 rename；写失败只 warn，不影响运行）。
-- 文件内容：`{ version: 1, jobs: [...], recent: [...], consecutiveAgent, savedAt }`；`jobs` 里是 running 与 pending（带完整 `apiPrompt` 以便恢复后继续提交），`recent` 最多 20 条终态（不带 `apiPrompt`）；`consecutiveAgent` 也一起保存。
+- 文件内容：`{ version: 1, jobs: [...], recent: [...], consecutiveAgent, savedAt }`；`jobs` 里是 running 与 pending（带完整 `apiPrompt` 以便恢复后继续提交），`recent` 最多 20 条终态（不带 `apiPrompt`）；`consecutiveAgent` 也一起保存。任务上的 `media` 数组（`{kind, filename, subfolder, type}`，单任务最多 64 条、filename/subfolder 截断 512 字符、type 截断 32 字符、同一文件去重并保留更具体 kind）随快照/序列化/恢复一起走；旧 state 文件没有 `media` 时自动从 `images` 推导为 `kind:"image"`。
 - 重启后恢复流程：读文件（损坏/格式异常 → 忽略并重建，记一条 warn）→ 只允许一个 running（多出来的降级为 queued）→ **启动对账**：
   - 恢复的 running 仍在 ComfyUI `/queue` 里 → 保持 running 继续跟踪；
-  - 不在 `/queue` 但 `/history` 有记录 → 直接结算（`done` / `error`，带出图）；
+  - 不在 `/queue` 但 `/history` 有记录 → 直接结算（`done` / `error`，带 `media` 媒体列表）；
   - `/queue` 与 `/history` 都没有 → 标 `lost`（`job_lost`）；
   - ComfyUI 离线 → 保持原状，等下一轮 ticker 再对账。
 - 等待中的任务恢复后继续排队，等 ComfyUI 空闲按同样规则派发。
@@ -400,10 +401,10 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 | GET | `/prompt-board/canvas/quick-template?id=<工作流 id>` | 快捷画布「工作流模式」：分析一条已存工作流，返回可编辑字段与当前值 | `ok`、`id`、`name`、`label`、`kind`、`baseModel`、`family`、`notes[]`、`supports{prompt,negative,seed,steps,cfg,size,prefix,lora,model,sampler,scheduler,denoise}`、`values{prompt,sampler,refs[],loras[],model{current,nodeId,key,options[]},prefix}`、`warnings[]`；缺 id `400 missing_workflow_id`；找不到 `404 workflow_not_found`；UI 格式 `400 workflow_ui_format`；文件缺失 `404 workflow_file_missing` |
 | POST | `/prompt-board/canvas/convert` | 把前端节点图（UI 格式）转成 API prompt（导出 API JSON 用） | 请求 `{graph}`；`ok`、`api`、`warnings[]`；缺图 `400 missing_graph`、转换失败 `400 convert_failed`、请求体上限默认 `maxBodyBytes` |
 | POST | `/prompt-board/canvas/run` | 提交任务入队（用户/agent 共用） | 请求 `{source?, mode?, state?, graph?, label?}`；`ok`、`job:{jobId,status,position?,source,label}`、`warnings[]`、`queue`；`mode` 缺省时有 `state` 按 quick、有 `graph` 按 full；请求体上限 8 MiB |
-| GET | `/prompt-board/canvas/queue` | 读队列快照 | `ok` + 快照：`updatedAt`、`comfyUrl`、`running`、`pending[]`、`recent[]`、`counts:{queued,agentQueued,userQueued}`、`waitingExternal`、`fairness:{maxAgentBurst,consecutiveAgent}`、`lastError?` |
+| GET | `/prompt-board/canvas/queue` | 读队列快照 | `ok` + 快照：`updatedAt`、`comfyUrl`、`running`、`pending[]`、`recent[]`（running/recent 项带 `images` 与 `media`）、`counts:{queued,agentQueued,userQueued}`、`waitingExternal`、`fairness:{maxAgentBurst,consecutiveAgent}`、`lastError?` |
 | POST | `/prompt-board/canvas/cancel` | 取消任务 | 请求 `{jobId}`；`ok`、`canceled:true`、`job`、`queue`；失败 `400 missing_job_id` / `404 unknown_job` / `409 not_running` / `502 cancel_unsupported` / `500 cancel_failed` |
 
-`running` 快照：`{jobId, source, label, status, promptId, createdAt, startedAt, progress, images, warnings?}`；`pending` 项：`{jobId, source, label, position, createdAt, warnings?}`；`recent` 项：`{jobId, source, label, status, promptId, images, createdAt, startedAt, finishedAt, error?, errorCode?, meta?, warnings?}`。
+`running` 快照：`{jobId, source, label, status, promptId, createdAt, startedAt, progress, images, media, warnings?}`；`pending` 项：`{jobId, source, label, position, createdAt, warnings?}`；`recent` 项：`{jobId, source, label, status, promptId, images, media, createdAt, startedAt, finishedAt, error?, errorCode?, meta?, warnings?}`。`media` 每项为 `{kind:"image"|"video"|"audio"|"model3d", filename, subfolder, type}`；`images` 是其中 `kind:"image"` 的子集（旧代码/旧快照仍可只读 `images`）。
 
 旧的 22 条路由（`index.js` 15 条 + `lib/refimage.js` 7 条）路径与行为均未改动；加上画布 11 条，插件现在共注册 **33 条**路由。
 
@@ -422,7 +423,7 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 > | 词库 | `/prompt-board/library` | 画布「词库」页直接读它，不复制一份 |
 > | 参考图上传 | `/prompt-board/ref-import`（`source:"upload"`，dataUrl → 写进 ComfyUI `input/`，32MB 上限，png/jpg/webp 文件头校验） | `LoadImage` 节点上的「上传」按钮；传完把文件名写回节点控件 |
 > | 参考图选图 | `/prompt-board/poses` + `/prompt-board/pose-img`（姿势库，分类/分页）、`/prompt-board/attachments` + `/prompt-board/attachment-img`（对话附件）、`/prompt-board/refs` + `/prompt-board/ref-img`（ComfyUI input 目录）；姿势/附件选择走 `/prompt-board/ref-import` | 快捷画布工作流参考图槽位与全功能画布 `LoadImage` 的「选图」共用同一套三来源选择器与旧画板角色判据（姿势图→默认姿势库），不另起一套参考图库 |
-> | 出图代理 | `/prompt-board/img?filename=&subfolder=&type=` | 画布所有缩略图/大图都走它（含 `type=output`） |
+> | 出图/媒体代理 | `/prompt-board/img?filename=&subfolder=&type=` | 画布所有图片/视频/音频/3D 预览都走它（含 `type=output`）：透传 Range（视频/音频可拖进度），content-type 优先用 ComfyUI `/view` 的，缺失或泛型时按扩展名兜底（mp4/webm/flac/glb 等），206 原样带 `content-range`/`accept-ranges` |
 > | 进度跟踪 | `lib/progress-tracker`（WS + `/history` 兜底） | 队列的 `progress` 字段来自它；画布只做百分比渲染 |
 > | 节点 / LoRA 简介 | 随包 `data/canvas-descriptions.json`（1039 节点中文简介 + 224 分类中文标签 + 53 LoRA 简介；`stateDir/canvas-descriptions.json` 可整份覆盖） | Host 的 `/canvas/models` 给每枚 LoRA 挂 `desc`、`/canvas/boot` 返回 `nodeDescriptions` / `nodeCategories`；前端节点卡片、节点库、LoRA 页与快捷画布 LoRA 卡片显示 |
 >
@@ -543,9 +544,9 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 | 命令 | 验证什么 | 预期 |
 |---|---|---|
 | `node scripts/check-canvas-core.mjs` | `canvas-uiapi` / `canvas-templates` / `canvas-models` + catalog 的离线单测（模板状态→API、UI→API 转换、缓存 TTL/in-flight/降级、catalog 覆盖、与参考工作流全等、长尾控件 AUTOGROW/forceInput/自定义控件、Reroute 透传与 mode 2/4 旁路/静音、悬空引用不变量） | `结果：PASS 34 / FAIL 0`（本机有工作流库与 LoRA 目录时多跑静态一致性断言；没有则 SKIP，不算失败） |
-| `node scripts/check-canvas-queue.mjs` | 队列离线单测（假 ComfyUI：单飞、agent 优先、同通道 FIFO、公平上限、外部任务避让、取消、持久化恢复、对账、错误码、幽灵任务补偿、等待字段、savedAt/version/progress 校验、非图片输出边界） | `26 passed, 0 failed, 26 total` / `ALL PASS` |
+| `node scripts/check-canvas-queue.mjs` | 队列离线单测（假 ComfyUI：单飞、agent 优先、同通道 FIFO、公平上限、外部任务避让、取消、持久化恢复、对账、错误码、幽灵任务补偿、等待字段、savedAt/version/progress 校验、混合媒体输出分类/去重/上限/快照/持久化/旧 state 兼容） | `29 passed, 0 failed, 29 total` / `ALL PASS` |
 | `node scripts/check-canvas-routes.mjs` | 11 条画布路由的离线集成测试（假 helper + 真实队列模块，ComfyUI 地址指向不可达端口；boot 环境探测参数、工作流路径白名单、starter 启动工作流、节点/LoRA 简介、分类中文名、quick-template） | `RESULT 34 passed, 0 failed` |
-| `node scripts/check-canvas-features.mjs` | 新功能边界（简介数据契约、1039 节点全量中文、224 分类全中文、拖放 JSON / 清空画布 / 非 JSON 报错 / 节点库分组 / 连线与控件转输入口 / 提示条 / 最近提示等源码静态检查、资产工作要求、nodes 简介无 HTML、拖放大小/后缀白名单） | `RESULT 103 passed, 0 failed, 0 warned`（其中 1 项 SKIP：旧画板基线由 lead 另验） |
+| `node scripts/check-canvas-features.mjs` | 新功能边界（简介数据契约、1039 节点全量中文、224 分类全中文、拖放 JSON / 清空画布 / 非 JSON 报错 / 节点库分组 / 连线与控件转输入口 / 提示条 / 最近提示 / 视频·音频·3D 预览（canvasJobMedia、video/audio 元素、GLB 解析、WebGL、无 CDN、i18n 中英）等源码静态检查、资产工作要求、nodes 简介无 HTML、拖放大小/后缀白名单） | `RESULT 151 passed, 0 failed, 0 warned`（其中 1 项 SKIP：旧画板基线由 lead 另验） |
 | `node scripts/check-canvas-quick-wf.mjs` | 快捷画布工作流模式（quick-template 字段与错误码、workflows 摘要增强、真实 `patchWorkflow` 写 prompt/ref/lora/model/seed、run quick + workflowId 入队与拒绝码） | `RESULT 43 passed, 0 failed`（缺工作流库/workflows.json 时 SKIP） |
 | `node scripts/check-canvas-workflows.mjs --index` | 全功能画布「已存工作流 → 节点图 → UI 格式 → uiToApi」roundtrip 保真（镜像前端 `canvasApiToGraph` / `canvasBuildUiExport`，与在线或缓存的 object_info 比对） | `RESULT 50 passed, 0 failed`（工作流库 41 条 + 索引里 ComfyUI 目录的 API 条目 9 条；UI 格式跳过；无 object_info 时 SKIP） |
 | `node scripts/check-canvas-e2e.mjs` | 真机逐类出图（需要 ComfyUI 8188 + 工作流库：i2i / edit / pose / inpaint / upscale / multistage 各跑一条，经转换后提交，验证出图并报告产物路径） | 全量 `RESULT 6 passed, 0 failed`（约 10 分钟；支持 `--only=tag`、`--timeout=` 默认 600 秒；ComfyUI 离线时 SKIP）。本轮 6 类已用手工 runner 全部真机跑通；脚本自身用 `--only=upscale` 实测 PASS |
@@ -562,7 +563,7 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
   - **全功能画布逐类真机**（API prompt 经 `uiToApi` 同链路、ComfyUI 8188）：`i2i-krea`（Krea2 图生图 62s）、`upscale`（Remacri 4K 16s）、`edit-qwen`（Qwen 编辑 305s）、`pose-qwen`（Qwen 姿势参考 ~350s，轮询超时但图已产出）、`inpaint-qwen`（Qwen 局部重绘 171s）、`3stage-krea`（Krea2 三阶段 90s）——6 类各出 1 张图、0 个非图片输出。产物留在 ComfyUI 输出目录（`krea_i2i_00002_`、`qwen_edit_00004_`、`posekit_photo_00001_`、`qwen_inpaint_00003_`、`DSH/34-upscale-4k_0000*_`、`krea3s_00002_`）。
   - **快捷画布工作流模式真机**（走 Host 服务 + 真实队列 + patchWorkflow）：`34-upscale-remacri`（16s）与 `11-krea-i2i`（62s，含参考图 `photo_ref.png`/提示词/LoRA 权重/seed 修补）均 `status=done` 并拿到图，产物 `34-upscale-4k_0000*_` / `krea_i2i_00003_`（ComfyUI 输出目录）。
 - **真机取消在途 + 排队顺序（2026-12-20）**：用真实队列服务 + 真实 ComfyUI 8188 跑了一轮 17 项断言全过：① 提交慢任务 A 运行中，再提交用户 B 与 agent C —— pending 顺序为 **C（agent）在 B（user）前**；② 取消在途 A（`POST /canvas/cancel`）返回 200 `canceled:true`，A 进 recent 且 `status=canceled`，ComfyUI 队列里它的 prompt 确实消失；③ A 取消后自动派发 C（agent 优先），C 跑完才轮到 B，C/B 都正常出图；④ 全程 ComfyUI `queue_running` 始终 ≤1（无并发）；⑤ 取消排队中的 E → 从 pending 移除并进 recent(canceled)；收尾取消在途 D 成功。
-- **仍未逐一点验**：视频/音频/3D 输出（画布只收 `images`，已用队列单测钉住边界）；UI 格式工作流的嵌套子图转换仍有已知悬空引用（见 §10）。
+- **仍未逐一点验**：视频/音频/3D 输出的真机工作流（队列已把产物汇总到 `media`，出图条/快捷输出已支持视频、音频、`.glb` 3D 预览，但本轮未在真机跑这三类工作流，只做了离线队列单测与前端静态断言）；UI 格式工作流的嵌套子图转换仍有已知悬空引用（见 §10）。
 
 ### 9.1 发版前真机回归清单（约 5 分钟）
 
@@ -578,6 +579,9 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 - [ ] **清空画布**：点「清空画布」→ 确认框可取消；确认后节点/连线清空、提示「画布已清空」；清空后加节点从 1 开始、再拖同一个 JSON 能重新导入；启动工作流载入中不会清空；运行中的任务不被取消。
 - [ ] **断网/宿主重启**：点运行/刷新工作流/取消出现「连不上宿主」中文提示；「最近提示」里有记录。
 - [ ] **出图库用作参考图**：选一张出图 → 提示正在导入 → 目标 `LoadImage.image` 变成 `ref_*.png` 且 input 目录有该文件。
+- [ ] **媒体输出预览**：跑视频节点（PreviewVideo/SaveVideo/VHS_VideoCombine）、音频节点、3D 节点（SaveGLB）各一次 → 底部出图条与快捷画布⑤出现 `<video controls>` / `<audio controls>` / 3D 文件卡片；每项带类型标签，计数文案是「个输出」而不是「张图」；视频/音频能播放且可拖进度（`/prompt-board/img` 返回正确 content-type，支持 Range 时回 206）。
+- [ ] **3D 预览**：点 `.glb` 卡片打开弹层 → 拖动旋转、滚轮缩放正常；点 `×` / 按 Esc / 点遮罩均可关闭且不阻塞出图条；`.obj/.fbx/.stl` 或损坏 `.glb` 显示「暂不支持预览」/「模型解析失败」+ 文件名 + 下载链接，控制台无未捕获异常。
+- [ ] **旧快照兼容**：用 Playwright `page.route("**/prompt-board/canvas/queue", ...)` 返回只有 `recent[].images`、没有 `media` 的伪造快照 → 出图条仍按图片显示；再返回含 `media`（image/video/audio/model3d）的快照 → 四类元素都渲染。
 - [ ] **撤销/重做**：加节点 → Ctrl+Z 撤销 → Ctrl+Y 重做；顶栏 `↶/↷` 同效；在输入框里按 Ctrl+Z 用的是浏览器自带撤销（不会撤销整张图）；载入工作流后 Ctrl+Z 能回到上一张图。
 - [ ] **节点模式/改名/改色**：点标题栏 `●` 循环出静音/旁路/正常，运行后查看是否带 warning；双击标题改名；点 `◐` 换色；导出的工作流里 `title` 是改过的显示名但不影响出图。
 - [ ] **多标签隔离**：同一浏览器开两个画布标签，A 加节点，B 看自己的图；刷新各自状态还在；「最近提示」关标签再开仍能看到历史。
@@ -589,7 +593,8 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 **当前版本未支持 / 未做**：
 
 - **全功能画布是 MVP**，边界见 §3.5：没有节点旁路/静音开关、没有多选/框选、没有撤销/重做、没有节点分组/颜色/标题编辑；子图、Reroute、Primitive、Note 不做可视化编辑（只读展示 + 转换时由 Host 处理）。`LoadImage` 上传已支持（走旧插件 `ref-import`）。
-- **子图可视化暂不做**：`definitions` 透传、由 Host 的 `uiToApi` 展开；画布上只显示子图实例为只读未知节点。视频类与依赖官方前端私有控件的扩展节点也未专门验证。
+- **子图可视化暂不做**：`definitions` 透传、由 Host 的 `uiToApi` 展开；画布上只显示子图实例为只读未知节点。依赖官方前端私有控件的长尾扩展节点未专门验证。
+- **媒体预览的已知限制**：3D 预览只支持 `.glb`（glTF 2.0 二进制；POSITION/NORMAL/indices、node matrix/TRS；不支持贴图/材质/动画/蒙皮/Draco/meshopt），`.gltf` 外部资源与 `.obj/.fbx/.stl/.ply/.usd` 等降级为下载链接；单任务 `media` 上限 64 条，GLB 预览上限 24 万顶点/25 万三角形（超出显示解析失败，不崩）；媒体分类靠已知输出键 + 扩展名 + `animated` + `format`，无法识别的未知扩展名会被丢弃。资产工作栏（旧 `/prompt-board/live` 数据源）仍只列 `images`，视频/音频/3D 只在画布出图条与快捷画布⑤预览。
 - **旧画板按钮不进队列**：旧 `/prompt-board/run` 保持直连；旧画板提交的任务以及 agent 直连 8188、ComfyUI 网页端提交的任务都只被当作「外部任务」避让，不受 agent 优先/公平上限约束。旧画板浮层仍只能提交 API 格式工作流，画布不受此限（UI 格式可载入编辑、转换再运行）。
 - **没有注册 DSH 工具/命令**：agent 提交走 `POST /prompt-board/canvas/run`（`source:"agent"`）；计划里的 `canvas_run` 工具、模板/预设管理（`preset` 路由）**当前版本未支持**。
 - **快捷画布**：内置模板仍只有 4 个家族文生图；但「工作流库」模式已覆盖全部已存 API 工作流（i2i / 编辑 / 局部重绘 / 放大 / 姿势 / 多阶段），支持参考图槽位选图/上传、提示词/采样参数/尺寸/前缀/LoRA 权重/同家族底模/采样器/降噪。**不能**在快捷模式里新增/删除节点、改连线、换节点类型或换 LoRA 文件（要改结构用全功能画布）；UI 格式工作流不进快捷选择器。
@@ -618,14 +623,14 @@ POST /prompt-board/canvas/run  { source: "user", mode: "full", graph, label }
 | `data/canvas-catalog.json` | 新增 | 随包 catalog：4 家族、53 枚 LoRA 分组与兼容归属、`loraOverrides`、采样器/调度器离线兜底 |
 | `data/canvas-descriptions.json` | 新增 | 节点中文简介（1039 个节点类型全覆盖）+ 224 个分类中文标签 + LoRA 一句话简介（53 枚，实测/文件名推断标注） |
 | `scripts/check-canvas-core.mjs` | 新增 | 画布核心库 + catalog 离线自检（34 PASS；含长尾控件与悬空引用） |
-| `scripts/check-canvas-queue.mjs` | 新增 | 队列离线自检（26 PASS） |
+| `scripts/check-canvas-queue.mjs` | 新增 | 队列离线自检（29 PASS；含混合媒体分类/去重/上限/恢复） |
 | `scripts/check-canvas-routes.mjs` | 新增 | 11 条路由离线集成自检（34 PASS） |
-| `scripts/check-canvas-features.mjs` | 新增 | 新功能边界自检（25 PASS） |
+| `scripts/check-canvas-features.mjs` | 新增 | 新功能边界自检（151 PASS；含视频/音频/3D 预览静态契约） |
 | `scripts/check-canvas-quick-wf.mjs` | 新增 | 快捷画布工作流模式离线自检（43 PASS） |
 | `scripts/check-canvas-workflows.mjs` | 新增 | 已存工作流转换 roundtrip 回归（`--index` 156 PASS；`apiToGraph`/`buildUiExport`/`canonicalize` 可复用） |
 | `scripts/check-canvas-e2e.mjs` | 新增 | 全功能画布逐类真机出图 e2e（需 ComfyUI + 工作流库，6 类工作流；`--only=` 可选） |
 | `docs/CANVAS.md` | 新增 | 本文 |
-| `client.js` | **追加** | 画布组件（`CanvasPage` / 快捷画布（含工作流库模式、参考图卡片）/ 全功能画布 / 资产栏 / 侧栏面板 / 队列条）、`pbx-` 前缀 CSS、`prompt-canvas` locale、错误码文案 `CANVAS_ERR_TEXT`；`apply` 末尾注册 `sidebar.panellist`（order 2）与 `main`（key `prompt-board-canvas`）。旧画板代码未改 |
+| `client.js` | **追加** | 画布组件（`CanvasPage` / 快捷画布（含工作流库模式、参考图卡片）/ 全功能画布 / 资产栏 / 侧栏面板 / 队列条 / 混合媒体列表与手写 GLB+WebGL 3D 预览弹层）、`pbx-` 前缀 CSS、`prompt-canvas` locale、错误码文案 `CANVAS_ERR_TEXT`；`apply` 末尾注册 `sidebar.panellist`（order 2）与 `main`（key `prompt-board-canvas`）。旧画板代码未改 |
 | `index.js` | **追加** | `patchWorkflow` 加 export 并注入 canvas helper；`apply` 末尾新增 `ctx.effect` 调 `createCanvasService({ rawConfig, stateDir, pluginDir, helper, logger })` 并注册 11 条路由；旧 `routeSpecs` 与旧路由不动 |
 | `package.json` | 修改 | `version` → `0.5.0`；`files` 增加 `data/canvas-catalog.json`、`data/canvas-descriptions.json`（`lib`/`scripts`/`docs` 整目录本就包含） |
 | `README.md` | 修改 | 增加「画布（v0.5.0）」小节、更新路由数与相关说明 |

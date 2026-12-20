@@ -4087,18 +4087,33 @@ window.__ModuleLoader__.load({
       ["sampler.presets", "尺寸预设", "Size presets"],
       ["output.title", "输出", "Output"],
       ["output.prefix", "文件名前缀", "Filename prefix"],
-      ["output.none", "还没有出图。填好提示词点「运行」。", "No images yet. Write a prompt and press Run."],
+      ["output.none", "还没有输出。填好提示词点「运行」。", "No output yet. Write a prompt and press Run."],
       ["output.running", "运行中", "running"],
       ["output.done", "完成", "done"],
       ["output.error", "失败", "error"],
       ["output.canceled", "已取消", "canceled"],
       ["output.lost", "任务丢失", "lost"],
       ["output.queued", "排队中", "queued"],
-      ["output.noimgs", "这个任务没有返回图", "This job returned no images"],
+      ["output.noimgs", "这个任务没有返回任何输出", "This job returned no output"],
       ["output.latest", "最近任务", "Latest job"],
       ["output.thisRun", "本次运行", "this run"],
-      ["output.imgs", "张图", "image(s)"],
+      ["output.imgs", "个输出", "output(s)"],
+      ["output.media", "个输出", "output(s)"],
       ["output.big", "大图", "full size"],
+      ["media.image", "图片", "Image"],
+      ["media.video", "视频", "Video"],
+      ["media.audio", "音频", "Audio"],
+      ["media.model3d", "3D 模型", "3D model"],
+      ["media.preview", "预览", "Preview"],
+      ["media.previewTitle", "3D 预览", "3D preview"],
+      ["media.close", "关闭", "Close"],
+      ["media.download", "下载", "Download"],
+      ["media.loading", "正在加载模型…", "Loading model…"],
+      ["media.parseFail", "模型解析失败，无法预览", "Could not parse this model — preview unavailable"],
+      ["media.unsupported", "暂不支持预览（仅支持 .glb 格式）", "Preview not available yet (only .glb is supported)"],
+      ["media.unsupportedShort", "暂不支持预览", "No preview"],
+      ["media.noGL", "当前环境不支持 WebGL，无法预览 3D 模型", "WebGL is unavailable — cannot preview 3D models"],
+      ["media.modelHint", "按住拖动旋转 · 滚轮缩放", "Drag to rotate · wheel to zoom"],
       ["ref.upload", "上传", "Upload"],
       ["ref.uploadHint", "选一张本地图片上传到 ComfyUI 输入目录，并填进这个 LoadImage 节点", "Upload a local image into the ComfyUI input directory and set it on this LoadImage node"],
       ["ref.uploading", "上传中…", "Uploading…"],
@@ -5381,6 +5396,65 @@ window.__ModuleLoader__.load({
       return `/prompt-board/img?filename=${encodeURIComponent(img.filename)}&subfolder=${encodeURIComponent(img.subfolder || "")}&type=${encodeURIComponent(img.type || "output")}`;
     }
 
+    /* —— 媒体输出（图片 / 视频 / 音频 / 3D）：统一走 /prompt-board/img，与出图同一代理 —— */
+
+    const CANVAS_MEDIA_KINDS = { image: true, video: true, audio: true, model3d: true };
+    const CANVAS_VIDEO_EXT = { mp4: true, webm: true, mkv: true, mov: true, m4v: true, avi: true, ogv: true };
+    const CANVAS_AUDIO_EXT = { flac: true, mp3: true, opus: true, wav: true, ogg: true, m4a: true, aac: true };
+    const CANVAS_MODEL_EXT = { glb: true, gltf: true, obj: true, fbx: true, stl: true, ply: true, usd: true, usdz: true };
+
+    /** 单条媒体缺 kind（旧快照 / 手写 mock）时按扩展名兜底。 */
+    function canvasMediaKindOfItem(item) {
+      const k = item && typeof item.kind === "string" ? item.kind.toLowerCase() : "";
+      if (CANVAS_MEDIA_KINDS[k]) return k;
+      const fn = String((item && item.filename) || "");
+      const m = fn.toLowerCase().match(/\.([a-z0-9]+)(?:[?#].*)?$/);
+      const ext = m ? m[1] : "";
+      if (CANVAS_VIDEO_EXT[ext]) return "video";
+      if (CANVAS_AUDIO_EXT[ext]) return "audio";
+      if (CANVAS_MODEL_EXT[ext]) return "model3d";
+      return "image";
+    }
+
+    /**
+     * 任务产出的统一媒体数组：优先 job.media（Host 新快照），
+     * 没有 media 的旧快照从 job.images 兜底推导；按 filename+subfolder+type 去重。
+     */
+    function canvasJobMedia(job) {
+      if (!canvasIsObj(job)) return [];
+      const out = [];
+      const seen = {};
+      const add = (item) => {
+        if (!canvasIsObj(item)) return;
+        if (typeof item.filename !== "string" || !item.filename) return;
+        const kind = canvasMediaKindOfItem(item);
+        const subfolder = typeof item.subfolder === "string" ? item.subfolder : "";
+        const type = typeof item.type === "string" && item.type ? item.type : "output";
+        const key = type + "|" + subfolder + "|" + item.filename;
+        if (seen[key]) return;
+        seen[key] = true;
+        out.push({ kind, filename: item.filename, subfolder, type });
+      };
+      if (Array.isArray(job.media)) {
+        for (const m of job.media) {
+          if (out.length >= 64) break;
+          add(m);
+        }
+      }
+      if (Array.isArray(job.images)) {
+        for (const m of job.images) {
+          if (out.length >= 64) break;
+          add(m);
+        }
+      }
+      return out;
+    }
+
+    /** 3D 预览只支持 .glb（手写 GLB 解析 + WebGL 渲染），其余扩展名优雅降级。 */
+    function canvasCanPreviewModel(filename) {
+      return /\.glb$/i.test(String(filename || "").trim());
+    }
+
     function canvasProgressPercent(p) {
       if (p === null || p === undefined) return null;
       let v = null;
@@ -6371,6 +6445,43 @@ window.__ModuleLoader__.load({
 .pbx-q-bar{display:inline-block;width:72px;height:4px;border-radius:2px;background:var(--dsw-alias-bg-layer-3,rgba(127,127,127,.28));overflow:hidden}
 .pbx-q-fill{display:block;height:100%;background:var(--pbx-accent,#5b8fd6)}
 
+/* —— 媒体输出：图片 / 视频 / 音频 / 3D 模型 —— */
+.pbx-media-grid{align-items:flex-start}
+.pbx-media-item{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0;max-width:100%}
+.pbx-media-tag{display:inline-block;flex:none;font-size:9.5px;line-height:1.25;padding:1px 4px;border-radius:4px;
+  white-space:nowrap;background:color-mix(in srgb,var(--pbx-accent,#5b8fd6) 18%,transparent);color:var(--pbx-accent,#5b8fd6)}
+.pbx-media-meta{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%}
+.pbx-media-name{font-size:10.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pbx-media-dl{flex:none;font-size:10px;color:var(--pbx-accent,#5b8fd6);text-decoration:none;white-space:nowrap}
+.pbx-media-video-el{display:block;width:100%;height:auto;max-height:120px;aspect-ratio:16/9;border-radius:6px;background:#000;
+  border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3))}
+.pbx-outstrip-imgs .pbx-media-video,.pbx-outstrip-imgs .pbx-media-audio{width:150px}
+.pbx-outstrip-imgs .pbx-media-video-el{max-height:84px}
+.pbx-outstrip-imgs .pbx-media-image{width:76px}
+.pbx-outstrip-imgs .pbx-media-3d{width:122px}
+.pbx-media-audio-el{display:block;width:100%;height:32px}
+.pbx-media-3d-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;height:78px;
+  padding:4px;border-radius:6px;cursor:pointer;color:inherit;text-align:center;min-width:0;
+  border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3));
+  background:var(--dsw-alias-bg-layer-3,rgba(127,127,127,.12))}
+.pbx-media-3d-btn:hover{border-color:var(--pbx-accent,#5b8fd6)}
+.pbx-media-3d-ico{font-size:18px;line-height:1}
+.pbx-media-3d-note{font-size:9.5px;color:var(--dsw-alias-label-tertiary,#999)}
+.pbx-media-item .pbx-media-name{max-width:100%}
+.pbx-model-preview{cursor:default}
+.pbx-model-preview .pbx-model-card{width:min(760px,92vw);max-height:90vh;display:flex;flex-direction:column;gap:7px;padding:10px 12px;
+  border-radius:10px;background:var(--dsw-alias-bg-layer-1,#1b1b1f);
+  border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.3));box-shadow:0 12px 48px rgba(0,0,0,.5);cursor:default}
+.pbx-model-head{display:flex;align-items:center;gap:6px;min-width:0}
+.pbx-model-title{font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pbx-model-close{flex:none;width:28px;height:28px;border:0;border-radius:50%;cursor:pointer;font-size:17px;line-height:1;
+  background:rgba(127,127,127,.2);color:inherit}
+.pbx-model-canvas{display:block;width:100%;height:min(56vh,420px);border-radius:8px;cursor:grab;touch-action:none;
+  background:color-mix(in srgb,var(--dsw-alias-label-primary,#e5e7eb) 7%,transparent)}
+.pbx-model-canvas:active{cursor:grabbing}
+.pbx-model-msg{padding:8px;border-radius:6px;font-size:12px;background:var(--dsw-alias-bg-layer-3,rgba(127,127,127,.12))}
+.pbx-model-hint{text-align:center}
+
 @media (max-width: 1024px){
   .pbx-body{flex-direction:column}
   .pbx-side{flex:0 0 auto;width:auto;max-height:44vh}
@@ -7173,9 +7284,7 @@ window.__ModuleLoader__.load({
       /* ⑤ 输出 */
       const latest = canvasLatestJob(queue);
       const latestJob = latest ? latest.job : null;
-      const latestImgs = latestJob && Array.isArray(latestJob.images)
-        ? latestJob.images.filter((im) => canvasIsObj(im) && im.filename)
-        : [];
+      const latestMedia = latestJob ? canvasJobMedia(latestJob) : [];
       const latestPct = latestJob ? canvasProgressPercent(latestJob.progress) : null;
       const latestStatusRaw = latest ? (latest.running ? "running" : String(latestJob.status || "done")) : "";
       const statusKey = ["done", "error", "canceled", "lost", "running", "queued"].indexOf(latestStatusRaw) >= 0 ? latestStatusRaw : "done";
@@ -7200,11 +7309,7 @@ window.__ModuleLoader__.load({
         latestPct !== null && latestStatusRaw === "running" ? h("div", { className: "pbx-out-bar" },
           h("span", { className: "pbx-out-fill", style: { width: latestPct + "%" } })) : null,
         latest && latestJob.error ? h("div", { className: "pbx-err", title: String(latestJob.error) }, canvasJobErrorText(latestJob)) : null,
-        latestImgs.length ? h("div", { className: "pbx-imgs" }, ...latestImgs.map((im, i) => {
-          const url = canvasImageUrl(im);
-          return h("a", { key: (im.filename || String(i)) + ":" + i, className: "pbx-img-link", href: url, target: "_blank", rel: "noopener", title: im.filename || "" },
-            h("img", { className: "pbx-img", src: url, alt: im.filename || ("image " + (i + 1)) }));
-        })) : (latest && latestStatusRaw === "done" ? h("div", { className: "pbx-hint" }, tc("output.noimgs")) : null),
+        latestMedia.length ? h(CanvasMediaList, { media: latestMedia, variant: "card" }) : (latest && latestStatusRaw === "done" ? h("div", { className: "pbx-hint" }, tc("output.noimgs")) : null),
         !latest ? h("div", { className: "pbx-hint" }, tc("output.none")) : null,
       );
 
@@ -8954,6 +9059,744 @@ window.__ModuleLoader__.load({
       );
     }
 
+    /* —— 媒体输出：视频 / 音频 / 3D 模型预览（手写 GLB 解析 + WebGL，无任何外部库） —— */
+
+    function canvasM4Identity() {
+      return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    }
+    /** 列主序 4x4 矩阵相乘：返回 a * b。 */
+    function canvasM4Mul(a, b) {
+      const o = new Float32Array(16);
+      for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+        let s = 0;
+        for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
+        o[c * 4 + r] = s;
+      }
+      return o;
+    }
+    function canvasM4FromTRS(t, q, s) {
+      const x = Number(q[0]) || 0, y = Number(q[1]) || 0, z = Number(q[2]) || 0, w = q[3] === undefined ? 1 : (Number(q[3]) || 0);
+      const x2 = x + x, y2 = y + y, z2 = z + z;
+      const xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2;
+      const wx = w * x2, wy = w * y2, wz = w * z2;
+      const sx = s[0] === undefined ? 1 : Number(s[0]), sy = s[1] === undefined ? 1 : Number(s[1]), sz = s[2] === undefined ? 1 : Number(s[2]);
+      return new Float32Array([
+        (1 - (yy + zz)) * sx, (xy + wz) * sx, (xz - wy) * sx, 0,
+        (xy - wz) * sy, (1 - (xx + zz)) * sy, (yz + wx) * sy, 0,
+        (xz + wy) * sz, (yz - wx) * sz, (1 - (xx + yy)) * sz, 0,
+        Number(t[0]) || 0, Number(t[1]) || 0, Number(t[2]) || 0, 1,
+      ]);
+    }
+    /** 3x3 法线矩阵 = 上左 3x3 的逆转置（列主序）。奇异矩阵退回单位阵。 */
+    function canvasM3NormalOf(m) {
+      const a00 = m[0], a10 = m[1], a20 = m[2];
+      const a01 = m[4], a11 = m[5], a21 = m[6];
+      const a02 = m[8], a12 = m[9], a22 = m[10];
+      const c00 = a11 * a22 - a12 * a21;
+      const c01 = -(a10 * a22 - a12 * a20);
+      const c02 = a10 * a21 - a11 * a20;
+      const c10 = -(a01 * a22 - a02 * a21);
+      const c11 = a00 * a22 - a02 * a20;
+      const c12 = -(a00 * a21 - a01 * a20);
+      const c20 = a01 * a12 - a02 * a11;
+      const c21 = -(a00 * a12 - a02 * a10);
+      const c22 = a00 * a11 - a01 * a10;
+      const det = a00 * c00 + a01 * c01 + a02 * c02;
+      if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+      const d = 1 / det;
+      return new Float32Array([
+        c00 * d, c10 * d, c20 * d,
+        c01 * d, c11 * d, c21 * d,
+        c02 * d, c12 * d, c22 * d,
+      ]);
+    }
+    function canvasM4Point(m, x, y, z) {
+      return [
+        m[0] * x + m[4] * y + m[8] * z + m[12],
+        m[1] * x + m[5] * y + m[9] * z + m[13],
+        m[2] * x + m[6] * y + m[10] * z + m[14],
+      ];
+    }
+    function canvasM3Apply(n, x, y, z) {
+      return [
+        n[0] * x + n[3] * y + n[6] * z,
+        n[1] * x + n[4] * y + n[7] * z,
+        n[2] * x + n[5] * y + n[8] * z,
+      ];
+    }
+
+    /** 读 glTF accessor（只支持 GLB 内嵌 buffer 0；支持 byteStride / 整型 / normalized）。 */
+    function canvasGlbReadAccessor(json, dv, binStart, index) {
+      if (!json || !Array.isArray(json.accessors) || typeof index !== "number") return null;
+      const acc = json.accessors[index];
+      if (!acc || typeof acc !== "object") return null;
+      const typeN = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 }[acc.type] || 0;
+      const count = Math.floor(Number(acc.count) || 0);
+      if (!typeN || !(count > 0)) return null;
+      const comps = {
+        5120: [1, "getInt8", true],
+        5121: [1, "getUint8", true],
+        5122: [2, "getInt16", true],
+        5123: [2, "getUint16", true],
+        5125: [4, "getUint32", true],
+        5126: [4, "getFloat32", false],
+      }[acc.componentType];
+      if (!comps) return null;
+      const compSize = comps[0], getter = comps[1], isInt = comps[2];
+      if (!Array.isArray(json.bufferViews)) return null;
+      const bv = json.bufferViews[acc.bufferView];
+      if (!bv || typeof bv !== "object") return null;
+      const bufferIndex = Number(bv.buffer) || 0;
+      if (bufferIndex !== 0) return null;
+      const buffers = Array.isArray(json.buffers) ? json.buffers : [];
+      if (buffers[0] && typeof buffers[0].uri === "string" && buffers[0].uri) return null;
+      const stride = Math.max(typeN * compSize, Number(bv.byteStride) || 0);
+      const start = binStart + (Number(bv.byteOffset) || 0) + (Number(acc.byteOffset) || 0);
+      const end = start + (count - 1) * stride + typeN * compSize;
+      if (!Number.isFinite(start) || start < 0 || end > dv.byteLength) return null;
+      const values = new Float32Array(count * typeN);
+      for (let i = 0; i < count; i++) {
+        const base = start + i * stride;
+        for (let k = 0; k < typeN; k++) {
+          let v = dv[getter](base + k * compSize, true);
+          if (acc.normalized && isInt) {
+            if (acc.componentType === 5120) v = Math.max(v / 127, -1);
+            else if (acc.componentType === 5121) v = v / 255;
+            else if (acc.componentType === 5122) v = Math.max(v / 32767, -1);
+            else if (acc.componentType === 5123) v = v / 65535;
+          }
+          values[i * typeN + k] = v;
+        }
+      }
+      return { count, n: typeN, values, componentType: acc.componentType };
+    }
+
+    /**
+     * 最小 GLB(glTF 2.0 二进制) 解析：JSON + BIN 块、scene/node 层级（matrix 或 TRS）、
+     * mesh primitive 的 POSITION/NORMAL/indices。没有法线时按三角形算面法线；
+     * 所有几何烘焙进同一世界坐标系并居中。解析失败抛 Error，由调用方降级展示。
+     */
+    function canvasParseGlb(arrayBuffer) {
+      if (!arrayBuffer || typeof arrayBuffer.byteLength !== "number" || arrayBuffer.byteLength < 20) {
+        throw new Error("GLB 文件为空或过短");
+      }
+      if (typeof ArrayBuffer !== "undefined" && !(arrayBuffer instanceof ArrayBuffer)) {
+        throw new Error("GLB 数据不是 ArrayBuffer");
+      }
+      const dv = new DataView(arrayBuffer);
+      if (dv.getUint32(0, true) !== 0x46546c67) throw new Error("不是 GLB 文件（magic 不匹配）");
+      const version = dv.getUint32(4, true);
+      if (version !== 2) throw new Error("只支持 glTF 2.0 的 GLB（版本 " + version + "）");
+      const declared = dv.getUint32(8, true);
+      const total = Math.min(arrayBuffer.byteLength, declared > 0 ? declared : arrayBuffer.byteLength);
+      let off = 12;
+      let json = null;
+      let binStart = 0;
+      while (off + 8 <= total) {
+        const clen = dv.getUint32(off, true);
+        const ctype = dv.getUint32(off + 4, true);
+        const start = off + 8;
+        const end = start + clen;
+        if (end > total || end > arrayBuffer.byteLength) throw new Error("GLB 数据块越界");
+        if (ctype === 0x4e4f534a && json === null) {
+          const bytes = new Uint8Array(arrayBuffer, start, clen);
+          let text = "";
+          if (typeof TextDecoder === "function") text = new TextDecoder("utf-8").decode(bytes);
+          else {
+            for (let i = 0; i < bytes.length; i += 8192) {
+              text += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+            }
+          }
+          if (!text) throw new Error("GLB 缺少 JSON 块");
+          json = JSON.parse(text);
+        } else if (ctype === 0x004e4942 && !binStart) {
+          binStart = start;
+        }
+        off = end + ((4 - (end % 4)) % 4);
+      }
+      if (!json || typeof json !== "object" || Array.isArray(json)) throw new Error("GLB 缺少 JSON 块");
+
+      const nodes = Array.isArray(json.nodes) ? json.nodes : [];
+      const meshes = Array.isArray(json.meshes) ? json.meshes : [];
+      const scenes = Array.isArray(json.scenes) ? json.scenes : [];
+      const allPos = [];
+      const allNrm = [];
+      const allIdx = [];
+      const MAX_VERTS = 240000;
+      const MAX_TRIS = 250000;
+
+      const nodeMatrixOf = (node) => {
+        if (Array.isArray(node.matrix) && node.matrix.length === 16 && node.matrix.every((v) => typeof v === "number" && Number.isFinite(v))) {
+          return Float32Array.from(node.matrix);
+        }
+        const t = Array.isArray(node.translation) && node.translation.length === 3 ? node.translation : [0, 0, 0];
+        const q = Array.isArray(node.rotation) && node.rotation.length === 4 ? node.rotation : [0, 0, 0, 1];
+        const s = Array.isArray(node.scale) && node.scale.length === 3 ? node.scale : [1, 1, 1];
+        return canvasM4FromTRS(t, q, s);
+      };
+
+      const pushVertex = (x, y, z, nx, ny, nz) => {
+        if (allPos.length / 3 >= MAX_VERTS) throw new Error("模型太大，超出预览上限");
+        const idx = allPos.length / 3;
+        allPos.push(x, y, z);
+        allNrm.push(nx, ny, nz);
+        return idx;
+      };
+      const pushTri = (i0, i1, i2) => {
+        if (allIdx.length / 3 >= MAX_TRIS) throw new Error("模型太大，超出预览上限");
+        allIdx.push(i0, i1, i2);
+      };
+
+      const addPrimitive = (prim, world) => {
+        if (!prim || typeof prim !== "object" || Array.isArray(prim)) return;
+        if ((prim.mode === undefined ? 4 : Number(prim.mode)) !== 4) return;
+        const attrs = prim.attributes && typeof prim.attributes === "object" ? prim.attributes : {};
+        if (attrs.POSITION === undefined) return;
+        const posAcc = canvasGlbReadAccessor(json, dv, binStart, attrs.POSITION);
+        if (!posAcc || posAcc.n !== 3 || posAcc.count > MAX_VERTS) throw new Error("模型顶点数据无效或过大");
+        const nrmAcc = attrs.NORMAL !== undefined ? canvasGlbReadAccessor(json, dv, binStart, attrs.NORMAL) : null;
+        let idxAcc = prim.indices !== undefined ? canvasGlbReadAccessor(json, dv, binStart, prim.indices) : null;
+        if (idxAcc && idxAcc.n !== 1) idxAcc = null;
+        if (idxAcc && idxAcc.componentType !== 5121 && idxAcc.componentType !== 5123 && idxAcc.componentType !== 5125) idxAcc = null;
+        const nmat = canvasM3NormalOf(world);
+        const tPos = new Float32Array(posAcc.count * 3);
+        for (let i = 0; i < posAcc.count; i++) {
+          const p = canvasM4Point(world, posAcc.values[i * 3], posAcc.values[i * 3 + 1], posAcc.values[i * 3 + 2]);
+          tPos[i * 3] = p[0]; tPos[i * 3 + 1] = p[1]; tPos[i * 3 + 2] = p[2];
+        }
+        const hasNormals = nrmAcc && nrmAcc.n === 3 && nrmAcc.count === posAcc.count;
+        if (hasNormals) {
+          const base = allPos.length / 3;
+          for (let i = 0; i < posAcc.count; i++) {
+            const n = canvasM3Apply(nmat, nrmAcc.values[i * 3], nrmAcc.values[i * 3 + 1], nrmAcc.values[i * 3 + 2]);
+            const len = Math.hypot(n[0], n[1], n[2]);
+            const inv = len > 1e-9 ? 1 / len : 0;
+            pushVertex(tPos[i * 3], tPos[i * 3 + 1], tPos[i * 3 + 2], inv ? n[0] * inv : 0, inv ? n[1] * inv : 0, inv ? n[2] * inv : 1);
+          }
+          if (idxAcc) {
+            const tri = Math.floor(idxAcc.count / 3);
+            for (let t = 0; t < tri; t++) {
+              const i0 = idxAcc.values[t * 3], i1 = idxAcc.values[t * 3 + 1], i2 = idxAcc.values[t * 3 + 2];
+              if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= posAcc.count || i1 >= posAcc.count || i2 >= posAcc.count) continue;
+              pushTri(base + i0, base + i1, base + i2);
+            }
+          } else {
+            const tri = Math.floor(posAcc.count / 3);
+            for (let t = 0; t < tri; t++) pushTri(base + t * 3, base + t * 3 + 1, base + t * 3 + 2);
+          }
+          return;
+        }
+        // 无法线：展开为独立三角形，每面一个面法线（配合双面渲染）
+        const tri = idxAcc ? Math.floor(idxAcc.count / 3) : Math.floor(posAcc.count / 3);
+        for (let t = 0; t < tri; t++) {
+          const i0 = idxAcc ? idxAcc.values[t * 3] : t * 3;
+          const i1 = idxAcc ? idxAcc.values[t * 3 + 1] : t * 3 + 1;
+          const i2 = idxAcc ? idxAcc.values[t * 3 + 2] : t * 3 + 2;
+          if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= posAcc.count || i1 >= posAcc.count || i2 >= posAcc.count) continue;
+          const ax = tPos[i0 * 3], ay = tPos[i0 * 3 + 1], az = tPos[i0 * 3 + 2];
+          const bx = tPos[i1 * 3], by = tPos[i1 * 3 + 1], bz = tPos[i1 * 3 + 2];
+          const cx = tPos[i2 * 3], cy = tPos[i2 * 3 + 1], cz = tPos[i2 * 3 + 2];
+          const ux = bx - ax, uy = by - ay, uz = bz - az;
+          const vx = cx - ax, vy = cy - ay, vz = cz - az;
+          let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+          const len = Math.hypot(nx, ny, nz);
+          if (len > 1e-9) { nx /= len; ny /= len; nz /= len; } else { nx = 0; ny = 0; nz = 1; }
+          const v0 = pushVertex(ax, ay, az, nx, ny, nz);
+          const v1 = pushVertex(bx, by, bz, nx, ny, nz);
+          const v2 = pushVertex(cx, cy, cz, nx, ny, nz);
+          pushTri(v0, v1, v2);
+        }
+      };
+
+      const visited = new Set();
+      const walk = (nodeIndex, parentMat, depth) => {
+        if (depth > 64 || typeof nodeIndex !== "number" || !Number.isInteger(nodeIndex)) return;
+        if (nodeIndex < 0 || nodeIndex >= nodes.length || visited.has(nodeIndex)) return;
+        visited.add(nodeIndex);
+        const node = nodes[nodeIndex];
+        if (!node || typeof node !== "object") return;
+        const world = canvasM4Mul(parentMat, nodeMatrixOf(node));
+        if (typeof node.mesh === "number" && node.mesh >= 0 && node.mesh < meshes.length) {
+          const mesh = meshes[node.mesh];
+          if (mesh && Array.isArray(mesh.primitives)) for (const prim of mesh.primitives) addPrimitive(prim, world);
+        }
+        if (Array.isArray(node.children)) for (const child of node.children) walk(child, world, depth + 1);
+      };
+
+      const scene = scenes.length ? (scenes[Number.isInteger(json.scene) ? json.scene : 0] || scenes[0]) : null;
+      const roots = scene && Array.isArray(scene.nodes) ? scene.nodes : [];
+      if (roots.length) {
+        const identity = canvasM4Identity();
+        for (const root of roots) walk(root, identity, 0);
+      } else if (nodes.length) {
+        const childSet = new Set();
+        for (const n of nodes) if (n && Array.isArray(n.children)) for (const c of n.children) childSet.add(c);
+        const identity = canvasM4Identity();
+        for (let i = 0; i < nodes.length; i++) if (!childSet.has(i)) walk(i, identity, 0);
+      } else {
+        const identity = canvasM4Identity();
+        for (const mesh of meshes) {
+          if (mesh && Array.isArray(mesh.primitives)) for (const prim of mesh.primitives) addPrimitive(prim, identity);
+        }
+      }
+
+      if (!allPos.length || !allIdx.length) throw new Error("模型里没有可渲染的三角形几何");
+      // 居中 + 算包围球半径（供相机自适应）
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+      for (let i = 0; i < allPos.length; i += 3) {
+        const x = allPos[i], y = allPos[i + 1], z = allPos[i + 2];
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+      }
+      if (!Number.isFinite(minX) || !Number.isFinite(maxX)) throw new Error("模型顶点坐标无效");
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
+      let maxR2 = 0;
+      const positions = new Float32Array(allPos.length);
+      for (let i = 0; i < allPos.length; i += 3) {
+        const x = allPos[i] - cx, y = allPos[i + 1] - cy, z = allPos[i + 2] - cz;
+        positions[i] = x; positions[i + 1] = y; positions[i + 2] = z;
+        const r2 = x * x + y * y + z * z;
+        if (r2 > maxR2) maxR2 = r2;
+      }
+      return {
+        positions,
+        normals: new Float32Array(allNrm),
+        indices: new Uint32Array(allIdx),
+        vertexCount: positions.length / 3,
+        radius: Math.sqrt(maxR2) > 1e-9 ? Math.sqrt(maxR2) : 1,
+      };
+    }
+
+    function canvasM4Translate(x, y, z) {
+      const m = canvasM4Identity();
+      m[12] = x; m[13] = y; m[14] = z;
+      return m;
+    }
+    function canvasM4RotX(a) {
+      const c = Math.cos(a), s = Math.sin(a);
+      return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]);
+    }
+    function canvasM4RotY(a) {
+      const c = Math.cos(a), s = Math.sin(a);
+      return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]);
+    }
+    function canvasM4Perspective(fovy, aspect, near, far) {
+      const f = 1 / Math.tan(fovy / 2);
+      const nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, 2 * far * near * nf, 0,
+      ]);
+    }
+
+    /**
+     * 在 <canvas> 上建一个最小 WebGL 视图：双面 Lambert 着色 + orbit 拖动 + 滚轮缩放。
+     * 返回 { draw, dispose }；没有 WebGL 时抛 code="no_gl" 的错误。
+     */
+    function canvasCreateGlView(canvas, geometry) {
+      let gl = null;
+      try {
+        gl = canvas.getContext("webgl", { antialias: true, alpha: true })
+          || canvas.getContext("experimental-webgl");
+      } catch { gl = null; }
+      if (!gl) {
+        const e = new Error("WebGL unavailable");
+        e.code = "no_gl";
+        throw e;
+      }
+      const compile = (type, src) => {
+        const sh = gl.createShader(type);
+        if (!sh) throw new Error("无法创建着色器");
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+          const info = gl.getShaderInfoLog(sh) || "shader compile failed";
+          gl.deleteShader(sh);
+          throw new Error(String(info).slice(0, 200));
+        }
+        return sh;
+      };
+      const vsSrc = "attribute vec3 aPos;attribute vec3 aNrm;uniform mat4 uMVP;uniform mat3 uNrm;varying vec3 vN;" +
+        "void main(){vN=uNrm*aNrm;gl_Position=uMVP*vec4(aPos,1.0);}";
+      const fsSrc = "precision mediump float;varying vec3 vN;uniform vec3 uColor;" +
+        "void main(){vec3 n=normalize(vN);float d=abs(dot(n,normalize(vec3(0.35,0.65,0.75))));" +
+        "float l=0.28+0.72*d;gl_FragColor=vec4(uColor*l,1.0);}";
+      const vs = compile(gl.VERTEX_SHADER, vsSrc);
+      const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+      const program = gl.createProgram();
+      if (!program) throw new Error("无法创建 WebGL 程序");
+      gl.attachShader(program, vs);
+      gl.attachShader(program, fs);
+      gl.linkProgram(program);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        const info = gl.getProgramInfoLog(program) || "program link failed";
+        gl.deleteProgram(program);
+        throw new Error(String(info).slice(0, 200));
+      }
+      const posBuf = gl.createBuffer();
+      const nrmBuf = gl.createBuffer();
+      const idxBuf = gl.createBuffer();
+      let indexData = geometry.indices;
+      let indexType = gl.UNSIGNED_INT;
+      if (geometry.vertexCount <= 65535) {
+        indexData = new Uint16Array(geometry.indices);
+        indexType = gl.UNSIGNED_SHORT;
+      } else if (!gl.getExtension("OES_element_index_uint")) {
+        if (program) gl.deleteProgram(program);
+        throw new Error("模型顶点数超出当前 WebGL 的索引上限");
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, geometry.positions, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, nrmBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, geometry.normals, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indexData, gl.STATIC_DRAW);
+      gl.enable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      gl.clearColor(0, 0, 0, 0);
+      const aPos = gl.getAttribLocation(program, "aPos");
+      const aNrm = gl.getAttribLocation(program, "aNrm");
+      const uMVP = gl.getUniformLocation(program, "uMVP");
+      const uNrm = gl.getUniformLocation(program, "uNrm");
+      const uColor = gl.getUniformLocation(program, "uColor");
+      let yaw = 0.6, pitch = 0.22, zoom = 1;
+      let disposed = false;
+      let frame = 0;
+      let dragging = false;
+      let lastX = 0, lastY = 0;
+
+      const draw = () => {
+        if (disposed) return;
+        const w = Math.max(1, canvas.clientWidth || 320);
+        const h = Math.max(1, canvas.clientHeight || 240);
+        const dpr = Math.min(2, (typeof devicePixelRatio === "number" && devicePixelRatio) || 1);
+        const pw = Math.max(1, Math.round(w * dpr));
+        const ph = Math.max(1, Math.round(h * dpr));
+        if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+        gl.viewport(0, 0, pw, ph);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        const aspect = pw / ph;
+        const fov = 45 * Math.PI / 180;
+        const dist = Math.max(0.01, geometry.radius / Math.tan(fov / 2) * 1.3 * zoom);
+        const near = Math.max(0.01, dist - geometry.radius * 2.5);
+        const far = dist + geometry.radius * 6 + 10;
+        const rot = canvasM4Mul(canvasM4RotX(pitch), canvasM4RotY(yaw));
+        const mvp = canvasM4Mul(
+          canvasM4Mul(canvasM4Perspective(fov, aspect, near, far), canvasM4Translate(0, 0, -dist)),
+          rot,
+        );
+        const nmat = new Float32Array([
+          rot[0], rot[1], rot[2],
+          rot[4], rot[5], rot[6],
+          rot[8], rot[9], rot[10],
+        ]);
+        gl.useProgram(program);
+        gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+        gl.enableVertexAttribArray(aPos);
+        gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, nrmBuf);
+        gl.enableVertexAttribArray(aNrm);
+        gl.vertexAttribPointer(aNrm, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+        gl.uniformMatrix4fv(uMVP, false, mvp);
+        gl.uniformMatrix3fv(uNrm, false, nmat);
+        gl.uniform3f(uColor, 0.52, 0.72, 0.94);
+        gl.drawElements(gl.TRIANGLES, indexData.length, indexType, 0);
+      };
+      const scheduleDraw = () => {
+        if (disposed || frame) return;
+        if (typeof requestAnimationFrame === "function") {
+          frame = requestAnimationFrame(() => { frame = 0; draw(); });
+        } else {
+          frame = setTimeout(() => { frame = 0; draw(); }, 16);
+        }
+      };
+      const onDown = (e) => {
+        dragging = true;
+        lastX = e.clientX; lastY = e.clientY;
+        try { if (typeof canvas.setPointerCapture === "function") canvas.setPointerCapture(e.pointerId); } catch { /* 忽略 */ }
+        if (typeof e.preventDefault === "function") e.preventDefault();
+      };
+      const onMove = (e) => {
+        if (!dragging) return;
+        const dx = Number(e.clientX) - lastX;
+        const dy = Number(e.clientY) - lastY;
+        lastX = Number(e.clientX); lastY = Number(e.clientY);
+        if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+        yaw += dx * 0.008;
+        pitch = Math.max(-1.45, Math.min(1.45, pitch + dy * 0.008));
+        scheduleDraw();
+      };
+      const onUp = (e) => {
+        dragging = false;
+        try { if (typeof canvas.releasePointerCapture === "function" && e && e.pointerId !== undefined) canvas.releasePointerCapture(e.pointerId); } catch { /* 忽略 */ }
+      };
+      const onWheel = (e) => {
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        const dir = Number(e.deltaY) > 0 ? 1 : -1;
+        zoom = Math.max(0.25, Math.min(6, zoom * (1 + dir * 0.12)));
+        scheduleDraw();
+      };
+      canvas.style.touchAction = "none";
+      canvas.addEventListener("pointerdown", onDown);
+      canvas.addEventListener("pointermove", onMove);
+      canvas.addEventListener("pointerup", onUp);
+      canvas.addEventListener("pointercancel", onUp);
+      canvas.addEventListener("wheel", onWheel, { passive: false });
+      let ro = null;
+      const onResize = () => scheduleDraw();
+      if (typeof ResizeObserver !== "undefined") {
+        ro = new ResizeObserver(onResize);
+        ro.observe(canvas);
+      } else if (typeof window !== "undefined" && window.addEventListener) {
+        window.addEventListener("resize", onResize);
+      }
+      const dispose = () => {
+        if (disposed) return;
+        disposed = true;
+        if (frame) {
+          if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
+          else clearTimeout(frame);
+          frame = 0;
+        }
+        try {
+          canvas.removeEventListener("pointerdown", onDown);
+          canvas.removeEventListener("pointermove", onMove);
+          canvas.removeEventListener("pointerup", onUp);
+          canvas.removeEventListener("pointercancel", onUp);
+          canvas.removeEventListener("wheel", onWheel);
+        } catch { /* 忽略 */ }
+        if (ro) { try { ro.disconnect(); } catch { /* 忽略 */ } }
+        if (typeof window !== "undefined" && window.removeEventListener) window.removeEventListener("resize", onResize);
+        try { gl.deleteBuffer(posBuf); gl.deleteBuffer(nrmBuf); gl.deleteBuffer(idxBuf); gl.deleteProgram(program); } catch { /* 忽略 */ }
+      };
+      return { draw, dispose };
+    }
+
+    /** 3D 模型预览弹层：lib 解析成功就 WebGL 渲染；失败/不支持扩展名降级为说明 + 文件名 + 下载链接。 */
+    function CanvasModelPreview(props) {
+      const media = props && props.media ? props.media : null;
+      const onClose = props && typeof props.onClose === "function" ? props.onClose : null;
+      const url = canvasImageUrl(media);
+      const filename = String((media && media.filename) || "");
+      const supported = canvasCanPreviewModel(filename);
+      const [state, setState] = useState(supported ? "loading" : "unsupported");
+      const [err, setErr] = useState("");
+      const canvasRef = useRef(null);
+      const viewRef = useRef(null);
+
+      useEffect(() => {
+        let alive = true;
+        if (!supported) {
+          setState("unsupported");
+          return undefined;
+        }
+        setState("loading");
+        setErr("");
+        const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+        (async () => {
+          try {
+            const r = await fetch(url, {
+              credentials: "same-origin",
+              ...(ctrl ? { signal: ctrl.signal } : {}),
+            });
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            const buf = await r.arrayBuffer();
+            if (!alive) return;
+            const geometry = canvasParseGlb(buf);
+            if (!alive) return;
+            const canvas = canvasRef.current;
+            if (!canvas) throw new Error("预览画布不可用");
+            const view = canvasCreateGlView(canvas, geometry);
+            if (!alive) {
+              try { view.dispose(); } catch { /* 忽略 */ }
+              return;
+            }
+            viewRef.current = view;
+            view.draw();
+            setState("ready");
+          } catch (e) {
+            if (!alive) return;
+            if (e && e.name === "AbortError") return;
+            setErr(e && e.code === "no_gl"
+              ? tc("media.noGL")
+              : String((e && e.message) || e || ""));
+            setState("error");
+          }
+        })();
+        return () => {
+          alive = false;
+          if (ctrl) { try { ctrl.abort(); } catch { /* 忽略 */ } }
+          const v = viewRef.current;
+          viewRef.current = null;
+          if (v) { try { v.dispose(); } catch { /* 忽略 */ } }
+        };
+      }, [url, supported]);
+
+      useEffect(() => {
+        if (state !== "ready" || !viewRef.current) return;
+        try { viewRef.current.draw(); } catch { /* 首次绘制失败交由交互重试 */ }
+      }, [state]);
+
+      useEffect(() => {
+        const onKey = (ev) => {
+          if (ev && ev.key === "Escape" && onClose) {
+            try { ev.stopPropagation(); } catch { /* 忽略 */ }
+            onClose();
+          }
+        };
+        if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("keydown", onKey);
+        return () => {
+          if (typeof window !== "undefined" && window.removeEventListener) window.removeEventListener("keydown", onKey);
+        };
+      }, [onClose]);
+
+      const name = filename || tc("media.model3d");
+      const errorText = state === "error"
+        ? tc("media.parseFail") + (err ? "：" + String(err).slice(0, 180) : "")
+        : "";
+      return h("div", {
+        className: "pbx-lightbox pbx-model-preview",
+        "data-model-state": state,
+        onClick: (e) => { if (e.target === e.currentTarget && onClose) onClose(); },
+      },
+        h("div", { className: "pbx-model-card", onClick: (e) => e.stopPropagation() },
+          h("div", { className: "pbx-model-head" },
+            h("b", { className: "pbx-model-title", title: name }, name),
+            h("span", { className: "pbx-hint" }, tc("media.previewTitle")),
+            h("div", { className: "pbx-spacer" }),
+            h("a", {
+              className: "pbx-btn",
+              href: url,
+              download: filename || "model.glb",
+              title: tc("media.download"),
+              rel: "noopener",
+            }, tc("media.download")),
+            h("button", {
+              type: "button",
+              className: "pbx-model-close",
+              title: tc("media.close"),
+              "aria-label": tc("media.close"),
+              onClick: () => { if (onClose) onClose(); },
+            }, "×"),
+          ),
+          state === "loading" ? h("div", { className: "pbx-model-msg" }, tc("media.loading")) : null,
+          state === "unsupported" ? h("div", { className: "pbx-model-msg" }, tc("media.unsupported")) : null,
+          state === "error" ? h("div", { className: "pbx-model-msg pbx-err", title: err }, errorText) : null,
+          h("canvas", {
+            ref: canvasRef,
+            className: "pbx-model-canvas",
+            "data-model-state": state,
+            style: state === "ready" ? undefined : { display: "none" },
+          }),
+          state === "ready" ? h("div", { className: "pbx-hint pbx-model-hint" }, tc("media.modelHint")) : null,
+        ),
+      );
+    }
+
+    /** 混合媒体列表：图片（点击看大图）/ 视频 / 音频 / 3D 模型（点开可关闭的预览弹层）。 */
+    function CanvasMediaList(props) {
+      const media = props && Array.isArray(props.media)
+        ? props.media.filter((m) => canvasIsObj(m) && typeof m.filename === "string" && m.filename)
+        : [];
+      const variant = props && props.variant === "card" ? "card" : "strip";
+      const [big, setBig] = useState("");
+      const [model, setModel] = useState(null);
+      if (!media.length) return null;
+      const wrapCls = variant === "card" ? "pbx-imgs pbx-media-grid" : "pbx-outstrip-imgs pbx-media-grid";
+      return h(React.Fragment, null,
+        h("div", { className: wrapCls }, ...media.map((m, i) => {
+          const kind = canvasMediaKindOfItem(m);
+          const url = canvasImageUrl(m);
+          const fn = String(m.filename || "");
+          const alt = tc("media." + kind) + " · " + fn;
+          const key = fn + ":" + i + ":" + kind;
+          const tag = h("span", { className: "pbx-media-tag", "data-media-kind": kind }, tc("media." + kind));
+          const base = {
+            key,
+            className: "pbx-media-item pbx-media-" + kind,
+            "data-media-kind": kind,
+            "data-media-filename": fn,
+          };
+          if (kind === "image") {
+            return h("div", base,
+              variant === "card"
+                ? h("a", { className: "pbx-img-link", href: url, target: "_blank", rel: "noopener", title: fn },
+                    h("img", { className: "pbx-img", src: url, alt, title: fn }))
+                : h("img", { className: "pbx-img pbx-img-sm", src: url, alt, title: fn, onClick: () => setBig(url) }),
+              tag);
+          }
+          if (kind === "video") {
+            return h("div", base,
+              h("video", {
+                className: "pbx-media-video-el",
+                src: url,
+                controls: true,
+                preload: "metadata",
+                playsInline: true,
+                title: fn,
+                "aria-label": alt,
+                "data-media-kind": kind,
+                "data-media-filename": fn,
+              }),
+              h("div", { className: "pbx-media-meta" },
+                tag,
+                h("span", { className: "pbx-media-name", title: fn }, fn),
+                h("a", { className: "pbx-media-dl", href: url, download: fn, title: tc("media.download"), rel: "noopener" }, tc("media.download")),
+              ));
+          }
+          if (kind === "audio") {
+            return h("div", base,
+              h("audio", {
+                className: "pbx-media-audio-el",
+                src: url,
+                controls: true,
+                preload: "metadata",
+                title: fn,
+                "aria-label": alt,
+                "data-media-kind": kind,
+                "data-media-filename": fn,
+              }),
+              h("div", { className: "pbx-media-meta" },
+                tag,
+                h("span", { className: "pbx-media-name", title: fn }, fn),
+                h("a", { className: "pbx-media-dl", href: url, download: fn, title: tc("media.download"), rel: "noopener" }, tc("media.download")),
+              ));
+          }
+          const can = canvasCanPreviewModel(fn);
+          return h("div", base,
+            h("button", {
+              type: "button",
+              className: "pbx-media-3d-btn",
+              title: can ? tc("media.preview") : tc("media.unsupported"),
+              "data-media-kind": "model3d",
+              "data-media-filename": fn,
+              onClick: () => setModel(m),
+            },
+              h("span", { className: "pbx-media-3d-ico", "aria-hidden": "true" }, "◈"),
+              h("span", { className: "pbx-media-name", title: fn }, fn),
+              h("span", { className: "pbx-media-3d-note" }, can ? tc("media.preview") : tc("media.unsupportedShort")),
+            ),
+            h("div", { className: "pbx-media-meta" },
+              tag,
+              h("a", { className: "pbx-media-dl", href: url, download: fn, title: tc("media.download"), rel: "noopener" }, tc("media.download")),
+            ));
+        })),
+        big ? h("div", { className: "pbx-lightbox", onClick: () => setBig("") },
+          h("img", { className: "pbx-lightbox-img", src: big, alt: tc("output.big"), onClick: (e) => e.stopPropagation() }),
+          h("button", { type: "button", className: "pbx-lightbox-x", onClick: () => setBig("") }, "×"),
+        ) : null,
+        model ? h(CanvasModelPreview, { media: model, onClose: () => setModel(null) }) : null,
+      );
+    }
+
     /* —— 全功能画布：底部出图条 —— */
 
     function CanvasOutputStrip(props) {
@@ -8963,8 +9806,7 @@ window.__ModuleLoader__.load({
       const pct = job ? canvasProgressPercent(job.progress) : null;
       const statusRaw = latest ? (latest.running ? "running" : String(job.status || "done")) : "";
       const statusKey = ["done", "error", "canceled", "lost", "running", "queued"].indexOf(statusRaw) >= 0 ? statusRaw : "done";
-      const imgs = job && Array.isArray(job.images) ? job.images.filter((im) => canvasIsObj(im) && im.filename) : [];
-      const [big, setBig] = useState("");
+      const media = job ? canvasJobMedia(job) : [];
       if (!job) return null;
       return h("div", { className: "pbx-outstrip" },
         h("div", { className: "pbx-outstrip-head" },
@@ -8973,26 +9815,12 @@ window.__ModuleLoader__.load({
           h("span", { className: "pbx-tag", "data-kind": statusKey === "done" ? "ok" : (statusKey === "error" ? "err" : "plain") }, tc("output." + statusKey)),
           pct !== null ? h("span", { className: "pbx-hint" }, pct + "%") : null,
           h("div", { className: "pbx-spacer" }),
-          imgs.length ? h("span", { className: "pbx-hint" }, imgs.length + " " + tc("output.imgs")) : null,
+          media.length ? h("span", { className: "pbx-hint", "data-media-count": String(media.length) }, media.length + " " + tc("output.media")) : null,
         ),
         pct !== null && statusRaw === "running" ? h("div", { className: "pbx-out-bar" },
           h("span", { className: "pbx-out-fill", style: { width: pct + "%" } })) : null,
         job.error ? h("div", { className: "pbx-err", title: String(job.error) }, canvasJobErrorText(job)) : null,
-        imgs.length ? h("div", { className: "pbx-outstrip-imgs" }, ...imgs.map((im, i) => {
-          const url = canvasImageUrl(im);
-          return h("img", {
-            key: (im.filename || String(i)) + ":" + i,
-            className: "pbx-img pbx-img-sm",
-            src: url,
-            alt: im.filename || ("image " + (i + 1)),
-            title: im.filename || "",
-            onClick: () => setBig(url),
-          });
-        })) : null,
-        big ? h("div", { className: "pbx-lightbox", onClick: () => setBig("") },
-          h("img", { className: "pbx-lightbox-img", src: big, alt: tc("output.big"), onClick: (e) => e.stopPropagation() }),
-          h("button", { type: "button", className: "pbx-lightbox-x", onClick: () => setBig("") }, "×"),
-        ) : null,
+        media.length ? h(CanvasMediaList, { media, variant: "strip" }) : null,
       );
     }
 

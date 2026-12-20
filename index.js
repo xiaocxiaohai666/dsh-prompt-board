@@ -1263,6 +1263,40 @@ export function patchWorkflow(wf, entry, payload) {
   return { wf, skipped };
 }
 
+/** /prompt-board/img 代理媒体时的 content-type 兜底（ComfyUI /view 没给或给错的扩展名）。 */
+const VIEW_MIME_BY_EXT = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  apng: "image/apng",
+  bmp: "image/bmp",
+  tif: "image/tiff",
+  tiff: "image/tiff",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mkv: "video/x-matroska",
+  mov: "video/quicktime",
+  m4v: "video/x-m4v",
+  avi: "video/x-msvideo",
+  ogv: "video/ogg",
+  flac: "audio/flac",
+  mp3: "audio/mpeg",
+  opus: "audio/ogg",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  glb: "model/gltf-binary",
+  gltf: "model/gltf+json",
+  obj: "model/obj",
+  stl: "model/stl",
+  ply: "application/octet-stream",
+  fbx: "application/octet-stream",
+  usdz: "model/vnd.usdz+zip",
+};
+
 function routeSpecs(cfg) {
   return [
     {
@@ -1969,6 +2003,13 @@ function routeSpecs(cfg) {
         if (filename.includes("..") || /^[\\/]/.test(filename) || filename.includes("\0")) {
           return fail(res, 400, "bad_filename", "filename 不允许 .. 或绝对路径");
         }
+        // 同一个 /view 代理同时服务图片 / 视频 / 音频 / 3D 模型：
+        //   - 透传 Range：<video>/<audio> 拖进度条时浏览器会发 Range，ComfyUI /view 支持就回 206；
+        //   - content-type 优先用 ComfyUI 给的，缺失/泛型时按扩展名兜底；
+        //   - 206 时原样带回 content-range / accept-ranges。
+        const reqHeaders = {};
+        const rangeHeader = req && req.headers && typeof req.headers.range === "string" ? req.headers.range : "";
+        if (rangeHeader) reqHeaders.Range = rangeHeader;
         try {
           const r = await fetch(
             comfyUrl("/view", {
@@ -1976,7 +2017,7 @@ function routeSpecs(cfg) {
               subfolder: u.searchParams.get("subfolder") || "",
               type: imgType,
             }),
-            { signal: AbortSignal.timeout(20000) },
+            { headers: reqHeaders, signal: AbortSignal.timeout(60000) },
           );
           if (!r.ok) {
             // 404 很常见：ComfyUI 的输出目录被清过，或任务来自另一台机器。
@@ -1985,18 +2026,32 @@ function routeSpecs(cfg) {
           }
           const buf = Buffer.from(await r.arrayBuffer());
           if (res.headersSent) return;
+          const dot = filename.lastIndexOf(".");
+          const ext = dot >= 0 ? filename.slice(dot + 1).toLowerCase() : "";
+          const upstreamType = String(r.headers.get("content-type") || "").trim();
+          const contentType = upstreamType && upstreamType !== "application/octet-stream"
+            ? upstreamType
+            : (VIEW_MIME_BY_EXT[ext] || "application/octet-stream");
+          const headers = {
+            "content-type": contentType,
+            "content-length": buf.length,
+            "cache-control": "no-store",
+          };
+          const status = r.status === 206 ? 206 : 200;
+          if (status === 206) {
+            const contentRange = r.headers.get("content-range");
+            if (contentRange) headers["content-range"] = contentRange;
+          }
+          const acceptRanges = r.headers.get("accept-ranges");
+          if (acceptRanges) headers["accept-ranges"] = acceptRanges;
           try {
-            res.writeHead(200, {
-              "content-type": r.headers.get("content-type") || "image/png",
-              "content-length": buf.length,
-              "cache-control": "no-store",
-            });
+            res.writeHead(status, headers);
             res.end(buf);
           } catch { /* 面板已关闭，连接断了 */ }
         } catch (e) {
           const aborted = e?.name === "TimeoutError" || e?.name === "AbortError";
           fail(res, 502, aborted ? "comfy_timeout" : "comfy_unreachable",
-            aborted ? "取图超时：ComfyUI 20 秒内没响应" : `取图失败：${e.message}`);
+            aborted ? "取图超时：ComfyUI 60 秒内没响应" : `取图失败：${e.message}`);
         }
       },
     },

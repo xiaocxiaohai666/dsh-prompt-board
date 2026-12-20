@@ -1166,12 +1166,8 @@ await test("21) 启动对账首拍找不到、第二拍前 history 出现 → do
   }
 });
 
-// ── 场景 22：非图片输出（gifs / videos / audio）→ 任务正常 done，images 为空 ──────────
-// 已知边界（钉住，不是 bug）：画布出图条 / 资产库只消费 job.images，
-// lib/canvas-queue.js 的 historyImagesOf 只收集 outputs[*].images，
-// 不解析 gifs / videos / audio / 3D 等其他输出键。
-// 因此纯视频/音频/动图工作流跑完后任务会正常结算为 done，但产物不会进入画布出图条/资产库。
-await test("22) 非图片输出（只有 gifs/videos/audio）：任务仍 done，job.images 为空数组", async () => {
+// ── 场景 22：非图片输出（gifs / videos / audio）→ 任务 done，images 空、media 收齐 ──────────
+await test("22) 非图片输出（只有 gifs/videos/audio）：done，images 为空，media 收视频+音频", async () => {
   await withCtx({}, async ({ q, fake, clock }) => {
     await q.init();
     const j = await q.enqueue({ source: "user", label: "video-only", apiPrompt: makePrompt() });
@@ -1182,7 +1178,7 @@ await test("22) 非图片输出（只有 gifs/videos/audio）：任务仍 done�
     completeJob(fake, "pid-1", {
       outputs: {
         "12": { gifs: [{ filename: "clip.mp4", subfolder: "video", type: "output", format: "video/h264-mp4" }] },
-        "13": { videos: [{ filename: "clip2.mp4", subfolder: "", type: "output" }] },
+        "13": { videos: [{ filename: "clip2.webm", subfolder: "", type: "output" }] },
         "14": { audio: [{ filename: "voice.flac", subfolder: "audio", type: "output" }] },
       },
     });
@@ -1193,13 +1189,18 @@ await test("22) 非图片输出（只有 gifs/videos/audio）：任务仍 done�
     const rec = snap.recent.find((r) => r.jobId === j.jobId);
     assert.ok(rec, "任务应进入 recent");
     assert.equal(rec.status, "done", "非图片输出不影响任务结算，仍为 done");
-    assert.deepEqual(rec.images, [], "只收 outputs[*].images：gifs/videos/audio 不会进入 job.images");
+    assert.deepEqual(rec.images, [], "视频/音频不进 job.images");
+    assert.deepEqual(rec.media, [
+      { kind: "video", filename: "clip.mp4", subfolder: "video", type: "output" },
+      { kind: "video", filename: "clip2.webm", subfolder: "", type: "output" },
+      { kind: "audio", filename: "voice.flac", subfolder: "audio", type: "output" },
+    ]);
   });
 });
 
-// ── 场景 23：outputs 同时含 images 与 gifs → 只收 images ─────────────────────────────
-await test("23) outputs 同时含 images 与 gifs/videos/audio：只收 images", async () => {
-  await withCtx({}, async ({ q, fake, clock }) => {
+// ── 场景 23：混合输出 → images 只含图片，media 收全部且快照/序列化都带 ──────────────────
+await test("23) outputs 同时含 images 与 gifs/videos/audio/3d：images 只含图片，media 收齐并落盘", async () => {
+  await withCtx({}, async ({ q, fake, clock, stateFile }) => {
     await q.init();
     const j = await q.enqueue({ source: "user", label: "mixed", apiPrompt: makePrompt() });
     clock.advance(1000);
@@ -1212,6 +1213,11 @@ await test("23) outputs 同时含 images 与 gifs/videos/audio：只收 images",
         "12": { gifs: [{ filename: "anim.mp4", subfolder: "", type: "output" }] },
         "13": { videos: [{ filename: "anim2.webm", subfolder: "", type: "output" }] },
         "14": { audio: [{ filename: "voice.flac", subfolder: "", type: "output" }] },
+        "15": {
+          "3d": [{ filename: "scene.glb", subfolder: "models", type: "output" }],
+          camera_info: { position: [1, 2, 3] },
+          model_3d_info: { faces: 10 },
+        },
       },
     });
     await q.tick();
@@ -1222,7 +1228,208 @@ await test("23) outputs 同时含 images 与 gifs/videos/audio：只收 images",
     assert.ok(rec, "任务应进入 recent");
     assert.equal(rec.status, "done");
     assert.deepEqual(rec.images, [{ filename: "frame.png", subfolder: "sub", type: "output" }]);
+    assert.deepEqual(rec.media, [
+      { kind: "image", filename: "frame.png", subfolder: "sub", type: "output" },
+      { kind: "video", filename: "anim.mp4", subfolder: "", type: "output" },
+      { kind: "video", filename: "anim2.webm", subfolder: "", type: "output" },
+      { kind: "audio", filename: "voice.flac", subfolder: "", type: "output" },
+      { kind: "model3d", filename: "scene.glb", subfolder: "models", type: "output" },
+    ]);
+    assert.deepEqual(snap.recent[0].media, rec.media, "快照 recent 带 media");
+
+    // 落盘（serializeJob）同样带 media
+    const raw = JSON.parse(await readFile(stateFile, "utf8"));
+    const persisted = raw.recent.find((r) => r.jobId === j.jobId);
+    assert.ok(persisted, "状态文件 recent 应有该任务");
+    assert.deepEqual(persisted.media, rec.media, "状态文件持久化带 media");
   });
+});
+
+// ── 场景 24：分类边界（animated / 扩展名 / gifs / audio / 3d / 未知键 / 异常项 / 去重）──
+await test("24) 媒体分类边界：animated、扩展名、gifs/audio/3d、未知键、异常项不炸、去重保留更具体 kind", async () => {
+  await withCtx({}, async ({ q, fake, clock }) => {
+    await q.init();
+    const j = await q.enqueue({ source: "user", label: "classify", apiPrompt: makePrompt() });
+    clock.advance(1000);
+    await q.tick();
+    completeJob(fake, "pid-1", {
+      outputs: {
+        "1": {
+          images: [
+            { filename: "anim.webp", subfolder: "", type: "output" },
+            { filename: "frame.png", subfolder: "", type: "output" },
+          ],
+          animated: [true, true],
+        },
+        "2": {
+          images: [
+            { filename: "anim.mp4", subfolder: "", type: "output" },
+            { filename: "still.png", subfolder: "", type: "output" },
+            { filename: "still.gif", subfolder: "", type: "output" },
+            { filename: "dup.dat", subfolder: "s", type: "output" },
+          ],
+          animated: [false, false, false, false],
+        },
+        "3": {
+          gifs: [
+            { filename: "vhs.mp4", subfolder: "", type: "output", format: "video/h264-mp4" },
+            { filename: "anim.gif", subfolder: "", type: "output", format: "image/gif" },
+            { filename: "noext", subfolder: "", type: "output", format: "video/h264-mp4" },
+          ],
+        },
+        "4": { audio: [{ filename: "sound.opus", subfolder: "", type: "output" }, { filename: "noext_audio", subfolder: "", type: "output" }] },
+        "5": { "3d": [{ filename: "robot.glb", subfolder: "", type: "output" }, { filename: "mesh.ply", subfolder: "", type: "output" }, { filename: "thing.stl", subfolder: "", type: "output" }] },
+        "6": { models: [{ filename: "legacy.obj", subfolder: "", type: "output" }] },
+        "7": {
+          customMedia: [
+            { filename: "extra.glb", subfolder: "x", type: "output" },
+            { filename: "extra.fbx", subfolder: "", type: "temp" },
+            { filename: "extra.bin", subfolder: "" },
+            { filename: "no-subfolder.glb" },
+          ],
+        },
+        "8": { videos: [{ filename: "dup.dat", subfolder: "s", type: "output" }] },
+        "9": { unknownKey2: [{ filename: "x.unknown", subfolder: "" }] },
+        "10": { images: [null, 42, "x", {}, { filename: {} }, { filename: "" }, { filename: "  " }, [1, 2]] },
+      },
+    });
+    await q.tick();
+    const rec = q.snapshot().recent.find((r) => r.jobId === j.jobId);
+    assert.ok(rec, "任务应进入 recent");
+    assert.equal(rec.status, "done");
+    const kinds = rec.media.map((m) => m.kind);
+    assert.deepEqual(rec.media, [
+      { kind: "video", filename: "anim.webp", subfolder: "", type: "output" },
+      { kind: "video", filename: "frame.png", subfolder: "", type: "output" },
+      { kind: "video", filename: "anim.mp4", subfolder: "", type: "output" },
+      { kind: "image", filename: "still.png", subfolder: "", type: "output" },
+      { kind: "image", filename: "still.gif", subfolder: "", type: "output" },
+      { kind: "video", filename: "dup.dat", subfolder: "s", type: "output" },
+      { kind: "video", filename: "vhs.mp4", subfolder: "", type: "output" },
+      { kind: "image", filename: "anim.gif", subfolder: "", type: "output" },
+      { kind: "video", filename: "noext", subfolder: "", type: "output" },
+      { kind: "audio", filename: "sound.opus", subfolder: "", type: "output" },
+      { kind: "audio", filename: "noext_audio", subfolder: "", type: "output" },
+      { kind: "model3d", filename: "robot.glb", subfolder: "", type: "output" },
+      { kind: "model3d", filename: "mesh.ply", subfolder: "", type: "output" },
+      { kind: "model3d", filename: "thing.stl", subfolder: "", type: "output" },
+      { kind: "model3d", filename: "legacy.obj", subfolder: "", type: "output" },
+      { kind: "model3d", filename: "extra.glb", subfolder: "x", type: "output" },
+      { kind: "model3d", filename: "extra.fbx", subfolder: "", type: "temp" },
+    ]);
+    assert.deepEqual(rec.images, [
+      { filename: "still.png", subfolder: "", type: "output" },
+      { filename: "still.gif", subfolder: "", type: "output" },
+      { filename: "anim.gif", subfolder: "", type: "output" },
+    ], "job.images 只保留图片类");
+    assert.equal(kinds.filter((k) => k === "video").length, 6);
+    assert.equal(kinds.filter((k) => k === "audio").length, 2);
+    assert.equal(kinds.filter((k) => k === "model3d").length, 6);
+  });
+});
+
+// ── 场景 25：media 上限与字段校验 ────────────────────────────────────────────────────
+await test("25) media 上限与字段校验：最多 64 条、filename 截断 512、对象式 subfolder 丢弃", async () => {
+  await withCtx({}, async ({ q, fake }) => {
+    await q.init();
+    const j = await q.enqueue({ source: "user", label: "limits", apiPrompt: makePrompt() });
+    await q.tick();
+    const longName = "x".repeat(700) + ".png";
+    const many = [];
+    for (let i = 0; i < 80; i++) many.push({ filename: `f${i}.png`, subfolder: "", type: "output" });
+    completeJob(fake, "pid-1", {
+      outputs: {
+        "1": {
+          images: many,
+          audio: [{ filename: "a.flac", subfolder: { bad: true }, type: 123 }],
+          "3d": [{ filename: longName, subfolder: "s".repeat(600), type: "output" }],
+        },
+      },
+    });
+    await q.tick();
+    const rec = q.snapshot().recent.find((r) => r.jobId === j.jobId);
+    assert.equal(rec.media.length, 64, "media 最多保留 64 条");
+    assert.ok(rec.images.length <= 64, "images 不超过 media 上限");
+    // 构造一个只有超长/异常字段的单独任务
+    const j2 = await q.enqueue({ source: "user", label: "limits2", apiPrompt: makePrompt() });
+    await q.tick();
+    const pid = q.snapshot().running.promptId;
+    completeJob(fake, pid, {
+      outputs: {
+        "1": { "3d": [{ filename: longName, subfolder: "s".repeat(600), type: "output" }] },
+        "2": { audio: [{ filename: "a.flac", subfolder: { bad: true }, type: 123 }] },
+      },
+    });
+    await q.tick();
+    const rec2 = q.snapshot().recent.find((r) => r.jobId === j2.jobId);
+    const model = rec2.media.find((m) => m.kind === "model3d");
+    assert.equal(model.filename.length, 512, "filename 截断到 512");
+    assert.equal(model.subfolder.length, 512, "subfolder 截断到 512");
+    const audio = rec2.media.find((m) => m.kind === "audio");
+    assert.equal(audio.subfolder, "", "非字符串 subfolder 丢弃");
+    assert.equal(audio.type, "output", "非字符串 type 回退 output");
+  });
+});
+
+// ── 场景 26：快照/序列化/恢复带 media；旧 state（无 media）从 images 推导 ──────────────
+await test("26) 重启恢复带 media；旧 state 没有 media 时从 images 自动推导为 image 类", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pbx-cq-"));
+  const stateFile = join(dir, "state", "canvas-queue.json");
+  const clock = makeClock();
+  const fake = makeFakeComfy();
+  let cur = null;
+  try {
+    cur = await newQueue({ stateFile, clock, fake });
+    await cur.q.init();
+    const j = await cur.q.enqueue({ source: "user", label: "reload-media", apiPrompt: makePrompt() });
+    await cur.q.tick();
+    completeJob(fake, "pid-1", {
+      outputs: {
+        "9": { images: [{ filename: "p.png", subfolder: "", type: "output" }] },
+        "12": { gifs: [{ filename: "v.mp4", subfolder: "clips", type: "output" }] },
+        "13": { audio: [{ filename: "a.flac", subfolder: "", type: "output" }] },
+        "14": { "3d": [{ filename: "m.glb", subfolder: "", type: "output" }] },
+      },
+    });
+    await cur.q.tick();
+    const before = cur.q.snapshot().recent.find((r) => r.jobId === j.jobId).media;
+    assert.deepEqual(before.map((m) => m.kind), ["image", "video", "audio", "model3d"]);
+    await cur.cleanup();
+    cur = null;
+
+    // 重启：从同一 stateFile 恢复，recent 仍带同样的 media，images 仍只含图片
+    cur = await newQueue({ stateFile, clock, fake: makeFakeComfy() });
+    await cur.q.init();
+    const snap = cur.q.snapshot();
+    const rec = snap.recent.find((r) => r.jobId === j.jobId);
+    assert.ok(rec, "重启后 recent 应恢复");
+    assert.deepEqual(rec.media, before, "恢复后 media 保持一致");
+    assert.deepEqual(rec.images, [{ filename: "p.png", subfolder: "", type: "output" }]);
+    await cur.cleanup();
+    cur = null;
+
+    // 旧 state：只有 images，没有 media 字段
+    const oldFile = join(dir, "old-state.json");
+    await writeFile(oldFile, JSON.stringify({
+      version: 1,
+      jobs: [],
+      recent: [{
+        jobId: "job_old", source: "user", label: "old", status: "done", promptId: "pid-old",
+        images: [{ filename: "old.png", subfolder: "sub", type: "output" }],
+        createdAt: 1, startedAt: 2, finishedAt: 3,
+      }],
+      consecutiveAgent: 0,
+    }), "utf8");
+    cur = await newQueue({ stateFile: oldFile, clock, fake: makeFakeComfy() });
+    await cur.q.init();
+    const recOld = cur.q.snapshot().recent.find((r) => r.jobId === "job_old");
+    assert.deepEqual(recOld.images, [{ filename: "old.png", subfolder: "sub", type: "output" }]);
+    assert.deepEqual(recOld.media, [{ kind: "image", filename: "old.png", subfolder: "sub", type: "output" }],
+      "旧 state 无 media → 从 images 推导为 image 类");
+  } finally {
+    if (cur) await cur.cleanup();
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 // ── 汇总 ──────────────────────────────────────────────────────────────────────

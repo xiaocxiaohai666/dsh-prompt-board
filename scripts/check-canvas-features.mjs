@@ -364,6 +364,74 @@ staticCheck("B16g 多标签隔离：sessionStorage tab id + localStorage 按 tab
   /sessionStorage\.getItem\("pb\.canvas\.tab\.v1"\)[\s\S]{0,700}const CANVAS_PREF_KEY = "pb\.canvas\.v1\." \+ CANVAS_TAB_ID/);
 staticCheck("B16g2 旧全局 key 迁移后删除，避免清空后新标签复活旧图", /setItem\(CANVAS_PREF_KEY, JSON\.stringify\(old\)\)[\s\S]{0,200}removeItem\("pb\.canvas\.v1"\)/);
 staticCheck("B16h 最近提示跨会话（localStorage 恢复+写入+清空）", /localStorage\.getItem\(CANVAS_NOTICE_HISTORY_KEY\)[\s\S]{0,3000}localStorage\.setItem\(CANVAS_NOTICE_HISTORY_KEY/);
+
+// —— 视频 / 音频 / 3D 输出预览（手写 GLB 解析 + WebGL，无外部库） ——
+staticCheck("B18a 任务媒体归一化 canvasJobMedia（优先 job.media，兼容旧 job.images）",
+  /function canvasJobMedia\(job\)[\s\S]{0,1400}job\.media[\s\S]{0,600}job\.images/);
+staticCheck("B18b 视频元素 <video controls preload=\"metadata\" playsinline>",
+  /h\("video",\s*\{[\s\S]{0,300}controls:\s*true[\s\S]{0,200}preload:\s*"metadata"[\s\S]{0,200}playsInline:\s*true/);
+staticCheck("B18c 音频元素 <audio controls preload=\"metadata\">",
+  /h\("audio",\s*\{[\s\S]{0,260}controls:\s*true[\s\S]{0,200}preload:\s*"metadata"/);
+staticCheck("B18d1 3D 模型解析函数 canvasParseGlb（GLB magic/JSON+BIN 块）",
+  /function canvasParseGlb\(arrayBuffer\)[\s\S]{0,800}0x46546c67/);
+check("B18d2 GLB 支持 node.matrix / TRS 节点变换",
+  /node\.matrix/.test(clientText || "") && /function canvasM4FromTRS\(/.test(clientText || "")
+    && /function canvasParseGlb[\s\S]{0,20000}node\.matrix/.test(clientText || ""),
+  "缺少 node.matrix 或 TRS 变换");
+check("B18d3 无法线时算法线（面法线）+ 双面渲染（关闭 CULL_FACE、abs 光照）",
+  /gl\.disable\(gl\.CULL_FACE\)/.test(clientText || "")
+    && /abs\(dot\(n/.test(clientText || "")
+    && /面法线/.test(clientText || ""),
+  "缺少面法线兜底或双面渲染");
+check("B18d4 3D 用原生 WebGL 渲染（getContext(\"webgl\") + 顶点/片元着色器）",
+  /getContext\("webgl"/.test(clientText || "")
+    && /gl\.createShader\(type\)/.test(clientText || "")
+    && /gl\.VERTEX_SHADER/.test(clientText || "")
+    && /gl\.FRAGMENT_SHADER/.test(clientText || ""),
+  "WebGL 渲染链路不完整");
+check("B18d5 3D 预览手势：pointer 拖动旋转 + wheel 缩放",
+  /yaw \+= dx \* 0\.008/.test(clientText || "")
+    && /canvas\.addEventListener\("pointermove", onMove\)/.test(clientText || "")
+    && /canvas\.addEventListener\("wheel", onWheel, \{ passive: false \}\)/.test(clientText || ""),
+  "缺少 orbit 拖动或滚轮缩放");
+check("B18e 3D 预览弹层可关闭（关闭按钮 + Esc + 遮罩点击）",
+  /function CanvasModelPreview[\s\S]{0,12000}pbx-model-close[\s\S]{0,600}onClose/.test(clientText || "")
+    && /ev\.key === "Escape"/.test(clientText || ""),
+  "3D 预览缺少关闭入口");
+check("B18f 3D 解析失败/不支持扩展名优雅降级（media.unsupported / media.parseFail / 下载链接）",
+  /function CanvasModelPreview[\s\S]{0,16000}tc\("media\.unsupported"\)/.test(clientText || "")
+    && /function CanvasModelPreview[\s\S]{0,16000}tc\("media\.parseFail"\)/.test(clientText || "")
+    && /download: filename \|\| "model\.glb"/.test(clientText || ""),
+  "3D 降级路径不完整");
+check("B18g 媒体 URL 统一走 /prompt-board/img（canvasImageUrl）且带类型标签/data-media-kind",
+  /function CanvasMediaList[\s\S]{0,2200}canvasImageUrl\(m\)/.test(clientText || "")
+    && /"data-media-kind": kind/.test(clientText || ""),
+  "媒体 URL 或类型标签缺失");
+check("B18h 无外部 CDN/第三方 3D 库引用",
+  clientText != null
+    && !/https?:\/\/(?!127\.0\.0\.1|localhost)/i.test(clientText)
+    && !/cdn\.jsdelivr|unpkg\.com|cdnjs\.cloudflare|three\.module|three\.min\.js|aframe/i.test(clientText),
+  "client.js 出现了外部 CDN/第三方库地址");
+check("B18i 出图条数量统计改用 output.media，output.imgs 文案不再说「图」",
+  clientText != null
+    && /media\.length \+ " " \+ tc\("output\.media"\)/.test(clientText)
+    && !/\["output\.imgs",\s*"[^"]*图/.test(clientText),
+  "数量文案仍说「图」或未改用 output.media");
+(function () {
+  const src = clientText || "";
+  const keys = [
+    "output.media", "media.image", "media.video", "media.audio", "media.model3d",
+    "media.preview", "media.close", "media.download", "media.loading", "media.parseFail",
+    "media.unsupported", "media.noGL",
+  ];
+  for (const key of keys) {
+    const re = new RegExp(`\\["${key.replace(/\./g, "\\.")}",\\s*"([^"]*)"(?:,\\s*"([^"]*)")?\\]`);
+    const m = src.match(re);
+    const zh = m ? m[1] : "";
+    const en = m && m[2] ? m[2] : "";
+    check(`B18i i18n ${key} 中英双语齐全`, !!m && hasChinese(zh) && /[A-Za-z]/.test(en), `zh=${zh} en=${en}`);
+  }
+})();
 console.log("SKIP B5 旧画板零改动基线比对（基线在 _bak，由 lead 统一验）");
 
 /* ==================== C. 边界检查 ==================== */
