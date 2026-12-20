@@ -623,7 +623,8 @@ dsh-prompt-board/
 │  │                        # --verify 会真的 POST 一次 /prompt 验证后立刻撤单
 │  ├─ compat-check.mjs   兼容层 + 语法 + 包元数据 + 物料检查
 │  ├─ verify.mjs         一条命令跑完全部检查
-│  └─ check-canvas-core.mjs  check-canvas-queue.mjs  check-canvas-routes.mjs   画布离线自检
+│  ├─ check-canvas-core.mjs  check-canvas-queue.mjs  check-canvas-routes.mjs   画布离线自检
+│  └─ check-canvas-ui.mjs     真实浏览器两标签 UI e2e（Playwright + Chromium；需运行中的 DSH Web 与会话凭据，缺环境 SKIP）
 ├─ data/                 数据与示例（见 data/README.md）
 ├─ skills/               6 份实战手册（不参与打包，见 skills/README.md）
 └─ docs/
@@ -644,6 +645,18 @@ node scripts/verify.mjs --json     # 机器可读
 ```
 
 `verify.mjs` 先用 `import { runChecks }` 复用 `compat-check.mjs` 的全部检查（dsh 版本与引擎范围、5 个 slot 席位、主题令牌、`webServer.register` 与 `locale.register/bind`、ComfyUI 在线、`index.js`/`client.js`/`lib/*.js` 的 `node --check`、`package.json` 字段与 `files` 各项存在性、`data/*.json` 可解析、`locale` 双语 `meta`、`icon.svg` 合法性、`*.bak-*` 残留、源码里残留的硬编码盘符），再用 `--help` 验证四个构建脚本能被解析（不会真生成数据）。画布另有三个离线自检脚本：`node scripts/check-canvas-core.mjs`、`node scripts/check-canvas-queue.mjs`、`node scripts/check-canvas-routes.mjs`（预期结果见 [`docs/CANVAS.md`](docs/CANVAS.md) §9）。
+
+**画布 UI e2e（可选，不进 `verify.mjs`）**
+
+需要一个正在运行的 DSH Web GUI（页面已加载带「画布」入口的插件）和本机 `playwright-core` + Chromium。凭据只从环境变量读、不落盘；缺凭据 / 缺浏览器 / 页面打不开时 SKIP 并退出 0。
+
+```sh
+DSH_SESSION_COOKIE=<本次 DSH Web 会话凭据> node scripts/check-canvas-ui.mjs
+DSH_SESSION_COOKIE=<本次 DSH Web 会话凭据> node scripts/check-canvas-ui.mjs --only=tabs
+node scripts/check-canvas-ui.mjs --help
+```
+
+覆盖同一浏览器上下文两个真实标签页 A/B 的画布隔离、各自刷新后的状态保留、旧全局 key 迁移一次即删、关闭标签后新开标签全功能画布为空，以及「最近提示」跨关标签持久化。三组 `tabs` / `fresh-tab` / `notices` 可用 `--only=` 选择；环境变量（`PROMPT_BOARD_UI_URL`、`PROMPT_BOARD_PLAYWRIGHT_PATH`、`PROMPT_BOARD_CHROMIUM_EXE`、`PROMPT_BOARD_UI_ARTIFACTS`）与失败截图说明见 [`docs/CANVAS.md`](docs/CANVAS.md) §9。
 
 **改代码的边界**
 
