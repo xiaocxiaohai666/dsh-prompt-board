@@ -4184,6 +4184,20 @@ window.__ModuleLoader__.load({
       ["fc.clear", "清空画布", "Clear canvas"],
       ["fc.clearConfirm", "确定清空画布上的全部节点与连线？未导出的修改会丢失（已提交/运行中的任务不会被取消）。", "Clear all nodes and links on the canvas? Unsaved changes will be lost (submitted/running jobs are not cancelled)."],
       ["fc.clearBusy", "启动工作流正在载入，等它完成后再清空画布", "The starter workflow is loading — clear the canvas after it finishes"],
+      ["fc.undo", "撤销（Ctrl+Z）", "Undo (Ctrl+Z)"],
+      ["fc.redo", "重做（Ctrl+Y / Ctrl+Shift+Z）", "Redo (Ctrl+Y / Ctrl+Shift+Z)"],
+      ["fc.undone", "已撤销", "Undone"],
+      ["fc.redone", "已重做", "Redone"],
+      ["fc.mode0", "正常执行", "Normal"],
+      ["fc.mode2", "静音（跳过这个节点）", "Mute (skip this node)"],
+      ["fc.mode4", "旁路（直通）", "Bypass (passthrough)"],
+      ["fc.modeToggle", "切换执行模式：正常 → 静音 → 旁路", "Toggle execution mode: normal → mute → bypass"],
+      ["fc.rename", "改名：双击标题或点 ✎（Enter 确认 / Esc 取消，留空恢复默认）；◐ 按钮改颜色", "Rename: double-click the title or click ✎ (Enter to confirm / Esc to cancel, blank resets); ◐ cycles colour"],
+      ["fc.renamePrompt", "节点显示名（留空恢复默认）", "Node display name (leave blank to reset)"],
+      ["fc.renamed", "节点已改名", "Node renamed"],
+      ["fc.renamedDefault", "已恢复默认显示名", "Reset to the default node name"],
+      ["fc.colorCycle", "切换节点颜色", "Cycle node colour"],
+      ["fc.colored", "节点颜色已切换", "Node colour changed"],
       ["fc.cleared", "画布已清空", "Canvas cleared"],
       ["fc.reset", "100%", "100%"],
       ["fc.hint", "滚轮缩放 · 空白拖动平移 · 从右圆点拖到左圆点连线 · 点击连线删除", "Wheel to zoom · drag blank to pan · drag right dot to left dot to link · click a link to delete it"],
@@ -4862,7 +4876,20 @@ window.__ModuleLoader__.load({
 
     /* ------------------------------------------------------------ 画布：持久化 */
 
-    const CANVAS_PREF_KEY = "pb.canvas.v1";
+    /** 每个浏览器标签一个独立 id（sessionStorage 天然按标签隔离），刷新保留、关标签才失效。 */
+    function canvasTabId() {
+      try {
+        let id = sessionStorage.getItem("pb.canvas.tab.v1");
+        if (!id) {
+          id = "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+          sessionStorage.setItem("pb.canvas.tab.v1", id);
+        }
+        return id;
+      } catch { return "default"; }
+    }
+    const CANVAS_TAB_ID = canvasTabId();
+    const CANVAS_PREF_KEY = "pb.canvas.v1." + CANVAS_TAB_ID;
+    // 提示历史用全局 localStorage（不随标签隔离）：关掉标签页再开也能回看、报 bug
     const CANVAS_NOTICE_HISTORY_KEY = "pb.canvas.notices.v1";
     const CANVAS_NOTICE_HISTORY_MAX = 20;
     let canvasNoticeSeq = 0;
@@ -4957,6 +4984,18 @@ window.__ModuleLoader__.load({
     function canvasReadPersist() {
       let raw = null;
       try { raw = JSON.parse(window.localStorage.getItem(CANVAS_PREF_KEY) || "null"); } catch { raw = null; }
+      // 一次性迁移：多标签隔离前只有全局 key，第一次打开新标签时把旧画布状态搬过来，避免布局丢失
+      if (!raw && CANVAS_PREF_KEY !== "pb.canvas.v1") {
+        try {
+          const old = JSON.parse(window.localStorage.getItem("pb.canvas.v1") || "null");
+          if (canvasIsObj(old) && (old.graph || old.quickState || old.quick)) {
+            raw = old;
+            window.localStorage.setItem(CANVAS_PREF_KEY, JSON.stringify(old));
+            // 迁移完就删旧 key：否则清空画布后新开标签还会把迁移前的旧图复活
+            window.localStorage.removeItem("pb.canvas.v1");
+          }
+        } catch { /* 忽略 */ }
+      }
       const p = canvasIsObj(raw) ? raw : {};
       return {
         mode: p.mode === "full" ? "full" : "quick",
@@ -5620,6 +5659,8 @@ window.__ModuleLoader__.load({
           order: Number.isFinite(Number(n.order)) ? Number(n.order) : 0,
         };
         if (canvasStr(n.title, "")) node.title = canvasStr(n.title, "");
+        // 画布自带的颜色标记（只影响显示；白名单校验，坏值不回读）
+        if (typeof n._pbxColor === "string" && /^#[0-9a-fA-F]{6}$/.test(n._pbxColor)) node._pbxColor = n._pbxColor;
         if (Array.isArray(n.size) && n.size.length >= 2) node.size = [toNum(n.size[0], 260), toNum(n.size[1], 140)];
         if (Array.isArray(n.widgets_values)) node.widgets_values = n.widgets_values.slice();
         nodes.push(node);
@@ -6253,6 +6294,13 @@ window.__ModuleLoader__.load({
   background:var(--dsw-alias-bg-layer-2,var(--pb-fb-bg,#222228));color:var(--dsw-alias-label-primary,var(--pb-fb-fg,#eaeaea));
   box-shadow:0 4px 14px rgba(0,0,0,.22);font-size:12px}
 .pbx-node[data-warn="1"]{border-color:var(--dsw-alias-state-warn-primary,#b98a2f)}
+.pbx-node[data-mode="2"]{opacity:.55;border-style:dashed}
+.pbx-node[data-mode="2"] .pbx-node-body{filter:grayscale(.7)}
+.pbx-node[data-mode="4"]{opacity:.72;border-style:dotted}
+.pbx-node[data-node-color]{box-shadow:0 4px 14px rgba(0,0,0,.22),inset 0 3px 0 var(--node-color)}
+@supports (color:color-mix(in srgb,red 50%,transparent)){
+  .pbx-node[data-node-color]{background:color-mix(in srgb,var(--node-color) 9%,var(--dsw-alias-bg-layer-2,var(--pb-fb-bg,#222228)))}
+}
 .pbx-node input,.pbx-node select,.pbx-node textarea{cursor:auto}
 .pbx-node button{cursor:pointer}
 .pbx-node .pbx-port{cursor:crosshair}
@@ -6265,6 +6313,12 @@ window.__ModuleLoader__.load({
 .pbx-node-x{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:6px;
   background:transparent;cursor:pointer;font-size:17px;line-height:1;color:var(--dsw-alias-label-secondary,inherit)}
 .pbx-node-x:hover{background:var(--dsw-alias-state-error-primary,#c04a3a);color:var(--dsw-alias-label-primary-foreground,#fff)}
+.pbx-node-tools{flex:none;display:inline-flex;align-items:center;gap:2px}
+.pbx-node-tool{flex:none;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:5px;
+  background:transparent;cursor:pointer;font-size:12px;line-height:1;color:var(--dsw-alias-label-secondary,inherit)}
+.pbx-node-tool:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.18))}
+.pbx-node-tool[data-on="1"]{background:var(--dsw-alias-state-warn-primary,#b98a2f);color:#1b1b1b;font-weight:700}
+.pbx-node-title-input{width:100%;font-size:12px;padding:2px 4px;border:1px solid var(--pbx-accent,#5b8fd6);border-radius:4px;background:var(--dsw-alias-bg-layer-1,var(--pb-fb-bg,#1b1b20));color:inherit}
 .pbx-node-body{padding:5px 10px 9px;display:flex;flex-direction:column;gap:5px;min-width:0}
 .pbx-node-type{font-size:10px;color:var(--dsw-alias-label-tertiary,var(--pb-fb-fg,#999));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:-2px}
 .pbx-node-desc{font-size:10.5px;line-height:1.4;color:var(--dsw-alias-label-secondary,var(--pb-fb-fg,#aaa));
@@ -6427,7 +6481,25 @@ window.__ModuleLoader__.load({
 
     const canvasMemo = React.memo || ((c) => c);
     const CanvasNodeCard = canvasMemo(function CanvasNodeCard(props) {
-      const { node, schema, pendingSrc, linkType, onHeadDown, onRemove, onOutDown, onInClick, onWidget, onUploadImage, onPickImage } = props;
+      const { node, schema, pendingSrc, linkType, onHeadDown, onRemove, onOutDown, onInClick, onWidget, onUploadImage, onPickImage,
+        onSetMode, onRename, onCycleColor } = props;
+      // 改名用卡片内联输入框（不依赖 window.prompt：DSH 桌面 WebView 禁用了 prompt）
+      const [titleEditing, setTitleEditing] = React.useState(false);
+      const [titleDraft, setTitleDraft] = React.useState("");
+      const titleCancelRef = React.useRef(false);
+      const beginRename = (e) => {
+        e.stopPropagation();
+        if (typeof onRename !== "function") return;
+        setTitleDraft(node.title || "");
+        titleCancelRef.current = false;
+        setTitleEditing(true);
+      };
+      const finishRename = () => {
+        if (titleCancelRef.current) { titleCancelRef.current = false; setTitleEditing(false); return; }
+        const v = String(titleDraft || "").trim();
+        setTitleEditing(false);
+        if (typeof onRename === "function" && v !== String(node.title || "").trim()) onRename(node.id, v);
+      };
       const named = canvasIsObj(node.widgets_values_named) ? node.widgets_values_named : {};
       const inputs = Array.isArray(node.inputs) ? node.inputs : [];
       const linkedInputs = new Map();
@@ -6568,7 +6640,9 @@ window.__ModuleLoader__.load({
         className: "pbx-node",
         "data-pbx-node": node.id,
         "data-warn": unknown ? "1" : "0",
-        style: { left: Math.round(node.pos[0]) + "px", top: Math.round(node.pos[1]) + "px" },
+        "data-mode": node.mode === 2 || node.mode === 4 ? String(node.mode) : "0",
+        "data-node-color": node._pbxColor || undefined,
+        style: { left: Math.round(node.pos[0]) + "px", top: Math.round(node.pos[1]) + "px", ...(node._pbxColor ? { "--node-color": node._pbxColor } : {}) },
         onPointerDown: (e) => {
           // 整个节点卡片都可拖动（标题栏、正文、标签、简介、端口行文字等），
           // 只有输入控件 / 按钮 / 链接 / 端口圆点本身保留自己的交互（不触发节点拖动）。
@@ -6582,8 +6656,52 @@ window.__ModuleLoader__.load({
         },
       },
         h("div", { className: "pbx-node-head" },
-          h("span", { className: "pbx-node-title", title: node.type }, title),
+          titleEditing
+            ? h("input", {
+                className: "pbx-node-title-input",
+                value: titleDraft,
+                autoFocus: true,
+                placeholder: title,
+                "aria-label": tc("fc.renamePrompt"),
+                onPointerDown: (e) => e.stopPropagation(),
+                onClick: (e) => e.stopPropagation(),
+                onChange: (e) => setTitleDraft(e.target.value),
+                onKeyDown: (e) => {
+                  if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur(); }
+                  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); titleCancelRef.current = true; if (e.currentTarget && e.currentTarget.blur) e.currentTarget.blur(); }
+                },
+                onBlur: () => finishRename(),
+              })
+            : h("span", {
+                className: "pbx-node-title",
+                title: tc("fc.rename") + " · " + node.type,
+                onDoubleClick: beginRename,
+              }, title),
           unknown ? h("span", { className: "pbx-node-warn", title: tc("nodes.unknown") }, "!") : null,
+          h("span", { className: "pbx-node-tools" },
+            h("button", {
+              type: "button",
+              className: "pbx-node-tool",
+              "data-on": node.mode === 2 || node.mode === 4 ? "1" : "0",
+              title: tc("fc.modeToggle") + " · " + tc(node.mode === 2 ? "fc.mode2" : (node.mode === 4 ? "fc.mode4" : "fc.mode0")),
+              onPointerDown: (e) => e.stopPropagation(),
+              onClick: (e) => { e.stopPropagation(); if (typeof onSetMode === "function") onSetMode(node.id); },
+            }, node.mode === 2 ? "◌" : (node.mode === 4 ? "⇢" : "●")),
+            h("button", {
+              type: "button",
+              className: "pbx-node-tool",
+              title: tc("fc.colorCycle"),
+              onPointerDown: (e) => e.stopPropagation(),
+              onClick: (e) => { e.stopPropagation(); if (typeof onCycleColor === "function") onCycleColor(node.id); },
+            }, "◐"),
+            h("button", {
+              type: "button",
+              className: "pbx-node-tool pbx-node-rename",
+              title: tc("fc.rename"),
+              onPointerDown: (e) => e.stopPropagation(),
+              onClick: (e) => { e.stopPropagation(); beginRename(e); },
+            }, "✎"),
+          ),
           h("button", { type: "button", className: "pbx-node-x", title: tc("fc.del"), onClick: (e) => { e.stopPropagation(); onRemove(node.id); } }, "×"),
         ),
         h("div", { className: "pbx-node-body" }, children),
@@ -7678,7 +7796,7 @@ window.__ModuleLoader__.load({
     /* —— 全功能节点画布 —— */
 
     function CanvasFull(props) {
-      const { graph, onGraphChange, schemas, ensureObjectInfo, onNotice, initialViewport, fitToken, graphEpoch, addNodeRef, queue, nodeDescriptions, nodeCategories, starterFamily } = props;
+      const { graph, onGraphChange, schemas, ensureObjectInfo, onNotice, initialViewport, fitToken, graphEpoch, onGestureEnd, addNodeRef, queue, nodeDescriptions, nodeCategories, starterFamily } = props;
 
       const wrapRef = useRef(null);
       const fileRef = useRef(null);
@@ -7827,6 +7945,42 @@ window.__ModuleLoader__.load({
               })
             : n)),
         }));
+      }, []);
+
+      /** 执行模式循环：0 正常 → 2 静音 → 4 旁路 → 0（Host 转换层按 mode 2/4 处理）。 */
+      const toggleNodeMode = useCallback((nodeId) => {
+        const g = graphRef.current;
+        const n = g && Array.isArray(g.nodes) ? g.nodes.find((x) => x && x.id === nodeId) : null;
+        if (!n) return;
+        const nextMode = n.mode === 0 || n.mode === undefined ? 2 : (n.mode === 2 ? 4 : 0);
+        onGraphChangeRef.current((prev) => Object.assign({}, prev, {
+          nodes: prev.nodes.map((x) => (x.id === nodeId ? Object.assign({}, x, { mode: nextMode }) : x)),
+        }));
+        onNoticeRef.current("info", tc(nextMode === 0 ? "fc.mode0" : (nextMode === 2 ? "fc.mode2" : "fc.mode4")));
+      }, []);
+
+      /** 改节点显示名（只影响画布显示，用 node.title；ComfyUI UI 格式原生字段）。 */
+      const renameNode = useCallback((nodeId, value) => {
+        const title = String(value === undefined || value === null ? "" : value).trim();
+        onGraphChangeRef.current((prev) => Object.assign({}, prev, {
+          nodes: prev.nodes.map((x) => (x.id === nodeId
+            ? Object.assign({}, x, title ? { title } : (({ title: _t, ...rest }) => rest)(x))
+            : x)),
+        }));
+        onNoticeRef.current("info", tc(title ? "fc.renamed" : "fc.renamedDefault"));
+      }, []);
+
+      const NODE_COLORS = ["#5b8fd6", "#3ecf8e", "#e0a838", "#d05a48", "#9a6bd6", "#38b6c0"];
+      const cycleNodeColor = useCallback((nodeId) => {
+        const g = graphRef.current;
+        const n = g && Array.isArray(g.nodes) ? g.nodes.find((x) => x && x.id === nodeId) : null;
+        if (!n) return;
+        const cur = NODE_COLORS.indexOf(n._pbxColor);
+        const next = cur < 0 ? NODE_COLORS[0] : NODE_COLORS[(cur + 1) % NODE_COLORS.length];
+        onGraphChangeRef.current((prev) => Object.assign({}, prev, {
+          nodes: prev.nodes.map((x) => (x.id === nodeId ? Object.assign({}, x, { _pbxColor: next }) : x)),
+        }));
+        onNoticeRef.current("info", tc("fc.colored"));
       }, []);
 
       const removeNode = useCallback((nodeId) => {
@@ -8449,6 +8603,9 @@ window.__ModuleLoader__.load({
           }
           dragRef.current = null;
           setDragKind("");
+          // 一次节点拖动落定 = 一个手势边界：把上一条历史的合并窗口关掉，
+          // 下一次拖动/输入另起一条，避免「两次拖动被并成一步撤销」。
+          if (d.kind === "node" && typeof onGestureEnd === "function") onGestureEnd();
         }
         detachWinRef.current();
         // sticky（点击待命）时保留 pointermove，让虚线和目标高亮继续跟随鼠标；
@@ -8525,11 +8682,19 @@ window.__ModuleLoader__.load({
       const pendingOn = !!pending;
       // 外部载入新图（已存工作流）时清掉旧的连线待命，避免按旧 fromId 连到新图的同名节点
       useEffect(() => {
-        if (!pendingRef.current) return;
-        pendingRef.current = null;
-        setPending(null);
-        detachWinRef.current();
-      }, [graphEpoch]);
+        if (pendingRef.current) {
+          pendingRef.current = null;
+          setPending(null);
+          detachWinRef.current();
+        }
+        // 撤销/重做/载入期间若正拖着节点，也要把拖拽态与 RAF 清掉（否则旧 id 的延迟写入会污染新图）
+        const d = dragRef.current;
+        if (d) {
+          if (d.raf) { win.caf(d.raf); d.raf = 0; }
+          dragRef.current = null;
+          setDragKind("");
+        }
+      }, [graphEpoch, win]);
       useEffect(() => {
         if (!pendingOn) return undefined;
         const onKey = (e) => {
@@ -8762,6 +8927,9 @@ window.__ModuleLoader__.load({
               onWidget: patchWidget,
               onUploadImage: startUploadImage,
               onPickImage: openPicker,
+              onSetMode: toggleNodeMode,
+              onRename: renameNode,
+              onCycleColor: cycleNodeColor,
             })),
           ),
           graph.nodes && graph.nodes.length ? null : h("div", { className: "pbx-canvas-empty" },
@@ -8835,6 +9003,9 @@ window.__ModuleLoader__.load({
       const [mode, setMode] = useState(initial.mode);
       const [quick, setQuick] = useState(initial.quick);
       const [graph, setGraph] = useState(initial.graph);
+      // histTick 的值不被读取，仅用于 setState 触发重渲染，让顶栏撤销/重做按钮的 disabled 随历史栈刷新（别当死代码删）
+      const [histTick, setHistTick] = useState(0);
+      const histRef = useRef({ past: [], future: [] });
       const [tab, setTab] = useState(initial.mode === "full" ? "nodes" : "base");
       const [lastFocused, setLastFocused] = useState("positive");
       const [boot, setBoot] = useState(null);
@@ -8865,7 +9036,7 @@ window.__ModuleLoader__.load({
       const [histOpen, setHistOpen] = useState(false);
       const [noticeHistory, setNoticeHistory] = useState(() => {
         try {
-          const raw = sessionStorage.getItem(CANVAS_NOTICE_HISTORY_KEY);
+          const raw = localStorage.getItem(CANVAS_NOTICE_HISTORY_KEY);
           const arr = raw ? JSON.parse(raw) : [];
           if (!Array.isArray(arr)) return [];
           return arr.filter((x) => x && typeof x.text === "string").slice(-CANVAS_NOTICE_HISTORY_MAX);
@@ -8889,7 +9060,7 @@ window.__ModuleLoader__.load({
       const rememberNotice = useCallback((kind, text) => {
         setNoticeHistory((prev) => {
           const next = prev.concat([{ kind, text, at: Date.now() }]).slice(-CANVAS_NOTICE_HISTORY_MAX);
-          try { sessionStorage.setItem(CANVAS_NOTICE_HISTORY_KEY, JSON.stringify(next)); } catch { /* 忽略 */ }
+          try { localStorage.setItem(CANVAS_NOTICE_HISTORY_KEY, JSON.stringify(next)); } catch { /* 忽略 */ }
           return next;
         });
       }, []);
@@ -8980,9 +9151,84 @@ window.__ModuleLoader__.load({
       const updateGraph = useCallback((next) => {
         const prev = graphRef.current;
         const g = typeof next === "function" ? next(prev) : next;
+        if (!g || g === prev) return;
+        // 撤销栈：按「去掉坐标/控件值的结构签名 + 500ms 窗口」合并连续拖动/输入，
+        // 一次拖动或一次连续打字只记一条，避免把 20 步栈塞满。
+        try {
+          const sig = (x) => {
+            if (!x || !Array.isArray(x.nodes)) return "";
+            return JSON.stringify({
+              n: x.nodes.map((n) => [n.id, n.type, n.mode, n.title, n._pbxColor]),
+              l: x.links,
+            });
+          };
+          const now = Date.now();
+          const h = histRef.current;
+          const last = h.past[h.past.length - 1];
+          const pSig = sig(prev);
+          const gSig = sig(g);
+          // 结构变化（增删节点/连线、改模式、改名、改色）一律另起一条历史；
+          // 只有位置/控件值这类连续手势才按 500ms 窗口合并。
+          if (!last || last.sig !== pSig || gSig !== pSig || now - last.at > 500) {
+            h.past.push({ graph: prev, sig: pSig, at: now });
+            if (h.past.length > 20) h.past.shift();
+          } else last.at = now;
+          h.future = [];
+          setHistTick((x) => x + 1);
+        } catch { /* 历史失败不影响改图 */ }
         graphRef.current = g;
         setGraph(g);
       }, []);
+
+      const applyHistory = useCallback((g) => {
+        if (!g) return;
+        graphRef.current = g;
+        setGraph(g);
+        setGraphEpoch((x) => x + 1);
+      }, []);
+      const undoGraph = useCallback(() => {
+        const h = histRef.current;
+        const item = h.past.pop();
+        if (!item) return;
+        h.future.push({ graph: graphRef.current, sig: item.sig, at: Date.now() });
+        applyHistory(item.graph);
+        setHistTick((x) => x + 1);
+        pushNotice("info", tc("fc.undone"));
+      }, [applyHistory, pushNotice]);
+      const redoGraph = useCallback(() => {
+        const h = histRef.current;
+        const item = h.future.pop();
+        if (!item) return;
+        h.past.push({ graph: graphRef.current, sig: item.sig, at: Date.now() });
+        applyHistory(item.graph);
+        setHistTick((x) => x + 1);
+        pushNotice("info", tc("fc.redone"));
+      }, [applyHistory, pushNotice]);
+
+      /** 一次节点拖动结束：关掉上一条历史的 500ms 合并窗口，让下一次操作另起一条。 */
+      const breakHistoryMerge = useCallback(() => {
+        const h = histRef.current;
+        const last = h && Array.isArray(h.past) && h.past.length ? h.past[h.past.length - 1] : null;
+        if (last) last.at = 0;
+      }, []);
+
+      // 撤销/重做快捷键：Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z（输入框与弹层内不拦截）
+      useEffect(() => {
+        const onKey = (e) => {
+          if (!(e && (e.ctrlKey || e.metaKey))) return;
+          const k = String(e.key || "").toLowerCase();
+          if (k !== "z" && k !== "y") return;
+          // 弹层（选图/最近提示/看大图）开着时不抢 Ctrl+Z，避免在浮层里操作却把画布撤了
+          try { if (typeof document !== "undefined" && document.querySelector(".pbx-picker, .pbx-hist, .pbx-lightbox")) return; } catch { /* 忽略 */ }
+          const t = e.target;
+          if (t && typeof t.closest === "function" && t.closest("input,select,textarea,[contenteditable='true']")) return;
+          e.preventDefault();
+          if (k === "y" || e.shiftKey) redoGraph();
+          else undoGraph();
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+      }, [undoGraph, redoGraph]);
 
       /* —— 数据加载 —— */
 
@@ -9525,6 +9771,13 @@ window.__ModuleLoader__.load({
           if (canvasIsUiGraph(data)) next = canvasImportUi(data, schemasNow);
           else if (canvasIsApiPrompt(data)) next = canvasApiToGraph(data, schemasNow);
           if (!next) throw new Error(tc("fc.unrecognized"));
+          // 载入工作流是一次整体替换，也记入撤销栈（绕过 updateGraph 的 loadWorkflow 需手动记）
+          try {
+            histRef.current.past.push({ graph: graphRef.current, sig: "", at: Date.now() });
+            if (histRef.current.past.length > 20) histRef.current.past.shift();
+            histRef.current.future = [];
+            setHistTick((x) => x + 1);
+          } catch { /* 忽略 */ }
           setGraph(next);
           graphRef.current = next;
           setGraphEpoch((x) => x + 1);
@@ -9553,7 +9806,7 @@ window.__ModuleLoader__.load({
 
       const clearNoticeHistory = useCallback(() => {
         setNoticeHistory([]);
-        try { sessionStorage.removeItem(CANVAS_NOTICE_HISTORY_KEY); } catch { /* 忽略 */ }
+        try { localStorage.removeItem(CANVAS_NOTICE_HISTORY_KEY); } catch { /* 忽略 */ }
       }, []);
       const copyNoticeHistory = useCallback(() => {
         const text = canvasNoticeHistoryText(noticeHistory);
@@ -9666,6 +9919,9 @@ window.__ModuleLoader__.load({
             h("button", { type: "button", className: "pbx-seg", "data-on": mode === "quick" ? "1" : "0", onClick: () => switchMode("quick") }, tc("mode.quick")),
             h("button", { type: "button", className: "pbx-seg", "data-on": mode === "full" ? "1" : "0", onClick: () => switchMode("full") }, tc("mode.full")),
           ),
+          h("div", { className: "pbx-vsep" }),
+          h("button", { type: "button", className: "pbx-btn", title: tc("fc.undo"), disabled: !histRef.current.past.length, onClick: undoGraph }, "↶"),
+          h("button", { type: "button", className: "pbx-btn", title: tc("fc.redo"), disabled: !histRef.current.future.length, onClick: redoGraph }, "↷"),
           h("div", { className: "pbx-hist-wrap" },
             h("button", {
               type: "button",
@@ -9740,7 +9996,7 @@ window.__ModuleLoader__.load({
                 })
               : h(CanvasFull, {
                   graph, onGraphChange: updateGraph, schemas, ensureObjectInfo, onNotice: pushNotice,
-                  initialViewport: initial.viewport, fitToken, graphEpoch, addNodeRef, queue,
+                  initialViewport: initial.viewport, fitToken, graphEpoch, onGestureEnd: breakHistoryMerge, addNodeRef, queue,
                   nodeDescriptions, nodeCategories, starterFamily: (quick && quick.family) || "",
                 }),
             // 提示条浮在主区底部居中：不压顶栏/右侧栏/不挤布局；自动消失，点一下也能立即关掉

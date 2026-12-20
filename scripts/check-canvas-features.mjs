@@ -268,8 +268,8 @@ staticCheck("B12d2 capi 网络失败用 msg.network", /new Error\(aborted \? tc\
 staticCheck("B12e 队列 errorCode 映射中文（canvasJobErrorText）", /function canvasJobErrorText[\s\S]{0,900}CANVAS_ERR_TEXT\[code\]/);
 staticCheck("B12f env 的 warn 与 workflow_meta_missing 提示不再被丢弃", /hint\.level === "warn"[\s\S]{0,200}workflow_meta_missing/);
 staticCheck("B12g 载入外部工作流自增 graphEpoch", /setGraph\(next\);[\s\S]{0,300}setGraphEpoch\(\(x\) => x \+ 1\)/);
-staticCheck("B12g3 graphEpoch 传给 CanvasFull", /graphEpoch, addNodeRef/);
-staticCheck("B12g2 CanvasFull 收到 graphEpoch 时清掉待命", /useEffect\(\(\) => \{\s*if \(!pendingRef\.current\) return;[\s\S]{0,300}\}, \[graphEpoch\]\)/);
+staticCheck("B12g3 graphEpoch 与 onGestureEnd 传给 CanvasFull", /graphEpoch, onGestureEnd: breakHistoryMerge, addNodeRef/);
+staticCheck("B12g2 CanvasFull 收到 graphEpoch 时清掉待命", /useEffect\(\(\) => \{\s*if \(pendingRef\.current\) \{[\s\S]{0,250}pendingRef\.current = null;[\s\S]{0,700}\}, \[graphEpoch, win\]\)/);
 staticCheck("B12h 输入行文字也接到 clickInputPort，且输入行不触发节点拖动", /"data-pbx-in": key,[\s\S]{0,400}onClick: \(e\) => \{ e\.stopPropagation\(\); if \(typeof onInClick === "function"\) onInClick\(node, s\.name\); \}/);
 staticCheck("B12i sticky 待命保留 pointermove 跟随鼠标", /if \(stickyKept\)[\s\S]{0,200}addEventListener\("pointermove", win\.move\)/);
 staticCheck("B12j 点击画布外取消待命连线", /onDocDown = \(e\) => \{[\s\S]{0,400}pbx-canvas, \.pbx-notice[\s\S]{0,600}document\.addEventListener\("pointerdown", onDocDown, true\)/);
@@ -278,7 +278,7 @@ staticCheck("B12l 出图库用作参考图先导入 input（canvasImportOutputRe
   /async function canvasImportOutputRef[\s\S]{0,900}canvasImportRef\(\{ source: "upload", dataUrl \}\)/);
 staticCheck("B12m 拖 JSON 在 dragover 兼容 types=Files 保护模式", /types\.indexOf\("Files"\) >= 0\) isFileDrag = true/);
 // —— P0 补齐：最近提示持久入口 / 类型大小写对齐 / 静默收口 / 未知节点提示 ——
-staticCheck("B13a1 最近提示常量 + 从 sessionStorage 恢复", /sessionStorage\.getItem\(CANVAS_NOTICE_HISTORY_KEY\)/);
+staticCheck("B13a1 最近提示常量 + 从 localStorage 恢复（跨标签页/关标签仍保留）", /localStorage\.getItem\(CANVAS_NOTICE_HISTORY_KEY\)/);
 staticCheck("B13a2 每次 pushNotice 写入历史", /rememberNotice\(k, msg\)/);
 staticCheck("B13a3 顶栏「最近提示」按钮与弹层（pbx-hist-wrap）", /className: "pbx-hist-wrap"/);
 staticCheck("B13b1 最近提示支持复制全部/清空", /copyNoticeHistory[\s\S]{0,1600}clearNoticeHistory/);
@@ -334,6 +334,36 @@ check("B15c3 文件分支先 preventDefault 再分流",
 check("B15c4 混合/多文件其余给 ignored 提示",
   /tc\("drag\.json\.ignored"\) \+ namesHint\(ignored\)/.test(clientText || ""),
   "其余被忽略文件未提示");
+// —— 批量新功能：撤销/重做 / 节点模式 / 改名改色 / 多标签隔离 / 提示跨会话 ——
+staticCheck("B16a1 撤销/重做历史栈声明", /const histRef = useRef\(\{ past: \[\], future: \[\] \}\)/);
+staticCheck("B16a2 历史记录带结构签名+时间，20 步上限", /h\.past\.push\(\{ graph: prev, sig: pSig, at: now \}\)[\s\S]{0,300}h\.past\.length > 20\) h\.past\.shift\(\)/);
+staticCheck("B16a3 结构变化强制另起历史（模式/标题/颜色/增删连线不被 500ms 合并吞掉）", /const gSig = sig\(g\);[\s\S]{0,400}gSig !== pSig \|\| now - last\.at > 500/);
+staticCheck("B16a4a1 CanvasFull 节点拖动结束调 onGestureEnd", /if \(d\.kind === "node" && typeof onGestureEnd === "function"\) onGestureEnd\(\);/);
+staticCheck("B16a4a2 CanvasPage 把 breakHistoryMerge 传给 CanvasFull", /graphEpoch, onGestureEnd: breakHistoryMerge, addNodeRef/);
+staticCheck("B16a4b breakHistoryMerge 关掉合并窗口（last.at = 0）", /const breakHistoryMerge = useCallback[\s\S]{0,300}if \(last\) last\.at = 0;/);
+staticCheck("B16a5 撤销/载入时清理拖拽态与 RAF", /const d = dragRef\.current;[\s\S]{0,200}win\.caf\(d\.raf\)[\s\S]{0,200}setDragKind\(""\)[\s\S]{0,80}\}, \[graphEpoch, win\]\)/);
+staticCheck("B16b 撤销/重做按钮在顶栏（disabled 随历史栈）",
+  /onClick: undoGraph \}, "↶"\)[\s\S]{0,300}onClick: redoGraph \}, "↷"\)/);
+staticCheck("B16c1 撤销/重做快捷键绑定 window keydown", /window\.addEventListener\("keydown", onKey\)/);
+staticCheck("B16c2 快捷键在输入框内不拦截", /closest\("input,select,textarea,\[contenteditable='true'\]"\)\)/);
+staticCheck("B16c3 Ctrl+Y / Shift+Z 作为重做", /if \(k === "y" \|\| e\.shiftKey\) redoGraph\(\);[\s\S]{0,80}else undoGraph\(\);/);
+staticCheck("B16c4 弹层开着时不抢 Ctrl+Z（.pbx-picker/.pbx-hist/.pbx-lightbox）", /querySelector\("\.pbx-picker, \.pbx-hist, \.pbx-lightbox"\)/);
+staticCheck("B16d 节点执行模式循环 0→2→4→0（Host 按 mode 2/4 处理）",
+  /const toggleNodeMode = useCallback[\s\S]{0,700}const nextMode = n\.mode === 0 \|\| n\.mode === undefined \? 2 : \(n\.mode === 2 \? 4 : 0\)/);
+staticCheck("B16e 节点卡片有模式切换按钮 + data-mode 样式", /"data-mode": node\.mode === 2 \|\| node\.mode === 4 \? String\(node\.mode\) : "0"/);
+staticCheck("B16f1 改名回调只写 node.title", /const renameNode = useCallback[\s\S]{0,900}title \? \{ title \} :/);
+staticCheck("B16f2 改色回调只写 node._pbxColor", /const cycleNodeColor = useCallback[\s\S]{0,900}_pbxColor: next/);
+staticCheck("B16f3 颜色随画布状态持久化（normalizeGraph 回读 _pbxColor 且白名单校验）", /\/\^#\[0-9a-fA-F\]\{6\}\$\/\.test\(n\._pbxColor\)\) node\._pbxColor = n\._pbxColor/);
+staticCheck("B16f4 改名是卡片内联输入（不依赖 window.prompt；Enter 确认 / Esc 取消 / 失焦提交）",
+  /pbx-node-title-input[\s\S]{0,1200}e\.key === "Enter"[\s\S]{0,400}e\.key === "Escape"[\s\S]{0,400}onBlur: \(\) => finishRename\(\)/);
+check("B16f5 改名不再调用 window.prompt（双击标题进入内联编辑）",
+  clientText != null && !/window\.prompt\(/.test(clientText) && /const beginRename = \(e\) => \{/.test(clientText) && /onDoubleClick: beginRename/.test(clientText),
+  "仍残留 window.prompt( 调用或缺少双击入口");
+staticCheck("B16f6 标题栏有 ✎ 改名按钮（不依赖双击的点击路径）", /className: "pbx-node-tool pbx-node-rename"[\s\S]{0,400}beginRename\(e\)/);
+staticCheck("B16g 多标签隔离：sessionStorage tab id + localStorage 按 tab 存画布",
+  /sessionStorage\.getItem\("pb\.canvas\.tab\.v1"\)[\s\S]{0,700}const CANVAS_PREF_KEY = "pb\.canvas\.v1\." \+ CANVAS_TAB_ID/);
+staticCheck("B16g2 旧全局 key 迁移后删除，避免清空后新标签复活旧图", /setItem\(CANVAS_PREF_KEY, JSON\.stringify\(old\)\)[\s\S]{0,200}removeItem\("pb\.canvas\.v1"\)/);
+staticCheck("B16h 最近提示跨会话（localStorage 恢复+写入+清空）", /localStorage\.getItem\(CANVAS_NOTICE_HISTORY_KEY\)[\s\S]{0,3000}localStorage\.setItem\(CANVAS_NOTICE_HISTORY_KEY/);
 console.log("SKIP B5 旧画板零改动基线比对（基线在 _bak，由 lead 统一验）");
 
 /* ==================== C. 边界检查 ==================== */
