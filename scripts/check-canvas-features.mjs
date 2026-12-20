@@ -295,6 +295,45 @@ staticCheck("B13f1 源节点被删记下 pendingGoneRef", /pendingGoneRef\.curre
 staticCheck("B13f2 源节点被删后点输入口报 fc.srcDeleted", /pendingGoneRef\.current \? tc\("fc\.srcDeleted"\) : tc\("fc\.inClickHint"\)/);
 staticCheck("B13g 未知节点类型连线成功后给 warn（fc.linkUnknownType）",
   /if \(!\(schemasRef\.current && schemasRef\.current\[srcNode\.type\]\) \|\| !dstSchema\)[\s\S]{0,200}fc\.linkUnknownType/);
+// —— P1：未连线控件行可当连线落点（拖/点 → 自动转输入口） ——
+staticCheck("B14a 控件行落点解析（data-pbx-widget → widget 目标）", /const wEl = el\.closest\("\[data-pbx-widget\]"\)[\s\S]{0,400}arrW\[0\] === "widget"/);
+staticCheck("B14b 控件行带 data-pbx-widget/data-link 且点击可完成连线",
+  /"data-pbx-widget": JSON\.stringify\(\["widget", node\.id, w\.name\]\)[\s\S]{0,900}onClick: \(e\) => \{[\s\S]{0,500}onInClick\(node, w\.name\)/);
+staticCheck("B14c 连线待命中点控件行不触发节点拖动", /if \(linkType && t && typeof t\.closest === "function" && t\.closest\("\[data-pbx-widget\]"\)\) return;/);
+staticCheck("B14d 连线中控件行兼容高亮/不兼容变淡 CSS", /\.pbx-canvas\[data-linking="1"\] \.pbx-wrow\[data-link="ok"\]/);
+// —— 清空画布 + 非 JSON 拖入明确报错 ——
+staticCheck("B15a 全功能工具栏有「清空画布」按钮", /onClick: clearCanvas \}, tc\("fc\.clear"\)/);
+(function () {
+  const src = clientText || "";
+  const b = src.indexOf("const clearCanvas = useCallback");
+  const e = b >= 0 ? src.indexOf("}, []);", b) : -1;
+  const blk = b >= 0 && e > b ? src.slice(b, e) : "";
+  const req = [
+    ["确认取消提前返回", /if \(!ok\) return;/],
+    ["待命源节点标记复位", /pendingGoneRef\.current = false;/],
+    ["重复拖入签名复位", /lastDropSigRef\.current = ""/],
+    ["清 pending", /pendingRef\.current = null;[\s\S]{0,160}setPending\(null\)/],
+    ["detach 窗口监听", /detachWinRef\.current\(\)/],
+    ["节点/连线序号归零", /last_node_id: 0,[\s\S]{0,100}last_link_id: 0/],
+    ["视图复位", /setFitSeq\(\(x\) => x \+ 1\)/],
+    ["成功提示", /fc\.cleared/],
+    ["启动工作流在途时不抢", /busyRef\.current === "starter"[\s\S]{0,140}fc\.clearBusy/],
+  ];
+  const miss = req.filter(([, re]) => !re.test(blk)).map(([n]) => n);
+  check("B15b 清空画布回调行为点齐全（确认/待命/计数/视图/提示/在途保护）", blk.length > 200 && miss.length === 0, miss.join(", "));
+})();
+check("B15c1 有 .json 时调用 handleJsonDrop 并 return",
+  /if \(json\) \{[\s\S]{0,160}handleJsonDrop\(json\);[\s\S]{0,220}return;/.test(clientText || ""),
+  "onDrop 缺少 JSON 分支");
+check("B15c2 无 .json 时给 notJson 提示且带文件名",
+  /tc\("drag\.json\.notJson"\) \+ \(ignored\.length \? "：" \+ namesHint\(ignored\) : ""\)/.test(clientText || ""),
+  "非 JSON 文件未被提示或未带文件名");
+check("B15c3 文件分支先 preventDefault 再分流",
+  /const ignored = \[\][\s\S]{0,700}e\.preventDefault\(\);[\s\S]{0,320}if \(json\)/.test(clientText || ""),
+  "e.preventDefault 不在分流前");
+check("B15c4 混合/多文件其余给 ignored 提示",
+  /tc\("drag\.json\.ignored"\) \+ namesHint\(ignored\)/.test(clientText || ""),
+  "其余被忽略文件未提示");
 console.log("SKIP B5 旧画板零改动基线比对（基线在 _bak，由 lead 统一验）");
 
 /* ==================== C. 边界检查 ==================== */

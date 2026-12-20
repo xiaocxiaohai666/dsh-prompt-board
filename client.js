@@ -4152,9 +4152,11 @@ window.__ModuleLoader__.load({
       ["nodes.unknown", "未知节点类型（当前节点库没有这个 class_type）", "Unknown node type (not in the current node library)"],
       ["nodes.add", "点击加到画布中心，或直接拖到画布上", "Click to add at the canvas center, or drag it onto the canvas"],
       ["nodes.drag", "拖到画布上放置（也可点击添加）", "Drag onto the canvas to place it (click also works)"],
-      ["drag.json.hint", "松开导入工作流 JSON", "Release to import workflow JSON"],
+      ["drag.json.hint", "松开导入工作流（仅支持 .json 文件）", "Release to import a workflow (only .json files are supported)"],
       ["drag.json.toobig", "文件太大（超过 10MB），没法导入：", "File too large (over 10MB) to import: "],
       ["drag.json.dup", "重复的文件，已忽略：", "Duplicate file, ignored: "],
+      ["drag.json.notJson", "只能拖入 .json 工作流文件，拖入的不是 JSON", "Only .json workflow files can be dropped — that file is not JSON"],
+      ["drag.json.ignored", "其余文件已忽略（一次只导入一个 .json）：", "Other files ignored (only one .json is imported at a time): "],
       ["starter.load", "载入启动工作流", "Load starter workflow"],
       ["starter.loading", "生成中…", "Building…"],
       ["starter.hint", "画布是空的。点下面的按钮载入一条可直接运行的启动工作流（按当前底模家族生成），再点顶栏「运行」出图；也可以把工作流 JSON 直接拖进来。", "The canvas is empty. Use the button below to load a ready-to-run starter workflow for your current base family, then press Run; you can also drag a workflow JSON onto the canvas."],
@@ -4179,6 +4181,10 @@ window.__ModuleLoader__.load({
       ["fc.export", "导出工作流", "Export workflow"],
       ["fc.exportApi", "导出 API JSON", "Export API JSON"],
       ["fc.fit", "适应视图", "Fit view"],
+      ["fc.clear", "清空画布", "Clear canvas"],
+      ["fc.clearConfirm", "确定清空画布上的全部节点与连线？未导出的修改会丢失（已提交/运行中的任务不会被取消）。", "Clear all nodes and links on the canvas? Unsaved changes will be lost (submitted/running jobs are not cancelled)."],
+      ["fc.clearBusy", "启动工作流正在载入，等它完成后再清空画布", "The starter workflow is loading — clear the canvas after it finishes"],
+      ["fc.cleared", "画布已清空", "Canvas cleared"],
       ["fc.reset", "100%", "100%"],
       ["fc.hint", "滚轮缩放 · 空白拖动平移 · 从右圆点拖到左圆点连线 · 点击连线删除", "Wheel to zoom · drag blank to pan · drag right dot to left dot to link · click a link to delete it"],
       ["fc.importfail", "导入失败：", "Import failed: "],
@@ -4191,6 +4197,7 @@ window.__ModuleLoader__.load({
       ["fc.unknownWidgets", "节点库未加载或没有该类型，控件只读展示", "Node library unavailable or unknown type — values shown read-only"],
       ["fc.pending", "松开在输入圆点上完成连线，或点击目标输入圆点；Esc 取消", "Release over an input dot to connect, or click the target input dot; Esc cancels"],
       ["fc.dropOut", "松手落在输出圆点上：连线要从输出圆点拖到输入圆点", "Released on an output dot — drag from an output dot to an input dot"],
+      ["fc.widgetTarget", "连线中：点击或松手到这里，可把该控件自动转为输入口", "While linking: click or release here to turn this widget into an input"],
       ["fc.typeMismatch", "端口类型不匹配：", "Port types do not match: "],
       ["fc.selfLink", "不能连接到同一个节点", "Cannot link a node to itself"],
       ["fc.noslot", "源节点没有这个输出端口", "Source node has no such output port"],
@@ -5913,12 +5920,21 @@ window.__ModuleLoader__.load({
         const el = document.elementFromPoint(clientX, clientY);
         if (!el || !el.closest) return null;
         const hit = el.closest("[data-pbx-port]") || el.closest("[data-pbx-in]");
-        if (!hit) return null;
-        const rawKey = hit.getAttribute("data-pbx-port") || hit.getAttribute("data-pbx-in");
-        if (!rawKey) return null;
-        const arr = JSON.parse(rawKey);
-        if (!Array.isArray(arr) || arr[0] !== "in") return null;
-        return { nodeId: String(arr[1]), name: String(arr[2]) };
+        if (hit) {
+          const rawKey = hit.getAttribute("data-pbx-port") || hit.getAttribute("data-pbx-in");
+          if (!rawKey) return null;
+          const arr = JSON.parse(rawKey);
+          if (!Array.isArray(arr) || arr[0] !== "in") return null;
+          return { nodeId: String(arr[1]), name: String(arr[2]) };
+        }
+        // 未连线的控件行也能当落点：连线后该控件自动转成输入口（对齐 ComfyUI）
+        const wEl = el.closest("[data-pbx-widget]");
+        if (wEl) {
+          const rawW = wEl.getAttribute("data-pbx-widget");
+          const arrW = JSON.parse(rawW || "null");
+          if (Array.isArray(arrW) && arrW[0] === "widget") return { nodeId: String(arrW[1]), name: String(arrW[2]) };
+        }
+        return null;
       } catch {
         return null;
       }
@@ -6273,6 +6289,10 @@ window.__ModuleLoader__.load({
   box-shadow:0 0 0 4px color-mix(in srgb,var(--pbx-accent,#6aa0e0) 38%,transparent)}
 .pbx-canvas[data-linking="1"] .pbx-port-in-row .pbx-port[data-link="bad"]{opacity:.22;border-color:var(--dsw-alias-border-l2,rgba(127,127,127,.4));box-shadow:none}
 .pbx-canvas[data-linking="1"] .pbx-port-out-row .pbx-port{opacity:.55}
+/* 连线中：兼容的控件行也可作为落点（松手/点击 → 自动转输入口），不兼容的变淡 */
+.pbx-canvas[data-linking="1"] .pbx-wrow[data-link="ok"]{border-radius:6px;background:color-mix(in srgb,var(--pbx-accent,#6aa0e0) 10%,transparent);
+  box-shadow:inset 0 0 0 1px var(--pbx-accent,#6aa0e0)}
+.pbx-canvas[data-linking="1"] .pbx-wrow[data-link="bad"]{opacity:.45}
 .pbx-port-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary,inherit)}
 .pbx-port-type{flex:none;font-size:9.5px;opacity:.6;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
 .pbx-wrow{display:flex;align-items:center;gap:5px;min-width:0}
@@ -6479,7 +6499,21 @@ window.__ModuleLoader__.load({
         const isLinked = linkedInputs.has(w.name);
         // LoadImage 之类的图片选择控件：多给一个「上传」按钮，上传完直接把文件名写回控件。
         const isImagePick = node.type === "LoadImage" && w.name === "image";
-        children.push(h("div", { key: "w:" + w.name, className: "pbx-wrow", "data-multi": w.kind === "multiline" ? "1" : "0" },
+        children.push(h("div", {
+          key: "w:" + w.name,
+          className: "pbx-wrow",
+          "data-multi": w.kind === "multiline" ? "1" : "0",
+          "data-pbx-widget": JSON.stringify(["widget", node.id, w.name]),
+          "data-link": !linkType ? "" : (canvasTypesCompatible(linkType, canvasResolveInputType(node, w.name, schema)) ? "ok" : "bad"),
+          title: linkType ? tc("fc.widgetTarget") : undefined,
+          onClick: (e) => {
+            if (!linkType) return;
+            const t = e.target;
+            if (t && typeof t.closest === "function" && t.closest("input,select,textarea,button")) return;
+            e.stopPropagation();
+            if (typeof onInClick === "function") onInClick(node, w.name);
+          },
+        },
           h("span", { className: "pbx-wlabel", title: w.name + (isLinked ? " · " + tc("fc.linkedNote") : "") }, w.name),
           h("div", { className: "pbx-wctl" },
             canvasWidgetInput(w, val, (nv) => onWidget(node.id, w.name, nv), isLinked),
@@ -6540,6 +6574,8 @@ window.__ModuleLoader__.load({
           // 只有输入控件 / 按钮 / 链接 / 端口圆点本身保留自己的交互（不触发节点拖动）。
           e.stopPropagation();
           const t = e.target;
+          // 连线待命中点控件行（标签/行空白）：不启动节点拖动，让 onClick 完成「控件转输入口」
+          if (linkType && t && typeof t.closest === "function" && t.closest("[data-pbx-widget]")) return;
           if (t && typeof t.closest === "function"
             && t.closest("button,input,select,textarea,a,option,[contenteditable='true'],[data-pbx-port],[data-pbx-in]")) return;
           onHeadDown(node, e);
@@ -8263,6 +8299,41 @@ window.__ModuleLoader__.load({
         }
       }, []);
 
+      /** 一键清空画布上的全部节点与连线（先确认；清掉待命连线并重置视图）。 */
+      const clearCanvas = useCallback(() => {
+        const g = graphRef.current;
+        if (!g || !Array.isArray(g.nodes) || !g.nodes.length) {
+          onNoticeRef.current("warn", tc("fc.empty"));
+          return;
+        }
+        if (busyRef.current === "starter") {
+          onNoticeRef.current("warn", tc("fc.clearBusy"));
+          return;
+        }
+        let ok = true;
+        try {
+          if (typeof window !== "undefined" && typeof window.confirm === "function") {
+            ok = window.confirm(tc("fc.clearConfirm"));
+          }
+        } catch { ok = true; }
+        if (!ok) return;
+        pendingRef.current = null;
+        setPending(null);
+        pendingGoneRef.current = false;
+        lastDropSigRef.current = "";
+        detachWinRef.current();
+        // 直接给规范空图，不继承旧图的 definitions / extra（否则导出会带上一张图的子图残留）
+        onGraphChangeRef.current((prev) => ({
+          nodes: [],
+          links: [],
+          last_node_id: 0,
+          last_link_id: 0,
+          version: (prev && prev.version) || 0.4,
+        }));
+        setFitSeq((x) => x + 1);
+        onNoticeRef.current("info", tc("fc.cleared"));
+      }, []);
+
       /* —— 视图 —— */
 
       const fitView = useCallback(() => {
@@ -8570,6 +8641,7 @@ window.__ModuleLoader__.load({
         }) : null,
         h("div", { className: "pbx-fc-bar" },
           h("button", { type: "button", className: "pbx-btn", disabled: busy === "starter", title: tc("starter.btnHint"), onClick: loadStarter }, busy === "starter" ? tc("starter.loading") : "✦ " + tc("starter.load")),
+          h("button", { type: "button", className: "pbx-btn", title: tc("fc.clearConfirm"), onClick: clearCanvas }, tc("fc.clear")),
           h("button", { type: "button", className: "pbx-btn", onClick: () => { const el = fileRef.current; if (el) el.click(); } }, tc("fc.import")),
           h("button", { type: "button", className: "pbx-btn", onClick: exportUi }, tc("fc.export")),
           h("button", { type: "button", className: "pbx-btn", disabled: busy === "api", onClick: exportApi }, busy === "api" ? tc("fc.converting") : tc("fc.exportApi")),
@@ -8595,7 +8667,8 @@ window.__ModuleLoader__.load({
           onPointerDown: onCanvasPointerDown,
           onDragOver: (e) => {
             // 接两类拖拽：节点库拖出来的节点，以及桌面拖进来的 .json 工作流文件。
-            // 别的拖拽（链接、文字、非 json 文件）不 preventDefault，交给浏览器默认行为。
+            // 文件类（含非 JSON）统一接住：JSON 导入，非 JSON 在 drop 时给中文报错；
+            // 其它拖拽（链接、普通文字）不 preventDefault，交给浏览器默认行为。
             let types = [];
             try {
               types = e.dataTransfer && e.dataTransfer.types ? Array.from(e.dataTransfer.types) : [];
@@ -8628,18 +8701,26 @@ window.__ModuleLoader__.load({
           onDrop: (e) => {
             setDropHint(false);
             setDropFile(false);
-            // 文件拖拽优先：只认 .json，其它文件优雅忽略（不 preventDefault，不抢别的拖放）
+            // 文件拖拽优先：只认 .json；非 JSON 文件也要明确报错（dragover 已 preventDefault，
+            // 这里若静默 return 会表现为「拖进去没反应」）
             try {
               const files = e.dataTransfer && e.dataTransfer.files;
               if (files && files.length) {
                 let json = null;
+                const ignored = [];
                 for (let i = 0; i < files.length; i++) {
-                  if (canvasIsJsonFile(files[i])) { json = files[i]; break; }
+                  if (canvasIsJsonFile(files[i])) { if (!json) json = files[i]; }
+                  else ignored.push(String(files[i].name || ""));
+                  if (json && canvasIsJsonFile(files[i]) && json !== files[i]) ignored.push(String(files[i].name || ""));
                 }
+                e.preventDefault();
+                const namesHint = (arr) => arr.slice(0, 3).join("、") + (arr.length > 3 ? " 等 " + arr.length + " 个" : "");
                 if (json) {
-                  e.preventDefault();
                   handleJsonDrop(json);
+                  if (ignored.length) onNoticeRef.current("warn", tc("drag.json.ignored") + namesHint(ignored));
+                  return;
                 }
+                onNoticeRef.current("warn", tc("drag.json.notJson") + (ignored.length ? "：" + namesHint(ignored) : ""));
                 return;
               }
             } catch { /* 读 files 失败就当普通拖放继续走节点逻辑 */ }

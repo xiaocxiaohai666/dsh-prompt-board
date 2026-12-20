@@ -1,6 +1,6 @@
 {
   "name": "dsh-prompt-board",
-  "version": "0.4.3",
+  "version": "0.5.0",
   "description": "Prompt board — pick prompt terms inside the DSH page and run local ComfyUI workflows without leaving the app",
   "type": "module",
   "license": "MIT",
