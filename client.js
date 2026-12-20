@@ -4187,7 +4187,7 @@ window.__ModuleLoader__.load({
       ["fc.del", "删除节点", "Delete node"],
       ["fc.delLink", "点击删除这条连线", "Click to delete this link"],
       ["fc.unknownWidgets", "节点库未加载或没有该类型，控件只读展示", "Node library unavailable or unknown type — values shown read-only"],
-      ["fc.pending", "松开在左侧输入端口上完成连线，按 Esc 取消", "Release over an input port to connect; Esc cancels"],
+      ["fc.pending", "松开在输入圆点上完成连线，或点击目标输入圆点；Esc 取消", "Release over an input dot to connect, or click the target input dot; Esc cancels"],
       ["fc.typeMismatch", "端口类型不匹配：", "Port types do not match: "],
       ["fc.selfLink", "不能连接到同一个节点", "Cannot link a node to itself"],
       ["fc.noslot", "源节点没有这个输出端口", "Source node has no such output port"],
@@ -4196,7 +4196,10 @@ window.__ModuleLoader__.load({
       ["fc.exportedApi", "已导出 API JSON", "API JSON exported"],
       ["fc.badjson", "不是合法 JSON 文件", "not valid JSON"],
       ["fc.unrecognized", "认不出这是 UI 还是 API 格式的工作流", "unrecognized workflow format (neither UI nor API)"],
-      ["fc.dragOut", "按住拖到左侧输入端口连线", "Drag to an input port on the left to connect"],
+      ["fc.dragOut", "按住拖到输入圆点连线；也可以先点一下这里，再点目标输入圆点", "Drag to an input dot to connect — or click here first, then click the target input dot"],
+      ["fc.dropIn", "松手或点击这里完成连线", "Release or click here to finish the link"],
+      ["fc.inClickHint", "先点一下输出圆点（或按住拖到这里）再点输入圆点", "Click an output dot first (or drag from it here), then click the input dot"],
+      ["fc.linkHint", "连线中：拖到输入圆点松手，或点击目标输入圆点；Esc 取消", "Linking: drag to an input dot and release, or click the target input dot; Esc to cancel"],
       ["fc.linkedNote", "已连线", "linked"],
       ["queue.title", "队列", "Queue"],
       ["queue.running", "运行中", "running"],
@@ -6104,16 +6107,22 @@ window.__ModuleLoader__.load({
   display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .pbx-ios{display:flex;flex-direction:column;gap:1px;min-width:0}
 .pbx-outs{align-items:flex-end}
-.pbx-port-row{position:relative;display:flex;align-items:center;gap:5px;min-height:19px;min-width:0;font-size:11px}
+.pbx-port-row{position:relative;display:flex;align-items:center;gap:5px;min-height:24px;min-width:0;font-size:11px}
 .pbx-port-in-row{padding-right:4px}
 .pbx-port-out-row{justify-content:flex-end;padding-left:4px}
-.pbx-port{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;box-sizing:border-box;
+.pbx-port{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;box-sizing:border-box;
+  cursor:crosshair;
   border:2px solid var(--dsw-alias-brand-primary,#6aa0e0);background:var(--dsw-alias-bg-layer-1,var(--pb-fb-bg,#1b1b20))}
+.pbx-port::before{content:"";position:absolute;inset:-6px;border-radius:50%}
 .pbx-port[data-filled="1"]{background:var(--pbx-accent,#6aa0e0)}
-.pbx-port-in-row .pbx-port{position:absolute;left:-15px;top:50%;transform:translateY(-50%)}
-.pbx-port-out-row .pbx-port{position:absolute;right:-15px;top:50%;transform:translateY(-50%);cursor:crosshair}
-.pbx-port-out-row .pbx-port:hover{border-color:var(--pbx-accent,#6aa0e0);box-shadow:0 0 0 3px color-mix(in srgb,var(--pbx-accent,#6aa0e0) 30%,transparent)}
+.pbx-port-in-row .pbx-port{position:absolute;left:-16px;top:50%;transform:translateY(-50%)}
+.pbx-port-out-row .pbx-port{position:absolute;right:-16px;top:50%;transform:translateY(-50%)}
+.pbx-port-in-row .pbx-port:hover,.pbx-port-out-row .pbx-port:hover{border-color:var(--pbx-accent,#6aa0e0);box-shadow:0 0 0 4px color-mix(in srgb,var(--pbx-accent,#6aa0e0) 32%,transparent)}
 .pbx-port-out[data-on="1"]{background:var(--pbx-accent,#6aa0e0);box-shadow:0 0 0 3px color-mix(in srgb,var(--pbx-accent,#6aa0e0) 32%,transparent)}
+/* 连线中：所有输入圆点发亮，明确「现在可以点/松手到这里」 */
+.pbx-canvas[data-linking="1"] .pbx-port-in-row .pbx-port{border-color:var(--pbx-accent,#6aa0e0);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--pbx-accent,#6aa0e0) 38%,transparent)}
+.pbx-canvas[data-linking="1"] .pbx-port-out-row .pbx-port{opacity:.55}
 .pbx-port-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary,inherit)}
 .pbx-port-type{flex:none;font-size:9.5px;opacity:.6;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
 .pbx-wrow{display:flex;align-items:center;gap:5px;min-width:0}
@@ -6248,7 +6257,7 @@ window.__ModuleLoader__.load({
 
     const canvasMemo = React.memo || ((c) => c);
     const CanvasNodeCard = canvasMemo(function CanvasNodeCard(props) {
-      const { node, schema, pendingSrc, onHeadDown, onRemove, onOutDown, onWidget, onUploadImage, onPickImage } = props;
+      const { node, schema, pendingSrc, onHeadDown, onRemove, onOutDown, onInClick, onWidget, onUploadImage, onPickImage } = props;
       const named = canvasIsObj(node.widgets_values_named) ? node.widgets_values_named : {};
       const inputs = Array.isArray(node.inputs) ? node.inputs : [];
       const linkedInputs = new Map();
@@ -6294,8 +6303,14 @@ window.__ModuleLoader__.load({
       if (sockets.length) {
         children.push(h("div", { key: "ins", className: "pbx-ios" }, sockets.map((s) => {
           const key = canvasInKey(node.id, s.name);
-          return h("div", { key: "i:" + s.name, className: "pbx-port-row pbx-port-in-row", "data-pbx-in": key, title: s.type || "*" },
-            h("span", { className: "pbx-port pbx-port-in", "data-pbx-port": key, "data-filled": linkedInputs.has(s.name) ? "1" : "0" }),
+          return h("div", { key: "i:" + s.name, className: "pbx-port-row pbx-port-in-row", "data-pbx-in": key, title: (s.type || "*") + " · " + tc("fc.dropIn") },
+            h("span", {
+              className: "pbx-port pbx-port-in",
+              "data-pbx-port": key,
+              "data-filled": linkedInputs.has(s.name) ? "1" : "0",
+              title: tc("fc.dropIn"),
+              onClick: (e) => { e.stopPropagation(); if (typeof onInClick === "function") onInClick(node, s.name); },
+            }),
             h("span", { className: "pbx-port-name" }, s.name),
             h("span", { className: "pbx-port-type" }, String(s.type || "*")),
           );
@@ -7551,6 +7566,9 @@ window.__ModuleLoader__.load({
             }
             const p = pendingRef.current;
             if (p) {
+              if (!p.moved && e && typeof p.sx === "number" && typeof p.sy === "number") {
+                if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > 6) p.moved = true;
+              }
               const wrap = wrapRef.current;
               if (wrap) {
                 const wr = wrap.getBoundingClientRect();
@@ -7662,6 +7680,12 @@ window.__ModuleLoader__.load({
         if (e.target && e.target.closest && e.target.closest("button,input,select,textarea")) return;
         e.stopPropagation();
         e.preventDefault();
+        // 正在连线待命时拖节点：视为放弃当前连线，避免连线一直挂在画布上
+        if (pendingRef.current) {
+          pendingRef.current = null;
+          setPending(null);
+          detachWinRef.current();
+        }
         const v = viewRef.current;
         dragRef.current = {
           kind: "node",
@@ -7691,6 +7715,9 @@ window.__ModuleLoader__.load({
           my = (e.clientY - wr.top - v.y) / v.s;
         }
         const p = { fromId: String(node.id), fromSlot: slot, type: type || "*", mx, my };
+        p.sx = e.clientX;
+        p.sy = e.clientY;
+        p.moved = false;
         pendingRef.current = p;
         setPending({ fromId: p.fromId, fromSlot: p.fromSlot, type: p.type, mx, my });
         attachWinRef.current();
@@ -7792,6 +7819,22 @@ window.__ModuleLoader__.load({
         });
       }, []);
       completeLinkRef.current = completeLink;
+
+      /**
+       * 点击输入圆点完成连线（「点一下输出 → 点一下输入」的免拖方式）。
+       * 没有待命连线时给一句操作提示，避免用户以为点了没反应。
+       */
+      const clickInputPort = useCallback((node, name) => {
+        const p = pendingRef.current;
+        if (!p) {
+          onNoticeRef.current("warn", tc("fc.inClickHint"));
+          return;
+        }
+        pendingRef.current = null;
+        setPending(null);
+        detachWinRef.current();
+        if (completeLinkRef.current) completeLinkRef.current(p, { nodeId: String(node.id), name: String(name) });
+      }, []);
 
       const addNode = useCallback((type, at) => {
         if (!type) return;
@@ -8108,11 +8151,17 @@ window.__ModuleLoader__.load({
       actRef.current.finishPointer = (e, canceled) => {
         const p = pendingRef.current;
         if (p) {
-          pendingRef.current = null;
-          setPending(null);
-          if (!canceled && e) {
-            const target = canvasDropTargetAt(e.clientX, e.clientY);
-            if (target && completeLinkRef.current) completeLinkRef.current(p, target);
+          const target = !canceled && e ? canvasDropTargetAt(e.clientX, e.clientY) : null;
+          if (target && completeLinkRef.current) {
+            pendingRef.current = null;
+            setPending(null);
+            completeLinkRef.current(p, target);
+          } else if (!canceled && e && !p.moved) {
+            // 只是在输出圆点上单击：保留连线待命，等待用户点击目标输入圆点
+            setPending({ fromId: p.fromId, fromSlot: p.fromSlot, type: p.type, mx: p.mx, my: p.my, sticky: true });
+          } else {
+            pendingRef.current = null;
+            setPending(null);
           }
         }
         const d = dragRef.current;
@@ -8311,6 +8360,7 @@ window.__ModuleLoader__.load({
           "data-drag": dragKind || "none",
           "data-drop": dropHint ? "1" : "0",
           "data-drop-file": dropFile ? "1" : "0",
+          "data-linking": pending ? "1" : "0",
           // 网格跟着视图走：缩放时点距一起变，平移时整体跟着挪（和 ComfyUI 的手感一致）
           style: {
             // 大格每 5 个小格一条（110px），点阵每 22px 一个
@@ -8398,6 +8448,7 @@ window.__ModuleLoader__.load({
               onHeadDown: startNodeDrag,
               onRemove: removeNode,
               onOutDown: startLink,
+              onInClick: clickInputPort,
               onWidget: patchWidget,
               onUploadImage: startUploadImage,
               onPickImage: openPicker,

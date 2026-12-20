@@ -208,6 +208,15 @@ staticCheck("B7b 节点库按分类分组渲染（pbx-node-group + 分组内容�
 staticCheck("B7c 节点库分类可折叠（expanded 状态 + 全部展开/收起）",
   /const \[expanded, setExpanded\] = useState\(\{\}\)[\s\S]{0,9000}expandAll[\s\S]{0,1500}collapseAll/);
 staticCheck("B7d 搜索时自动展开命中分类", /isSearch\s*\|\|\s*expanded\[g\.key\]\s*===\s*true/);
+// —— 连线手感：端口命中区放大 + 点击连线 + 连线中高亮输入端口 ——
+staticCheck("B8a 端口命中区放大（.pbx-port::before 热区）", /\.pbx-port::before\{[^}]*inset:-6px[^}]*\}/);
+staticCheck("B8b 点击输入圆点完成连线（clickInputPort 调 completeLinkRef）",
+  /clickInputPort[\s\S]{0,700}completeLinkRef\.current\(p,/);
+staticCheck("B8b2 CanvasNodeCard 接线 onInClick: clickInputPort", /onInClick:\s*clickInputPort/);
+staticCheck("B8c 连线中给画布标记 data-linking", /"data-linking":\s*pending\s*\?\s*"1"\s*:\s*"0"/);
+staticCheck("B8c2 连线中高亮输入圆点（CSS data-linking）", /\.pbx-canvas\[data-linking="1"\]\s+\.pbx-port-in-row\s+\.pbx-port/);
+staticCheck("B8d 输入/输出圆点有中文操作提示（fc.dropIn / fc.dragOut / fc.inClickHint）",
+  /"fc\.dropIn"[\s\S]{0,300}"fc\.inClickHint"/);
 console.log("SKIP B5 旧画板零改动基线比对（基线在 _bak，由 lead 统一验）");
 
 /* ==================== C. 边界检查 ==================== */
