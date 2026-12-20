@@ -4136,11 +4136,15 @@ window.__ModuleLoader__.load({
       ["lib.more", "还有未显示的词条：", "More terms not shown: "],
       ["lib.loading", "正在读取词库…", "Loading term library…"],
       ["lib.hint", "点词条追加到当前聚焦的正/负向框（快捷画布）；点输入框可切换焦点", "Click a term to append it to the focused positive/negative box (Quick canvas); focus a box to switch"],
-      ["nodes.search", "搜索节点类型", "Search node types"],
+      ["nodes.search", "搜索节点名 / 分类 / 说明", "Search node name, category, or description"],
       ["nodes.total", "共", "total"],
       ["nodes.match", "匹配", "matched"],
-      ["nodes.shown", "显示前", "showing first"],
       ["nodes.nomatch", "没有匹配的节点类型", "No matching node types"],
+      ["nodes.groups", "个分类", "categories"],
+      ["nodes.other", "其他", "Other"],
+      ["nodes.expandAll", "展开全部", "Expand all"],
+      ["nodes.collapseAll", "收起全部", "Collapse all"],
+      ["nodes.groupHint", "点分类展开/收起节点；搜索时自动展开命中的分类，不再截断", "Click a category to expand/collapse its nodes; search auto-expands matching categories with no truncation"],
       ["nodes.loading", "正在读取 ComfyUI 节点库（/object_info）…", "Loading the ComfyUI node library (/object_info)…"],
       ["nodes.err", "节点库读取失败：", "Failed to load node library: "],
       ["nodes.unknown", "未知节点类型（当前节点库没有这个 class_type）", "Unknown node type (not in the current node library)"],
@@ -6026,6 +6030,18 @@ window.__ModuleLoader__.load({
 .pbx-node-item:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.15))}
 .pbx-node-item-name{font-size:11.5px;word-break:break-all}
 .pbx-node-item-cat{font-size:10px;opacity:.55;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pbx-node-group-hint{font-size:10px;line-height:1.35}
+.pbx-node-group-wrap{display:flex;flex-direction:column;gap:1px}
+.pbx-node-group{display:flex;align-items:center;gap:5px;width:100%;padding:5px 6px;border:0;border-radius:6px;cursor:pointer;text-align:left;
+  background:color-mix(in srgb,var(--dsw-alias-label-primary,#e5e7eb) 5%,transparent);color:var(--dsw-alias-label-primary,inherit);font-size:11.5px}
+.pbx-node-group:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.15))}
+.pbx-node-group[data-open="1"]{background:color-mix(in srgb,var(--pbx-accent,#5b8fd6) 12%,transparent)}
+.pbx-node-group:disabled{cursor:default;opacity:.9}
+.pbx-node-group-arrow{flex:none;width:10px;font-size:10px;opacity:.7;line-height:1}
+.pbx-node-group-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.pbx-node-group-count{flex:none;font-size:10px;opacity:.6;font-variant-numeric:tabular-nums}
+.pbx-node-group-items{display:flex;flex-direction:column;gap:1px;padding:2px 0 4px 10px;margin-left:5px;
+  border-left:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25))}
 .pbx-node-item-desc{font-size:10px;line-height:1.35;color:var(--dsw-alias-label-secondary,var(--pb-fb-fg,#aaa));
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pbx-wf-row{display:flex;align-items:flex-start;gap:6px;padding:6px 4px;border-bottom:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.16))}
@@ -7102,25 +7118,54 @@ window.__ModuleLoader__.load({
     function CanvasNodesPanel(props) {
       const { schemas, oiLoading, oiErr, onRetry, onAdd, nodeDescriptions, nodeCategories } = props;
       const [q, setQ] = useState("");
-      const descOf = (x) => canvasNodeDescText(x.type, x.schema, nodeDescriptions, nodeCategories);
-      const catOf = (x) => {
-        const raw = x.schema && typeof x.schema.category === "string" ? x.schema.category : "";
-        if (!raw) return "";
-        return (nodeCategories && typeof nodeCategories[raw] === "string" && nodeCategories[raw]) || raw;
-      };
+      // 分组折叠状态：category raw key（无分类用 "__other__"）→ true 表示展开。
+      // 搜索时强制展开所有命中分类，不写入这里；清空搜索后回到用户原来的折叠状态。
+      const [expanded, setExpanded] = useState({});
       const all = React.useMemo(() => {
         const keys = schemas ? Object.keys(schemas) : [];
         return keys.map((k) => ({ type: k, schema: schemas[k] })).sort((a, b) => {
-          const ca = a.schema.category || "";
-          const cb = b.schema.category || "";
+          const ca = (a.schema && a.schema.category) || "";
+          const cb = (b.schema && b.schema.category) || "";
           return ca === cb ? a.type.localeCompare(b.type) : ca.localeCompare(cb);
         });
       }, [schemas]);
+      const descOf = (x) => canvasNodeDescText(x.type, x.schema, nodeDescriptions, nodeCategories);
+      const catRawOf = (x) => (x.schema && typeof x.schema.category === "string" ? x.schema.category : "");
+      const catKeyOf = (x) => catRawOf(x) || "__other__";
+      const catLabelOf = (x) => {
+        const raw = catRawOf(x);
+        if (!raw) return tc("nodes.other");
+        return (nodeCategories && typeof nodeCategories[raw] === "string" && nodeCategories[raw]) || raw;
+      };
       const needle = q.trim().toLowerCase();
       const matched = React.useMemo(() => {
         if (!needle) return all;
-        return all.filter((x) => `${x.type} ${x.schema.category || ""} ${x.schema.description || ""} ${descOf(x)} ${catOf(x)}`.toLowerCase().indexOf(needle) >= 0);
+        return all.filter((x) => `${x.type} ${x.schema.category || ""} ${x.schema.description || ""} ${descOf(x)} ${catLabelOf(x)}`.toLowerCase().indexOf(needle) >= 0);
       }, [all, needle, nodeDescriptions, nodeCategories]);
+      /** 当前展示的分组（搜索时只含命中分类与命中节点）；按中文分类名排序，无分类放最后。 */
+      const groups = React.useMemo(() => {
+        const map = new Map();
+        for (const x of (needle ? matched : all)) {
+          const key = catKeyOf(x);
+          let g = map.get(key);
+          if (!g) {
+            g = { key, raw: catRawOf(x), label: catLabelOf(x), items: [] };
+            map.set(key, g);
+          }
+          g.items.push(x);
+        }
+        return [...map.values()].sort((a, b) => {
+          if (a.raw === "" && b.raw !== "") return 1;
+          if (b.raw === "" && a.raw !== "") return -1;
+          const byLabel = a.label.localeCompare(b.label, "zh");
+          return byLabel !== 0 ? byLabel : a.raw.localeCompare(b.raw);
+        });
+      }, [all, matched, needle, nodeDescriptions, nodeCategories]);
+      const totalCats = React.useMemo(() => {
+        const s = new Set();
+        for (const x of all) s.add(catKeyOf(x));
+        return s.size;
+      }, [all]);
       if (!all.length) {
         if (oiLoading) return h("div", { className: "pbx-empty" }, tc("nodes.loading"));
         if (oiErr) {
@@ -7134,34 +7179,67 @@ window.__ModuleLoader__.load({
           h("button", { type: "button", className: "pbx-btn", onClick: onRetry }, tc("retry")),
         );
       }
-      const shown = matched.slice(0, 80);
+      const isSearch = !!needle;
+      const isOpen = (g) => isSearch || expanded[g.key] === true;
+      const toggleCat = (key) => setExpanded((prev) => Object.assign({}, prev, { [key]: !prev[key] }));
+      const anyClosed = groups.some((g) => expanded[g.key] !== true);
+      const anyOpen = groups.some((g) => expanded[g.key] === true);
+      const expandAll = () => {
+        const next = {};
+        for (const g of groups) next[g.key] = true;
+        setExpanded(next);
+      };
+      const collapseAll = () => setExpanded({});
+      const renderNodeItem = (x) => h("button", {
+        key: x.type,
+        type: "button",
+        className: "pbx-node-item",
+        draggable: true,
+        title: descOf(x) + ((x.schema && x.schema.description) ? "\n" + x.schema.description : "") + " · " + tc("nodes.drag"),
+        onDragStart: (e) => {
+          // 拖到画布上直接落点新建（HTML5 DnD；不支持时点击仍可加）
+          try {
+            e.dataTransfer.setData(CANVAS_DRAG_MIME, x.type);
+            e.dataTransfer.setData("text/plain", x.type);
+            e.dataTransfer.effectAllowed = "copy";
+          } catch { /* 老浏览器：退回点击添加 */ }
+        },
+        onClick: () => onAdd(x.type),
+      },
+        h("span", { className: "pbx-node-item-name" }, x.type),
+        descOf(x) ? h("span", { className: "pbx-node-item-desc", title: descOf(x) }, descOf(x)) : null,
+      );
       return h("div", { className: "pbx-side-inner" },
         h("input", { className: "pbx-input", placeholder: tc("nodes.search"), value: q, onChange: (e) => setQ(e.target.value) }),
         h("div", { className: "pbx-hint" },
           tc("nodes.total") + " " + all.length
+          + " · " + totalCats + " " + tc("nodes.groups")
           + (needle ? " · " + tc("nodes.match") + " " + matched.length : "")
-          + (matched.length > shown.length ? " · " + tc("nodes.shown") + " " + shown.length : "")
           + " · " + tc("nodes.add")),
-        ...shown.map((x) => h("button", {
-          key: x.type,
-          type: "button",
-          className: "pbx-node-item",
-          draggable: true,
-          title: descOf(x) + ((x.schema && x.schema.description) ? "\n" + x.schema.description : "") + " · " + tc("nodes.drag"),
-          onDragStart: (e) => {
-            // 拖到画布上直接落点新建（HTML5 DnD；不支持时点击仍可加）
-            try {
-              e.dataTransfer.setData(CANVAS_DRAG_MIME, x.type);
-              e.dataTransfer.setData("text/plain", x.type);
-              e.dataTransfer.effectAllowed = "copy";
-            } catch { /* 老浏览器：退回点击添加 */ }
-          },
-          onClick: () => onAdd(x.type),
-        },
-          h("span", { className: "pbx-node-item-name" }, x.type),
-          x.schema.category ? h("span", { className: "pbx-node-item-cat" }, catOf(x)) : null,
-          descOf(x) ? h("span", { className: "pbx-node-item-desc", title: descOf(x) }, descOf(x)) : null,
-        )),
+        h("div", { className: "pbx-row" },
+          h("span", { className: "pbx-hint pbx-node-group-hint" }, tc("nodes.groupHint")),
+          h("div", { className: "pbx-spacer" }),
+          h("button", { type: "button", className: "pbx-mini-btn", disabled: isSearch || !anyClosed, title: tc("nodes.expandAll"), onClick: expandAll }, tc("nodes.expandAll")),
+          h("button", { type: "button", className: "pbx-mini-btn", disabled: isSearch || !anyOpen, title: tc("nodes.collapseAll"), onClick: collapseAll }, tc("nodes.collapseAll")),
+        ),
+        ...groups.map((g) => {
+          const open = isOpen(g);
+          return h("div", { key: g.key, className: "pbx-node-group-wrap", "data-open": open ? "1" : "0" },
+            h("button", {
+              type: "button",
+              className: "pbx-node-group",
+              "data-open": open ? "1" : "0",
+              title: g.raw || tc("nodes.other"),
+              disabled: isSearch,
+              onClick: () => toggleCat(g.key),
+            },
+              h("span", { className: "pbx-node-group-arrow" }, open ? "▾" : "▸"),
+              h("span", { className: "pbx-node-group-label" }, g.label),
+              h("span", { className: "pbx-node-group-count" }, String(g.items.length)),
+            ),
+            open ? h("div", { className: "pbx-node-group-items" }, ...g.items.map(renderNodeItem)) : null,
+          );
+        }),
         !matched.length ? h("div", { className: "pbx-empty" }, tc("nodes.nomatch")) : null,
       );
     }

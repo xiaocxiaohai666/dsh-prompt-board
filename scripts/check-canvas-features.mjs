@@ -200,6 +200,14 @@ staticCheck("B6g2 画布导入复用 /prompt-board/ref-import（120s 超时）",
 check("B6h 快捷画布与全功能画布共用来源选择器",
   clientText != null && (clientText.match(/h\(CanvasRefSourcePicker/g) || []).length >= 2,
   "期望两处都渲染 CanvasRefSourcePicker");
+// —— 节点库按分类分组（不再截断前 80 个） ——
+check("B7a 节点库去掉「前 80 个」截断",
+  clientText != null && !/matched\.slice\(0,\s*80\)/.test(clientText) && !/"nodes\.shown"/.test(clientText),
+  "CanvasNodesPanel 仍残留 80 个截断或 nodes.shown 提示");
+staticCheck("B7b 节点库按分类分组渲染（pbx-node-group + 分组内容容器）", /pbx-node-group-wrap[\s\S]{0,1200}pbx-node-group-items/);
+staticCheck("B7c 节点库分类可折叠（expanded 状态 + 全部展开/收起）",
+  /const \[expanded, setExpanded\] = useState\(\{\}\)[\s\S]{0,9000}expandAll[\s\S]{0,1500}collapseAll/);
+staticCheck("B7d 搜索时自动展开命中分类", /isSearch\s*\|\|\s*expanded\[g\.key\]\s*===\s*true/);
 console.log("SKIP B5 旧画板零改动基线比对（基线在 _bak，由 lead 统一验）");
 
 /* ==================== C. 边界检查 ==================== */
