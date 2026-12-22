@@ -571,6 +571,13 @@ async function main() {
     ...local.groups,
   ].sort((a, b) => (a.order || 9) - (b.order || 9) || String(a.name).localeCompare(String(b.name), "zh"));
 
+  // 负向词是崩点清单（畸形手、多余手指、低分辨率……），彼此不互斥，必须能全部点进去。
+  // 任何来源标了 multi:false 都在这里掰回 true：单选会让负向页签点第二个词时
+  // 把第一个删掉（2026-12-22 用户实测：负向·手部 / 负向·解剖崩坏每次只留一个）。
+  for (const g of groups) {
+    if (g && g.polarity === "negative") g.multi = true;
+  }
+
   const entries = [...rp.entries, ...neg.entries, ...qual.entries, ...nsfw.entries, ...local.entries];
 
   // 全局去重：buildRandomPerson 内部已去过一次，但 nsfw / local 是后拼的，

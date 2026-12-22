@@ -748,6 +748,27 @@ async function readJsonFile(path, fallback) {
   }
 }
 
+/** 负向分组一律可叠加；判据与 client.js / build-library.mjs 保持一致。 */
+function isNegativeGroup(g) {
+  if (!g) return false;
+  if (g.polarity === "negative") return true;
+  const gid = String(g.id || "");
+  if (/^negative_|^local_neg_/.test(gid)) return true;
+  return /负向|负面/.test(String(g.name || ""));
+}
+
+/**
+ * 旧词库把「负向·手部」「负向·解剖崩坏」标成了 multi:false，前端按分组单选，
+ * 点第二个崩点词会把第一个删掉。读盘时统一修正，老用户升级后无需重跑词库生成。
+ */
+function normalizeLibrary(lib) {
+  if (!lib || typeof lib !== "object" || !Array.isArray(lib.groups)) return lib;
+  for (const g of lib.groups) {
+    if (g && typeof g === "object" && isNegativeGroup(g)) g.multi = true;
+  }
+  return lib;
+}
+
 /**
  * 现场重建 workflow-meta.json —— C 方案：改完工作流，告警自动消失。
  *
@@ -1307,7 +1328,7 @@ function routeSpecs(cfg) {
         refreshChecks();
         const metaRebuild = lastMeta;
         const [library, workflows, comfy, libV, wfV, poses, wfMeta] = await Promise.all([
-          readJsonFile(LIB_FILE(), { groups: [], terms: [] }),
+          readJsonFile(LIB_FILE(), { groups: [], terms: [] }).then(normalizeLibrary),
           readJsonFile(WF_FILE(), { workflows: [] }),
           comfyAlive(),
           mtimeOf(LIB_FILE()),
@@ -1523,7 +1544,8 @@ function routeSpecs(cfg) {
       path: "/prompt-board/library",
       handler: async (req, res) => {
         if (req.method === "GET") {
-          return sendJson(res, 200, { ok: true, library: await readJsonFile(LIB_FILE(), { groups: [], terms: [] }) });
+          const library = normalizeLibrary(await readJsonFile(LIB_FILE(), { groups: [], terms: [] }));
+          return sendJson(res, 200, { ok: true, library });
         }
         if (req.method !== "POST") return fail(res, 405, "method_not_allowed", "GET/POST only");
         let body;
@@ -1544,6 +1566,7 @@ function routeSpecs(cfg) {
         if (orphan >= 0) {
           return fail(res, 400, "orphan_group", `terms[${orphan}] 指向不存在的分组：${body.terms[orphan].group}`, { index: orphan });
         }
+        normalizeLibrary(body);
         try {
           await saveLibrary(body);
         } catch (e) {

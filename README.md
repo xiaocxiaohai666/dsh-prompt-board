@@ -6,6 +6,7 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 - Requires a local ComfyUI (default `http://127.0.0.1:8188`).
 - Terms and the workflow index are read from the plugin's own `data/` directory.
 - Canvas (v0.6.0): a new left-sidebar entry with **Quick canvas** and **Full canvas** modes plus a shared, agent-prioritized job queue — see [docs/CANVAS.md](docs/CANVAS.md) (Chinese).
+- Fix (v0.6.1): negative prompt terms are always additive — clicking several terms in the same negative group no longer replaces the previous one.
 
 > 仓库地址：https://github.com/xiaocxiaohai666/dsh-prompt-board
 
@@ -18,7 +19,7 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 **能力清单**
 
 - 词库分页：按分组列出提示词，每条显示成 `English(中文)`；缺中文的条目带 `EN` 角标，不假装有译名。可按分组、正负向、敏感/常规、关键字筛选。
-- 点词入框：点一下就把词条追加进「正向」或「负向」输入框；单选组（体型、发长这类）再点第二个会替换第一个，不并排。
+- 点词入框：点一下就把词条追加进「正向」或「负向」输入框；正向的单选组（体型、发长这类）再点第二个会替换第一个，不并排；**负向词组一律可叠加**，同一个负向组里可以连续点进多条崩点词。
 - 工作流分页：选工作流，按工作流 JSON 的真实节点与连线画缩略图，显示节点数与所用模型文件。
 - 运行与进度：点「运行工作流」后由 Host 读取工作流 JSON、把种子/步数/CFG/尺寸/LoRA 写进对应节点、修正 `lora_name` 的斜杠，再提交给 ComfyUI；画板每 2 秒查一次状态，运行中节点呼吸式发光、走过的节点描边转绿、图下方有细进度条。
 - 出图分页：按 ComfyUI 返回的文件名逐张列出结果，可看最近完成的外部任务（不是从本面板提交的也算）。
@@ -437,7 +438,7 @@ ComfyUI 未启动时 G3/G4 自动跳过（拿不到 `/object_info`）。`default
 }
 ```
 
-要点：`group` 必须指向一个存在的分组；`multi: false` 的分组内点第二个词会替换第一个（单选）；`sensitive: true` 的词条默认不显示，需点「敏感词·未解锁」。`en` 是提交给 ComfyUI 的实际文本，`zh` 只用于显示。
+要点：`group` 必须指向一个存在的分组；`multi: false` 的正向分组内点第二个词会替换第一个（单选）；**负向分组不设单选**，即使词库里写了 `multi: false`，读盘/构建/前端三处都会按 `polarity` / `negative_` / `local_neg_` / 名字兜底强制可叠加；`sensitive: true` 的词条默认不显示，需点「敏感词·未解锁」。`en` 是提交给 ComfyUI 的实际文本，`zh` 只用于显示。
 
 **方式 2 — 通过构建脚本从素材重建**
 
@@ -567,7 +568,7 @@ Host 侧注册 `webServer.register`，全部走同源校验：带 `Origin` 且�
 ## 已知限制
 
 - **只有 API 格式的工作流能被提交。** UI 格式（只能在 ComfyUI 界面里打开的那种）会在工作流分页给出提示，运行按钮不会提交它，后端直接回 `400 workflow_ui_format`。
-- **不判断词条之间的语义冲突。** 只按分组的 `multi: false` 处理显式互斥（同组单选替换），「穿西装 + 泳装」这类跨组矛盾不会拦。
+- **不判断词条之间的语义冲突。** 正向分组只按 `multi: false` 处理显式互斥（同组单选替换）；负向分组始终可叠加（崩点词彼此不互斥，旧词库里的两个单选负向组已修正，老用户词库读盘时也会自动纠正）。「穿西装 + 泳装」这类跨组矛盾不会拦。
 - **出图只列表，不做后处理。** 没有放大、局部重绘、抠图、批量重跑这类操作，要这些请回 ComfyUI。
 - **进度是增强项，不是硬依赖。** 节点级进度来自 ComfyUI 的 WebSocket 事件；`lib/progress.js` 缺失或连不上时，画板退回只显示「运行中 / 完成 / 失败」，出图不受影响。工作流目录同步（`lib/sync.js`）同理，坏了只是列表不自动更新。
 - **任务表是纯内存的。** dsh 重启后 `/prompt-board/job` 里的历史任务记录消失；已经在 ComfyUI `/history` 里的任务仍能在「实时」页看到，只是来源标成外部任务。

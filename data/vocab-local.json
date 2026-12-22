@@ -1999,7 +1999,7 @@
    "id": "local_neg_hand",
    "name": "负向·手部（本地）",
    "order": 20,
-   "multi": false,
+   "multi": true,
    "sensitive": false,
    "terms": [
     {
@@ -2230,7 +2230,7 @@
    "id": "local_neg_anatomy",
    "name": "负向·解剖崩坏（本地）",
    "order": 21,
-   "multi": false,
+   "multi": true,
    "sensitive": true,
    "terms": [
     {

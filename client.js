@@ -1383,6 +1383,21 @@ window.__ModuleLoader__.load({
       return en || zh;
     }
 
+    /**
+     * 负向分组一律可叠加。
+     * 负向词是崩点清单（「畸形手」「多余手指」「低分辨率」……），彼此不互斥，
+     * 点一个替换一个等于把用户刚填的崩点词删掉。旧词库把两个本地负向组标了
+     * multi:false，导致负向页签一次只能进一个词；这里按 polarity/id/名字兜底，
+     * 不依赖词库字段是否已被修正。
+     */
+    function isNegativeGroup(g) {
+      if (!g) return false;
+      if (g.polarity === "negative") return true;
+      const gid = String(g.id || "");
+      if (/^negative_|^local_neg_/.test(gid)) return true;
+      return /负向|负面/.test(String(g.name || ""));
+    }
+
     const termId=t=>JSON.stringify([t.group,t.en]);
     let saving=Promise.resolve();
     function remember(patch){
@@ -1422,7 +1437,7 @@ window.__ModuleLoader__.load({
       const box = S.target === "negative" ? "negative" : "positive";
       const text = displayText(term);
       const join = (group && group.join) || ", ";
-      const single = group && group.multi === false;
+      const single = group && group.multi === false && !isNegativeGroup(group);
       const key = `${box}:${term.group || "_"}`;
       let cur = String(S[box] || "");
 
@@ -11497,7 +11512,7 @@ window.__ModuleLoader__.load({
         const text = displayText(term);
         if (!text) return;
         const join = (group && typeof group.join === "string" && group.join) ? group.join : ", ";
-        const single = !!(group && group.multi === false);
+        const single = !!(group && group.multi === false) && !isNegativeGroup(group);
         const key = box + ":" + (term.group || (group && group.id) || "_");
         const q = quickRef.current;
         let cur = String((q.prompt && q.prompt[box]) || "");

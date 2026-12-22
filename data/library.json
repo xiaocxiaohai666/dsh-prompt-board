@@ -680,7 +680,7 @@
    "nameEn": "",
    "order": 20,
    "join": ", ",
-   "multi": false,
+   "multi": true,
    "sensitive": false,
    "polarity": "negative"
   },
@@ -690,7 +690,7 @@
    "nameEn": "",
    "order": 21,
    "join": ", ",
-   "multi": false,
+   "multi": true,
    "sensitive": true,
    "polarity": "negative"
   },

@@ -581,6 +581,40 @@ const RE_SIZE_LIMIT = /maxSize|maxFileSize|sizeLimit|MAX_[\w]*(SIZE|BYTES|JSON)|
 staticCheck("C2a JSON 拖放有大小上限判断", RE_SIZE_LIMIT);
 staticCheck("C2b JSON 拖放有后缀白名单判断", RE_JSON_SUFFIX);
 
+/* ==================== D. 负向词可叠加 ==================== */
+console.log("[D] 负向词分组不设单选");
+const libraryData = readJson(join(DATA_DIR, "library.json"));
+const vocabLocal = readJson(join(DATA_DIR, "vocab-local.json"));
+const indexText = readText(join(PLUGIN_DIR, "index.js"));
+const buildLibraryText = readText(join(PLUGIN_DIR, "scripts", "build-library.mjs"));
+const isNegGroup = (g) => !!g && (
+  g.polarity === "negative" ||
+  /^negative_|^local_neg_/.test(String(g.id || "")) ||
+  /负向|负面/.test(String(g.name || ""))
+);
+const negGroups = (d) => (d && Array.isArray(d.groups) ? d.groups : (d && Array.isArray(d._groups) ? d._groups : [])).filter(isNegGroup);
+check("D1 library.json 的负向分组全部可叠加（multi 不为 false）",
+  negGroups(libraryData).length > 0 && negGroups(libraryData).every((g) => g.multi !== false),
+  "负向组被标成 multi:false 时，点第二个词会替换第一个：" + negGroups(libraryData).filter((g) => g.multi === false).map((g) => g.id).join(","));
+check("D2 vocab-local.json 的负向分组全部可叠加",
+  negGroups(vocabLocal).length > 0 && negGroups(vocabLocal).every((g) => g.multi !== false),
+  "vocab-local.json 里仍有负向组 multi:false：" + negGroups(vocabLocal).filter((g) => g.multi === false).map((g) => g.id).join(","));
+check("D3 client.js 两处 appendTerm 都按 isNegativeGroup 豁免单选",
+  clientText != null && (clientText.match(/multi === false\b[^\n]*isNegativeGroup\(group\)/g) || []).length === 2,
+  "旧画板与画布的 appendTerm 各需一处豁免");
+check("D4 client.js 有 isNegativeGroup 且同时认 polarity/id/名字",
+  clientText != null && /function isNegativeGroup\(g\)[\s\S]{0,400}g\.polarity === "negative"[\s\S]{0,200}\^negative_\|\^local_neg_/.test(clientText));
+check("D5 index.js 读词库时 normalizeLibrary 强制负向组 multi=true",
+  indexText != null && /function normalizeLibrary\(lib\)[\s\S]{0,400}isNegativeGroup\(g\)\) g\.multi = true;/.test(indexText));
+check("D6 index.js 的 boot 与 /library 都经过 normalizeLibrary",
+  indexText != null
+    && /readJsonFile\(LIB_FILE\(\), \{ groups: \[\], terms: \[\] \}\)\.then\(normalizeLibrary\)/.test(indexText)
+    && /library = normalizeLibrary\(await readJsonFile\(LIB_FILE\(\)/.test(indexText)
+    && /normalizeLibrary\(body\);/.test(indexText),
+  "boot / GET / POST 都要规范化");
+check("D7 build-library.mjs 构建时对负向组强制 multi=true",
+  buildLibraryText != null && /for \(const g of groups\) \{\s*if \(g && g\.polarity === "negative"\) g\.multi = true;/.test(buildLibraryText));
+
 /* ==================== 汇总 ==================== */
 console.log(`\nRESULT ${total - failed} passed, ${failed} failed, ${warned} warned`);
 process.exit(failed ? 1 : 0);
