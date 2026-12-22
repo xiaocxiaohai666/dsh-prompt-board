@@ -615,6 +615,97 @@ check("D6 index.js 的 boot 与 /library 都经过 normalizeLibrary",
 check("D7 build-library.mjs 构建时对负向组强制 multi=true",
   buildLibraryText != null && /for \(const g of groups\) \{\s*if \(g && g\.polarity === "negative"\) g\.multi = true;/.test(buildLibraryText));
 
+/* ==================== E. 负向框一键添加全部负向词（无 NSFW / 含 NSFW） ==================== */
+console.log("[E] 负向框一键添加全部负向词");
+const PURE_BEGIN = "/* PBX-NEGALL-PURE-BEGIN */";
+const PURE_END = "/* PBX-NEGALL-PURE-END */";
+let negall = null;
+if (clientText != null) {
+  const b = clientText.indexOf(PURE_BEGIN);
+  const e = clientText.indexOf(PURE_END);
+  if (b >= 0 && e > b) {
+    try {
+      negall = new Function(
+        clientText.slice(b + PURE_BEGIN.length, e) + "\nreturn { displayText, isNegativeGroup, collectNegativeTerms, appendNegativeAll };",
+      )();
+    } catch {
+      negall = null;
+    }
+  }
+}
+const groupById = new Map((libraryData && Array.isArray(libraryData.groups) ? libraryData.groups : []).map((g) => [g.id, g]));
+// 同一个英文词可能同时出现在敏感组和非敏感组；记录它能取到的 all sensitive 标记集合。
+const termSensitive = new Map();
+for (const t of (libraryData && Array.isArray(libraryData.terms) ? libraryData.terms : [])) {
+  if (!t || typeof t.en !== "string") continue;
+  const g = groupById.get(t.group);
+  const key = t.en.trim().toLowerCase();
+  if (!termSensitive.has(key)) termSensitive.set(key, []);
+  termSensitive.get(key).push(!!(t.sensitive || (g && g.sensitive)));
+}
+const noSfw = negall ? negall.collectNegativeTerms(libraryData, false) : [];
+const withSfw = negall ? negall.collectNegativeTerms(libraryData, true) : [];
+
+check("E1 一键添加纯函数段可从 client.js 抽取执行", !!negall);
+check("E2 无 NSFW 档全部是非敏感词，且不包含敏感解剖崩坏词",
+  noSfw.length > 0
+    && noSfw.every((t) => (termSensitive.get(t.key) || []).some((v) => v === false))
+    && !noSfw.some((t) => t.en.includes("deformed genitalia")),
+  "无 NSFW 档混入了敏感词：" + noSfw.filter((t) => !(termSensitive.get(t.key) || []).some((v) => v === false)).map((t) => t.en).slice(0, 5).join(","));
+check("E3 含 NSFW 档包含敏感词且数量多于无 NSFW 档",
+  withSfw.length > noSfw.length && withSfw.some((t) => t.en.includes("deformed genitalia")) && withSfw.some((t) => (termSensitive.get(t.key) || []).some((v) => v === true)),
+  `withSfw=${withSfw.length} noSfw=${noSfw.length}`);
+check("E4 两档内部均按英文词去重（跨组重词只留一条）",
+  new Set(noSfw.map((t) => t.key)).size === noSfw.length && new Set(withSfw.map((t) => t.key)).size === withSfw.length);
+const posOnly = new Set();
+const allNegKeys = new Set((libraryData && Array.isArray(libraryData.terms) ? libraryData.terms : [])
+  .filter((t) => t && isNegGroup(groupById.get(t.group)))
+  .map((t) => String(t.en || "").trim().toLowerCase()));
+for (const t of (libraryData && Array.isArray(libraryData.terms) ? libraryData.terms : [])) {
+  if (!t || typeof t.en !== "string") continue;
+  const g = groupById.get(t.group);
+  if (g && !isNegGroup(g)) {
+    const key = t.en.trim().toLowerCase();
+    if (key && !allNegKeys.has(key)) posOnly.add(key);
+  }
+}
+check("E5 非负向分组的专属词条不会进入一键添加结果",
+  posOnly.size > 0 && noSfw.every((t) => !posOnly.has(t.key)) && withSfw.every((t) => !posOnly.has(t.key)),
+  "混入了正向专属词：" + [...noSfw, ...withSfw].filter((t) => posOnly.has(t.key)).map((t) => t.en).slice(0, 5).join(","));
+
+let appendCase = null;
+if (negall) {
+  const keep = "custom keep";
+  const r1 = negall.appendNegativeAll(keep, libraryData, false);
+  const r2 = negall.appendNegativeAll(r1.text, libraryData, false);
+  const r3 = negall.appendNegativeAll(r1.text, libraryData, true);
+  const r4 = negall.appendNegativeAll(r3.text, libraryData, true);
+  appendCase = { r1, r2, r3, r4 };
+}
+check("E6 追加保留原负向内容并加入全部无 NSFW 词条",
+  !!appendCase && appendCase.r1.text.startsWith("custom keep") && appendCase.r1.text.includes("claw hand") && appendCase.r1.added === noSfw.length,
+  appendCase ? `added=${appendCase.r1.added} expected=${noSfw.length}` : "纯函数未加载");
+check("E7 重复点击一键添加不再追加（幂等去重）",
+  !!appendCase && appendCase.r2.added === 0 && appendCase.r2.text === appendCase.r1.text,
+  appendCase ? `second added=${appendCase.r2.added}` : "纯函数未加载");
+check("E8 无 NSFW 已填后再点含 NSFW 只补未在框里的敏感词，且再次点击幂等",
+  !!appendCase && appendCase.r3.added > 0 && appendCase.r3.text.includes("deformed genitalia")
+    && appendCase.r3.added <= withSfw.length - noSfw.length && appendCase.r4.added === 0,
+  appendCase ? `third added=${appendCase.r3.added}, fourth added=${appendCase.r4.added}` : "纯函数未加载");
+
+staticCheck("E9 旧画板负向框含两枚一键添加按钮（无 NSFW / 含 NSFW）",
+  /addAllNegatives\(false\)[\s\S]{0,700}addAllNegatives\(true\)/);
+staticCheck("E10 画布快捷负向框含两枚一键添加按钮（无 NSFW / 含 NSFW）",
+  /addAllNegativeTerms\(false\)[\s\S]{0,700}addAllNegativeTerms\(true\)/);
+staticCheck("E11 画布快捷从页面拿到 library 词库",
+  /onPickBuiltin, onReloadWorkflows, onNotice, library \} = props;/);
+check("E12 旧画板中英文案齐全（board.negall.nosfw / nsfw / added / none 各出现两次）",
+  clientText != null && ["nosfw", "nsfw", "nosfwTitle", "nsfwTitle", "added", "none"].every((k) =>
+    (clientText.match(new RegExp(`"board\\.negall\\.${k}":`, "g")) || []).length === 2));
+check("E13 画布中英文案齐全（lib.negall.* 有中文与英文两列）",
+  clientText != null && ["nosfw", "nsfw", "nosfwTitle", "nsfwTitle", "added", "none"].every((k) =>
+    new RegExp(`\\["lib\\.negall\\.${k}", "[^"]+", "[^"]+"\\]`).test(clientText)));
+
 /* ==================== 汇总 ==================== */
 console.log(`\nRESULT ${total - failed} passed, ${failed} failed, ${warned} warned`);
 process.exit(failed ? 1 : 0);

@@ -389,6 +389,13 @@ window.__ModuleLoader__.load({
       "board.all": "全部",
       "board.target.positive": "点词进正向",
       "board.target.negative": "点词进负向",
+      "board.negall.hint": "一键添加：",
+      "board.negall.nosfw": "全部负向词·无 NSFW",
+      "board.negall.nsfw": "全部负向词·含 NSFW",
+      "board.negall.nosfwTitle": "把词库里全部非敏感负向词追加进负向框（含 NSFW 的解剖/敏感词不加入）；保留已有内容，自动去重",
+      "board.negall.nsfwTitle": "把词库里全部负向词（含 NSFW 的敏感解剖崩坏词）追加进负向框；保留已有内容，自动去重",
+      "board.negall.added": "已加入 {n} 条负向词（候选 {total} 条）",
+      "board.negall.none": "这些负向词都已在框里（候选 {total} 条）",
       "board.workflow.pick": "选择工作流",
       "board.workflow.invalid": "该工作流是 UI 格式，只能进 ComfyUI 界面",
       "board.workflow.missing": "文件已不在磁盘上",
@@ -536,6 +543,13 @@ window.__ModuleLoader__.load({
       "board.all": "All",
       "board.target.positive": "Terms go to positive",
       "board.target.negative": "Terms go to negative",
+      "board.negall.hint": "Add all:",
+      "board.negall.nosfw": "All negatives · no NSFW",
+      "board.negall.nsfw": "All negatives · with NSFW",
+      "board.negall.nosfwTitle": "Append every non-sensitive negative term from the library to the negative box (NSFW anatomy/sensitive terms excluded); existing text is kept and duplicates are skipped",
+      "board.negall.nsfwTitle": "Append every negative term from the library (including sensitive NSFW anatomy terms) to the negative box; existing text is kept and duplicates are skipped",
+      "board.negall.added": "Added {n} negative terms ({total} candidates)",
+      "board.negall.none": "Those negative terms are already in the box ({total} candidates)",
       "board.workflow.pick": "Choose workflow",
       "board.workflow.invalid": "UI-format workflow — open it inside ComfyUI",
       "board.workflow.missing": "File no longer on disk",
@@ -1376,6 +1390,7 @@ window.__ModuleLoader__.load({
 
     const inserted = {};
 
+    /* PBX-NEGALL-PURE-BEGIN */
     function displayText(term) {
       const en = String(term.en || "").trim();
       const zh = String(term.zh || "").trim();
@@ -1397,6 +1412,67 @@ window.__ModuleLoader__.load({
       if (/^negative_|^local_neg_/.test(gid)) return true;
       return /负向|负面/.test(String(g.name || ""));
     }
+
+    /**
+     * 收集负向词条（供「一键添加全部负向词」使用）。
+     *
+     * 两档：
+     *   includeSensitive=false → 只取非敏感词条/分组（无 NSFW 版）
+     *   includeSensitive=true  → 取全部负向词（含 NSFW / 敏感解剖崩坏词）
+     * 跨组重复的英文词只保留第一条（不同组里都有 "plastic skin" 之类），
+     * 顺序沿用词库的分组顺序与组内词条顺序，拼接读起来稳定。
+     */
+    function collectNegativeTerms(library, includeSensitive) {
+      const lib = library && typeof library === "object" ? library : {};
+      const groups = Array.isArray(lib.groups) ? lib.groups : [];
+      const terms = Array.isArray(lib.terms) ? lib.terms : [];
+      const negGroups = groups.filter(isNegativeGroup);
+      const byGroup = new Map();
+      for (const t of terms) {
+        if (!t || typeof t !== "object" || typeof t.en !== "string" || !t.en.trim()) continue;
+        const gid = t.group || "";
+        if (!byGroup.has(gid)) byGroup.set(gid, []);
+        byGroup.get(gid).push(t);
+      }
+      const out = [];
+      const seen = new Set();
+      for (const g of negGroups) {
+        const groupSensitive = g.sensitive === true;
+        for (const t of byGroup.get(g.id) || []) {
+          if (!includeSensitive && (t.sensitive === true || groupSensitive)) continue;
+          const en = String(t.en || "").trim();
+          const key = en.toLowerCase();
+          if (!key || seen.has(key)) continue;
+          seen.add(key);
+          out.push({ en, key, text: displayText(t) });
+        }
+      }
+      return out;
+    }
+
+    /**
+     * 把全部负向词追加进已有的负向提示词文本：保留原有内容、跳过已在框里的词、
+     * 不覆盖用户手工写的负向词。返回 { text, added, total }。
+     */
+    function appendNegativeAll(existing, library, includeSensitive) {
+      const picked = collectNegativeTerms(library, includeSensitive);
+      const cur = String(existing || "");
+      const curLower = cur.toLowerCase();
+      const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      // 按英文词的词边界判断是否已在框里。不能按逗号切分：词条本身就带逗号
+      // （例如 "toy merging with labia, glass-like dildo, ..."），切了永远判重失败。
+      // 词边界同时避免 "ass" 命中 "glasses" 这类子串误判。
+      const has = (en) => new RegExp(`(^|[^a-z0-9])${escRe(en.toLowerCase())}([^a-z0-9]|$)`, "i").test(curLower);
+      const add = picked.filter((t) => !has(t.en));
+      const base = cur.trim() ? cur.replace(/[\s,，]+$/, "") : "";
+      const joined = add.map((t) => t.text).join(", ");
+      return {
+        text: base ? (joined ? `${base}, ${joined}` : base) : joined,
+        added: add.length,
+        total: picked.length,
+      };
+    }
+    /* PBX-NEGALL-PURE-END */
 
     const termId=t=>JSON.stringify([t.group,t.en]);
     let saving=Promise.resolve();
@@ -1456,6 +1532,19 @@ window.__ModuleLoader__.load({
         if (key.startsWith(`${side}:`)) delete inserted[key];
       }
       set(side === "negative" ? { negative: "" } : { positive: "" });
+    }
+
+    /** 旧画板负向框：一键追加全部负向词（false=无 NSFW，true=含 NSFW）。 */
+    function addAllNegatives(includeSensitive) {
+      const res = appendNegativeAll(S.negative, S.library, includeSensitive);
+      if (!res.added) {
+        set({ notice: t("board.negall.none", { total: res.total }) });
+        return;
+      }
+      set({
+        negative: res.text,
+        notice: t("board.negall.added", { n: res.added, total: res.total }),
+      });
     }
 
     /* ------------------------------------------------------------ 运行 */
@@ -3598,6 +3687,27 @@ window.__ModuleLoader__.load({
               h("span", { className: "pb-hint", style: { flex: 1 } }, negDisabled ? t("board.neg.disabled") : `${s.negative.length}`),
               h("button", { type: "button", className: "pb-chip", onClick: () => clearSide("negative") }, t("board.clear")),
             ),
+            // 负向框自带「一键添加全部负向词」：分无 NSFW / 含 NSFW 两档。
+            // 只追加、不覆盖现有内容；已在框里的词自动跳过。
+            h(
+              "div",
+              { className: "pb-row", style: { marginBottom: 4 } },
+              h("span", { className: "pb-hint" }, t("board.negall.hint")),
+              h("button", {
+                type: "button",
+                className: "pb-chip",
+                disabled: Boolean(negDisabled) || !s.library,
+                title: t("board.negall.nosfwTitle"),
+                onClick: () => addAllNegatives(false),
+              }, t("board.negall.nosfw")),
+              h("button", {
+                type: "button",
+                className: "pb-chip",
+                disabled: Boolean(negDisabled) || !s.library,
+                title: t("board.negall.nsfwTitle"),
+                onClick: () => addAllNegatives(true),
+              }, t("board.negall.nsfw")),
+            ),
             h("textarea", {
               className: "pb-area neg",
               value: s.negative,
@@ -4168,6 +4278,12 @@ window.__ModuleLoader__.load({
       ["lib.more", "还有未显示的词条：", "More terms not shown: "],
       ["lib.loading", "正在读取词库…", "Loading term library…"],
       ["lib.hint", "点词条追加到当前聚焦的正/负向框（快捷画布）；点输入框可切换焦点", "Click a term to append it to the focused positive/negative box (Quick canvas); focus a box to switch"],
+      ["lib.negall.nosfw", "全部负向词·无 NSFW", "All negatives · no NSFW"],
+      ["lib.negall.nsfw", "全部负向词·含 NSFW", "All negatives · with NSFW"],
+      ["lib.negall.nosfwTitle", "把词库里全部非敏感负向词追加进负向框（含 NSFW 的解剖/敏感词不加入）；保留已有内容，自动去重", "Append every non-sensitive negative term to the negative box (NSFW anatomy/sensitive terms excluded); existing text is kept and duplicates are skipped"],
+      ["lib.negall.nsfwTitle", "把词库里全部负向词（含 NSFW 的敏感解剖崩坏词）追加进负向框；保留已有内容，自动去重", "Append every negative term (including sensitive NSFW anatomy terms) to the negative box; existing text is kept and duplicates are skipped"],
+      ["lib.negall.added", "已加入 {n} 条负向词（候选 {total} 条）", "Added {n} negative terms ({total} candidates)"],
+      ["lib.negall.none", "这些负向词都已在框里（候选 {total} 条）", "Those negative terms are already in the box ({total} candidates)"],
       ["nodes.search", "搜索节点名 / 分类 / 说明", "Search node name, category, or description"],
       ["nodes.total", "共", "total"],
       ["nodes.match", "匹配", "matched"],
@@ -7548,7 +7664,7 @@ window.__ModuleLoader__.load({
 
     function CanvasQuick(props) {
       const { quick, models, modelsErr, modelsLoading, negSupported, lastFocused, setLastFocused, onChange, onOpenLoRAs, queue,
-        quickTemplate, quickTemplateLoading, wfList, wfListLoading, wfErr, onPickWorkflow, onPickBuiltin, onReloadWorkflows, onNotice } = props;
+        quickTemplate, quickTemplateLoading, wfList, wfListLoading, wfErr, onPickWorkflow, onPickBuiltin, onReloadWorkflows, onNotice, library } = props;
       const fam = canvasFamilyOf(models, quick.family);
       const tpl = canvasCurrentTemplate(models, quick);
       const fams = models && Array.isArray(models.families) ? models.families : [];
@@ -7763,6 +7879,19 @@ window.__ModuleLoader__.load({
       const wfCfgNum = (wfCfgRaw === "" || wfCfgRaw === null || wfCfgRaw === undefined) ? NaN : Number(wfCfgRaw);
       const wfNegCfgBlocked = wfMode && wfNegReason === "cfg1" && !(Number.isFinite(wfCfgNum) && Math.abs(wfCfgNum - 1) > 1e-6);
       const wfNegOk = !wfMode || ((wfSupport("negative") || wfNegReason === "cfg1") && !wfNegCfgBlocked);
+      const negAllReady = !!(library && Array.isArray(library.terms) && library.terms.length);
+      // 负向框内「一键添加全部负向词」：只追加、不覆盖，已在框里的词跳过。
+      // false = 无 NSFW（排除敏感词条/敏感组），true = 含 NSFW（全部负向词）。
+      const addAllNegativeTerms = (includeSensitive) => {
+        const res = appendNegativeAll(quick.prompt && quick.prompt.negative, library, includeSensitive);
+        if (!res.added) {
+          if (typeof onNotice === "function") onNotice("info", tc("lib.negall.none", { total: res.total }));
+          return;
+        }
+        setPrompt("negative", res.text);
+        setLastFocused("negative");
+        if (typeof onNotice === "function") onNotice("info", tc("lib.negall.added", { n: res.added, total: res.total }));
+      };
       const promptCard = card(nextStep(), tc("prompt.pos"), null,
         wfMode && !wfPosOk ? h("div", { className: "pbx-hint pbx-neg-hint" }, tc("wf.prompt.none")) : null,
         wfPosOk ? h("div", { className: "pbx-row" },
@@ -7780,6 +7909,8 @@ window.__ModuleLoader__.load({
         wfNegOk ? h("div", { className: "pbx-row" },
           h("span", { className: "pbx-lab" }, tc("prompt.neg")),
           h("div", { className: "pbx-spacer" }),
+          h("button", { type: "button", className: "pbx-mini-btn", disabled: !negAllReady, title: tc("lib.negall.nosfwTitle"), onClick: () => addAllNegativeTerms(false) }, tc("lib.negall.nosfw")),
+          h("button", { type: "button", className: "pbx-mini-btn", disabled: !negAllReady, title: tc("lib.negall.nsfwTitle"), onClick: () => addAllNegativeTerms(true) }, tc("lib.negall.nsfw")),
           h("button", { type: "button", className: "pbx-mini-btn", onClick: () => setPrompt("negative", "") }, tc("prompt.clear")),
         ) : null,
         wfNegOk ? h("textarea", {
@@ -11841,7 +11972,7 @@ window.__ModuleLoader__.load({
           h("div", { className: "pbx-main" },
             mode === "quick"
               ? h(CanvasQuick, {
-                  quick, models, modelsErr, modelsLoading, negSupported, lastFocused, setLastFocused, onChange: updateQuick, queue,
+                  quick, models, modelsErr, modelsLoading, negSupported, lastFocused, setLastFocused, onChange: updateQuick, queue, library,
                   quickTemplate, quickTemplateLoading: quickTplLoading, wfList, wfListLoading, wfErr, onReloadWorkflows: loadWorkflows,
                   onPickWorkflow: pickWorkflow, onPickBuiltin: pickBuiltin, onNotice: pushNotice,
                   onOpenLoRAs: () => setTab("lora"),
