@@ -8,6 +8,7 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 - Canvas (v0.6.0): a new left-sidebar entry with **Quick canvas** and **Full canvas** modes plus a shared, agent-prioritized job queue — see [docs/CANVAS.md](docs/CANVAS.md) (Chinese).
 - Fix (v0.6.1): negative prompt terms are always additive — clicking several terms in the same negative group no longer replaces the previous one.
 - Feature (v0.6.2): one-click "add all negative terms" buttons inside the negative prompt box, with two variants — **no NSFW** (non-sensitive negative terms only) and **with NSFW** (all negative terms, including sensitive anatomy terms).
+- Feature (v0.6.4): canvas background can be forced to **white** or **black** from the Full-canvas toolbar ("底色：跟随主题 / 白 / 黑"). White/black override the theme tokens inside the canvas (nodes, inputs, links, text, grid) for high contrast, independent of the current DSH theme.
 - Feature (v0.6.3): NSFW-model gate — when no NSFW-capable model (unlock LoRA or uncensored base) is detected on the machine, the "sensitive" filter, sensitive terms in both positive and negative libraries, and the "all negatives · with NSFW" button are disabled, on both the classic board and the canvas. Unknown environment (ComfyUI root not found) never disables anything.
 
 > 仓库地址：https://github.com/xiaocxiaohai666/dsh-prompt-board
@@ -35,6 +36,7 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 ## 画布（v0.6.0）
 
 - **框选 / 多选与批量操作**（v0.6.0）：空白左键拖动拉框选节点（节点矩形与框有交集即选中），Ctrl/Cmd/Shift+点击切换选中，顶栏出现「已选 N 个 / 删除所选 / 取消选择」工具条；拖动任一选中节点整组移动，Delete/Backspace 批量删除（输入框内不拦截）；**空格+左键拖动或中键拖动平移**，滚轮缩放。选择集不持久化。
+- **画布底色（黑白模式，v0.6.4）**：全功能画布工具栏「底色：跟随主题 / 白 / 黑」三态循环。选「白」画布纯白、「黑」画布纯黑，节点/输入框/连线/文字在画布内统一改吃高对比黑白配色，不随当前 DSH 主题变化（按标签页持久化）。黑底模式的主按钮强制用深色字，网格线/点也提高对比度，避免看不见。
 - **撤销 / 重做 · 节点静音/旁路 · 改名/改色**：顶栏 `↶/↷` 或 Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z（最多 20 步）；节点标题栏 `●/◌/⇢` 循环 正常→静音(mode 2)→旁路(mode 4)；双击标题或 `✎` 改名（Enter 确认 / Esc 取消）；`◐` 换色。
 - **子图可视化展开**：子图实例卡片显示子图名与「展开子图」按钮，工具栏也有「展开全部子图」；展开后内部节点 id 带 `实例id/` 前缀、保留连线与参数、可继续编辑，Ctrl+Z 一步撤销；`definitions` 保留，Host `uiToApi` 递归处理嵌套子图定义（实例前缀、`-10`/`-20`、Reroute/Primitive/mode 2/4 追溯、防成环）。
 - **视频 / 音频 / 3D 输出预览**：队列汇总 `job.media`，出图条与快捷画布⑤用原生 `<video>`/`<audio>` 播放；`.glb` 3D 模型用手写 GLB 解析 + WebGL 预览（拖动旋转、滚轮缩放），其它 3D 扩展名或解析失败降级为文件名+下载链接；`/prompt-board/img` 透传 Range 并按扩展名兜底 content-type。

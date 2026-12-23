@@ -742,9 +742,33 @@ check("F4 client.js 旧画板与画布（快捷 + 词库）都按 nsfw.available
     && /blocked: nsfwOff &&/.test(clientText)
     && /disabled: !negAllReady \|\| nsfwOff/.test(clientText)
     && /disabled: nsfwOff && \(!!t\.sensitive/.test(clientText)
-    && /\["lib\.sensoff", "[^"]+", "[^"]+"\]/.test(clientText)
-    && /onAppend: appendTerm, onReload: loadLibrary, nsfw/.test(clientText)
+  && /\["lib\.sensoff", "[^"]+", "[^"]+"\]/.test(clientText)
+  && /onAppend: appendTerm, onReload: loadLibrary, nsfw/.test(clientText)
 );
+
+/* ==================== G. 画布黑白底色（避免主题下节点颜色不清晰） ==================== */
+console.log("[G] 画布黑白底色");
+staticCheck("G1 画布有两种黑白底色的令牌覆写块（white / black）",
+  /\.pbx-canvas\[data-mono="white"\]\{[\s\S]{0,160}--dsw-alias-bg-layer-1:#ffffff[\s\S]{0,1200}\.pbx-canvas\[data-mono="black"\]\{[\s\S]{0,160}--dsw-alias-bg-layer-1:#000000/);
+staticCheck("G2 黑白底色同时覆写网格色与强调色，节点/连线不糊",
+  /\[data-mono="white"\][\s\S]{0,1200}--pbx-accent:#111111;--pbx-grid-major:rgba\(0,0,0,\.14\);--pbx-grid-dot:rgba\(0,0,0,\.32\)[\s\S]{0,1200}\[data-mono="black"\][\s\S]{0,1200}--pbx-accent:#f2f2f2;--pbx-grid-major:rgba\(255,255,255,\.20\);--pbx-grid-dot:rgba\(255,255,255,\.40\)/);
+staticCheck("G2b 黑底下 primary 按钮用深色字，避免白底白字看不见（空画布「载入启动工作流」）",
+  /\.pbx-canvas\[data-mono="black"\] \.pbx-btn\[data-variant="primary"\]\{color:#111111\}/);
+staticCheck("G3 画布根节点绑定 data-mono 属性",
+  /"data-mono": mono === "white" \|\| mono === "black" \? mono : "auto"/);
+staticCheck("G4 工具栏有三态循环按钮（跟随主题 → 白 → 黑 → 跟随）",
+  /"data-pbx-mono": mono \|\| "auto"[\s\S]{0,500}const next = mono === "auto" \? "white" : \(mono === "white" \? "black" : "auto"\)/);
+staticCheck("G5 底色状态持久化（读回 + 写回 + 传给 CanvasFull）",
+  /mono: p\.mono === "white" \|\| p\.mono === "black" \? p\.mono : "auto"/);
+staticCheck("G5b 切换时写入 localStorage 并更新 CanvasPage 状态",
+  /const \[mono, setMono\] = useState\(initial\.mono \|\| "auto"\)/);
+staticCheck("G5d onMonoChange 里合并写回持久化",
+  /onMonoChange: \(next\) => \{[\s\S]{0,300}canvasWritePersist\(\{ mono: v \}\)/);
+staticCheck("G5c CanvasFull 接收 mono / onMonoChange 属性",
+  /starterFamily, mono, onMonoChange \} = props;/);
+check("G6 画布中英文案齐全（fc.mono / mono.auto / mono.white / mono.black / monoHint）",
+  clientText != null && ["fc.mono", "fc.mono.auto", "fc.mono.white", "fc.mono.black", "fc.monoHint"].every((k) =>
+    new RegExp(`\\["${k.replace(/\./g, "\\.")}", "[^"]+", "[^"]+"\\]`).test(clientText)));
 
 /* ==================== 汇总 ==================== */
 console.log(`\nRESULT ${total - failed} passed, ${failed} failed, ${warned} warned`);

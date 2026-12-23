@@ -4404,6 +4404,11 @@ window.__ModuleLoader__.load({
       ["fc.colored", "节点颜色已切换", "Node colour changed"],
       ["fc.cleared", "画布已清空", "Canvas cleared"],
       ["fc.reset", "100%", "100%"],
+      ["fc.mono", "底色", "Background"],
+      ["fc.mono.auto", "跟随主题", "Theme"],
+      ["fc.mono.white", "白", "White"],
+      ["fc.mono.black", "黑", "Black"],
+      ["fc.monoHint", "切换画布底色：跟随主题 → 纯白 → 纯黑。黑白底色下节点/输入框/连线/文字强制高对比，不受当前主题影响", "Cycle canvas background: Theme → White → Black. White/black override node, input, link and text colours for high contrast regardless of the current theme"],
       ["fc.hint", "滚轮缩放 · 空格+拖动或中键拖动平移 · 空白拖动框选（与框相交即选中），单击空白取消选择 · Ctrl/Shift+点击切换选择 · 整组拖动选中节点、Delete 删除所选 · 从右圆点拖到左圆点连线 · 点击连线删除", "Wheel to zoom · Space+drag or middle-drag to pan · drag blank to box-select (nodes intersecting the box) · click blank to clear selection · Ctrl/Shift+click to toggle selection · drag selected nodes as a group, Delete to remove them · drag right dot to left dot to link · click a link to delete it"],
       ["fc.importfail", "导入失败：", "Import failed: "],
       ["fc.converting", "正在转换…", "Converting…"],
@@ -5224,6 +5229,7 @@ window.__ModuleLoader__.load({
         quick: canvasNormalizeQuick(p.quickState || p.quick),
         graph: canvasNormalizeGraph(p.graph),
         viewport: canvasNormalizeViewport(p.viewport),
+        mono: p.mono === "white" || p.mono === "black" ? p.mono : "auto",
       };
     }
 
@@ -7185,6 +7191,35 @@ window.__ModuleLoader__.load({
 .pbx-canvas[data-drop="1"]::after{content:"";position:absolute;inset:0;pointer-events:none;
   background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4a7ee0) 7%,transparent)}
 .pbx-canvas[data-drop-file="1"]{box-shadow:inset 0 0 0 3px var(--pbx-accent,#4a7ee0)}
+/* 画布底色三档：跟随主题（默认）/ 纯白 / 纯黑。
+   黑白两档在画布容器上覆写主题令牌，节点卡片、输入框、连线、文字全部改吃这套
+   高对比配色——有些自定义主题把 layer-1 与 layer-2 做成近似色，节点会糊在底色里。
+   注意：用户给单个节点选的 _pbxColor 不受影响，仍通过 --node-color 叠在黑白底上。 */
+.pbx-canvas[data-mono="white"]{
+  --dsw-alias-bg-layer-1:#ffffff;--dsw-alias-bg-layer-2:#ffffff;--dsw-alias-bg-layer-3:#f2f2f2;
+  --dsw-alias-label-primary:#111111;--dsw-alias-label-secondary:#3a3a3a;--dsw-alias-label-tertiary:#5a5a5a;
+  --dsw-alias-label-primary-foreground:#ffffff;
+  --dsw-alias-border-l2:rgba(0,0,0,.30);--dsw-alias-border-l3:rgba(0,0,0,.48);
+  --dsw-alias-brand-primary:#111111;--dsw-alias-state-business-primary:#111111;
+  --dsw-alias-interactive-bg-hover:rgba(0,0,0,.08);--dsw-alias-interactive-bg-hover-accent:rgba(0,0,0,.08);
+  --dsw-alias-state-warn-primary:#8a5a00;--dsw-alias-state-error-primary:#b3261e;--dsw-alias-state-success-primary:#1f7a3d;
+  --pbx-accent:#111111;--pbx-grid-major:rgba(0,0,0,.14);--pbx-grid-dot:rgba(0,0,0,.32);
+  --pb-fb-bg:#ffffff;--pb-fb-fg:#111111}
+.pbx-canvas[data-mono="black"]{
+  --dsw-alias-bg-layer-1:#000000;--dsw-alias-bg-layer-2:#141416;--dsw-alias-bg-layer-3:#1d1d20;
+  --dsw-alias-label-primary:#f2f2f2;--dsw-alias-label-secondary:#c9c9cc;--dsw-alias-label-tertiary:#9a9aa0;
+  --dsw-alias-label-primary-foreground:#ffffff;
+  --dsw-alias-border-l2:rgba(255,255,255,.28);--dsw-alias-border-l3:rgba(255,255,255,.48);
+  --dsw-alias-brand-primary:#f2f2f2;--dsw-alias-state-business-primary:#f2f2f2;
+  --dsw-alias-interactive-bg-hover:rgba(255,255,255,.10);--dsw-alias-interactive-bg-hover-accent:rgba(255,255,255,.12);
+  --dsw-alias-state-warn-primary:#e0b04a;--dsw-alias-state-error-primary:#ff6b6b;--dsw-alias-state-success-primary:#4cc27a;
+  --pbx-accent:#f2f2f2;--pbx-grid-major:rgba(255,255,255,.20);--pbx-grid-dot:rgba(255,255,255,.40);
+  --pb-fb-bg:#000000;--pb-fb-fg:#f2f2f2}
+.pbx-canvas[data-mono="black"] .pbx-btn[data-variant="primary"]{color:#111111}
+.pbx-canvas[data-mono="white"] .pbx-node{box-shadow:0 4px 14px rgba(0,0,0,.16),0 0 0 1px rgba(0,0,0,.05)}
+.pbx-canvas[data-mono="black"] .pbx-node{box-shadow:0 4px 14px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.04)}
+.pbx-canvas[data-mono="white"] .pbx-drop-json-hint{background:rgba(0,0,0,.85);color:#fff}
+.pbx-canvas[data-mono="black"] .pbx-drop-json-hint{background:#1a1a1c;color:#fff}
 .pbx-drop-json-hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;pointer-events:none;
   padding:14px 26px;border-radius:12px;font-size:16px;font-weight:700;letter-spacing:.5px;white-space:nowrap;
   color:#fff;background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4a7ee0) 88%,#000);
@@ -8827,7 +8862,7 @@ window.__ModuleLoader__.load({
     /* —— 全功能节点画布 —— */
 
     function CanvasFull(props) {
-      const { graph, onGraphChange, schemas, ensureObjectInfo, onNotice, initialViewport, fitToken, graphEpoch, onGestureEnd, addNodeRef, queue, nodeDescriptions, nodeCategories, starterFamily } = props;
+      const { graph, onGraphChange, schemas, ensureObjectInfo, onNotice, initialViewport, fitToken, graphEpoch, onGestureEnd, addNodeRef, queue, nodeDescriptions, nodeCategories, starterFamily, mono, onMonoChange } = props;
 
       const wrapRef = useRef(null);
       const fileRef = useRef(null);
@@ -10123,6 +10158,17 @@ window.__ModuleLoader__.load({
           h("span", { className: "pbx-vsep" }),
           h("button", { type: "button", className: "pbx-btn", onClick: fitView }, tc("fc.fit")),
           h("button", { type: "button", className: "pbx-btn", onClick: resetView, title: tc("fc.reset") }, "100%"),
+          h("button", {
+            type: "button",
+            className: "pbx-btn",
+            "data-pbx-mono": mono || "auto",
+            "data-on": mono === "white" || mono === "black" ? "1" : "0",
+            title: tc("fc.monoHint"),
+            onClick: () => {
+              const next = mono === "auto" ? "white" : (mono === "white" ? "black" : "auto");
+              if (typeof onMonoChange === "function") onMonoChange(next);
+            },
+          }, tc("fc.mono") + "：" + tc("fc.mono." + (mono === "white" || mono === "black" ? mono : "auto"))),
           selectedIds.size ? h("span", { className: "pbx-selbar", "data-pbx-selection": "1" },
             h("span", { className: "pbx-hint" }, tc("fc.selCount", { n: selectedIds.size })),
             h("button", { type: "button", className: "pbx-btn", "data-variant": "danger", title: tc("fc.delSelected"), onClick: deleteSelected }, tc("fc.delSelected")),
@@ -10134,6 +10180,7 @@ window.__ModuleLoader__.load({
         h("div", {
           ref: wrapRef,
           className: "pbx-canvas",
+          "data-mono": mono === "white" || mono === "black" ? mono : "auto",
           "data-drag": dragKind || "none",
           "data-drop": dropHint ? "1" : "0",
           "data-drop-file": dropFile ? "1" : "0",
@@ -11062,6 +11109,8 @@ window.__ModuleLoader__.load({
       const [mode, setMode] = useState(initial.mode);
       const [quick, setQuick] = useState(initial.quick);
       const [graph, setGraph] = useState(initial.graph);
+      // 全功能画布底色：auto（跟随主题）/ white（纯白）/ black（纯黑）；持久化在画布标签本地
+      const [mono, setMono] = useState(initial.mono || "auto");
       // histTick 的值不被读取，仅用于 setState 触发重渲染，让顶栏撤销/重做按钮的 disabled 随历史栈刷新（别当死代码删）
       const [histTick, setHistTick] = useState(0);
       const histRef = useRef({ past: [], future: [] });
@@ -12063,6 +12112,12 @@ window.__ModuleLoader__.load({
                   graph, onGraphChange: updateGraph, schemas, ensureObjectInfo, onNotice: pushNotice,
                   initialViewport: initial.viewport, fitToken, graphEpoch, onGestureEnd: breakHistoryMerge, addNodeRef, queue,
                   nodeDescriptions, nodeCategories, starterFamily: (quick && quick.family) || "",
+                  mono,
+                  onMonoChange: (next) => {
+                    const v = next === "white" || next === "black" ? next : "auto";
+                    setMono(v);
+                    canvasWritePersist({ mono: v });
+                  },
                 }),
             // 提示条浮在主区底部居中：不压顶栏/右侧栏/不挤布局；自动消失，点一下也能立即关掉
             notices.length ? h("div", { className: "pbx-notices" }, ...notices.map((n) => h("div", {
