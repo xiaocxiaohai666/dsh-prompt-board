@@ -770,6 +770,40 @@ check("G6 画布中英文案齐全（fc.mono / mono.auto / mono.white / mono.bla
   clientText != null && ["fc.mono", "fc.mono.auto", "fc.mono.white", "fc.mono.black", "fc.monoHint"].every((k) =>
     new RegExp(`\\["${k.replace(/\./g, "\\.")}", "[^"]+", "[^"]+"\\]`).test(clientText)));
 
+/* ==================== H. 窄容器自适应：右栏收成浮层抽屉 ==================== */
+console.log("[H] 窄容器右栏自适应");
+check("H1 不再按窗口宽度做 1024 媒体查询，改按画布容器 data-narrow",
+  clientText != null && !/@media \(max-width:\s*1024px\)/.test(clientText)
+    && /\.pbx-root\[data-narrow="1"\] \.pbx-side\{position:absolute;top:0;right:0;bottom:0;width:min\(300px,80%\)/.test(clientText));
+staticCheck("H1b 窄容器 + 抽屉展开时工具栏右侧留白，不遮挡导出/适应视图/底色等按钮",
+  /\.pbx-root\[data-narrow="1"\]\[data-side="open"\] \.pbx-fc-bar\{padding-right:calc\(min\(300px,80%\) \+ 10px\)\}/);
+staticCheck("H2 关闭侧栏时隐藏 .pbx-side，主区占满可用宽度",
+  /\.pbx-root\[data-side="closed"\] \.pbx-side\{display:none\}/);
+check("H3 用 ResizeObserver 监听画布根元素宽度，阈值 900px",
+  clientText != null
+    &&
+  /const nextNarrow = w < 900;/.test(clientText)
+    && /new ResizeObserver\(measure\)/.test(clientText)
+    && /ro\.observe\(el\)/.test(clientText));
+check("H4 窄/宽切换时自动收起或展开侧栏（首次测量也设一次）",
+  clientText != null
+    && /if \(prevNarrowRef\.current === null\) \{\s*prevNarrowRef\.current = nextNarrow;\s*setSideOpen\(!nextNarrow\);/.test(clientText)
+    && /else if \(prevNarrowRef\.current !== nextNarrow\) \{\s*prevNarrowRef\.current = nextNarrow;\s*setSideOpen\(!nextNarrow\);/.test(clientText));
+check("H5 根节点挂 ref/rootRef 与 data-narrow / data-side",
+  clientText != null && /className: "pbx-root",\s*ref: rootRef,\s*"data-narrow": narrow \? "1" : "0",\s*"data-side": sideOpen \? "open" : "closed"/.test(clientText));
+check("H6 顶栏有面板开关按钮，并能切换 sideOpen",
+  clientText != null && /"data-pbx-side-toggle": "1"[\s\S]{0,400}onClick: \(\) => setSideOpen\(\(v\) => !v\)/.test(clientText));
+check("H7 窄容器抽屉展开时有遮罩层，点击关闭",
+  clientText != null && /narrow && sideOpen \? h\("div", \{\s*className: "pbx-side-backdrop",[\s\S]{0,200}onClick: \(\) => setSideOpen\(false\)/.test(clientText));
+check("H8 侧栏 tab 行有收起按钮（onClose 传 setSideOpen(false)）",
+  clientText != null
+    &&
+  /h\("button", \{\s*type: "button",\s*className: "pbx-side-close",[\s\S]{0,200}onClick: onClose,/.test(clientText)
+    && /h\(CanvasSide, \{ mode, tab, setTab, onClose: \(\) => setSideOpen\(false\) \}, sideContent\)/.test(clientText));
+check("H9 窄容器自适应中英文案齐全（side.toggle / side.toggleTitle / side.close）",
+  clientText != null && ["side.toggle", "side.toggleTitle", "side.close"].every((k) =>
+    new RegExp(`\\["${k.replace(/\./g, "\\.")}", "[^"]+", "[^"]+"\\]`).test(clientText)));
+
 /* ==================== 汇总 ==================== */
 console.log(`\nRESULT ${total - failed} passed, ${failed} failed, ${warned} warned`);
 process.exit(failed ? 1 : 0);

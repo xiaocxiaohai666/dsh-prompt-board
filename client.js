@@ -4172,6 +4172,9 @@ window.__ModuleLoader__.load({
       ["title", "画布", "Canvas"],
       ["mode.quick", "快捷画布", "Quick canvas"],
       ["mode.full", "全功能画布", "Full canvas"],
+      ["side.toggle", "面板", "Panel"],
+      ["side.toggleTitle", "显示 / 隐藏右侧面板（节点 / 工作流 / 词库 / 资产）", "Show / hide the right panel (nodes / workflows / library / assets)"],
+      ["side.close", "收起面板", "Hide panel"],
       ["run", "运行", "Run"],
       ["running", "提交中…", "Submitting…"],
       ["stop", "停止", "Stop"],
@@ -6989,7 +6992,7 @@ window.__ModuleLoader__.load({
 .pbx-hist-meta{display:flex;align-items:center;gap:6px}
 .pbx-hist-text{font-size:11.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
 
-.pbx-body{flex:1 1 0;min-height:0;display:flex;gap:8px;overflow:hidden}
+.pbx-body{position:relative;flex:1 1 0;min-height:0;display:flex;gap:8px;overflow:hidden}
 .pbx-main{position:relative;flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;
   border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.25));border-radius:10px;background:var(--dsw-alias-bg-layer-1,var(--pb-fb-bg,#1b1b20))}
 .pbx-side{flex:0 0 328px;width:328px;min-height:0;display:flex;flex-direction:column;overflow:hidden;
@@ -7371,12 +7374,19 @@ window.__ModuleLoader__.load({
 .pbx-model-msg{padding:8px;border-radius:6px;font-size:12px;background:var(--dsw-alias-bg-layer-3,rgba(127,127,127,.12))}
 .pbx-model-hint{text-align:center}
 
-@media (max-width: 1024px){
-  .pbx-body{flex-direction:column}
-  .pbx-side{flex:0 0 auto;width:auto;max-height:44vh}
-  .pbx-canvas{min-height:220px}
-  .pbx-top{row-gap:6px}
-}
+/* 窄容器（按画布自身宽度由 ResizeObserver 写 data-narrow，不看窗口宽度）：
+   右侧面板收成浮层抽屉，主区始终占满宽度；不再固定 328px 把画布挤没。 */
+.pbx-root[data-narrow="1"] .pbx-top{row-gap:6px}
+.pbx-root[data-narrow="1"] .pbx-canvas{min-height:220px}
+.pbx-root[data-narrow="1"] .pbx-side{position:absolute;top:0;right:0;bottom:0;width:min(300px,80%);max-height:none;z-index:32;
+  box-shadow:-10px 0 28px rgba(0,0,0,.32);border-radius:10px;
+  background:var(--dsw-alias-bg-layer-2,var(--pb-fb-bg,#222228))}
+/* 窄容器且抽屉展开时：全功能画布工具栏右侧留出抽屉宽度，避免遮住「导出 API / 适应视图 / 100% / 底色」等按钮 */
+.pbx-root[data-narrow="1"][data-side="open"] .pbx-fc-bar{padding-right:calc(min(300px,80%) + 10px)}
+.pbx-root[data-side="closed"] .pbx-side{display:none}
+.pbx-side-backdrop{position:absolute;inset:0;z-index:31;background:rgba(0,0,0,.28)}
+.pbx-side-close{margin-left:auto;font-size:15px;line-height:1;padding:3px 8px;border-radius:6px;border:0;background:transparent;cursor:pointer;color:var(--dsw-alias-label-secondary,inherit)}
+.pbx-side-close:hover{background:var(--dsw-alias-state-error-primary,#c04a3a);color:var(--dsw-alias-label-primary-foreground,#fff)}
 `;
 
     /* ------------------------------------------------------------ 画布：组件 */
@@ -8771,7 +8781,7 @@ window.__ModuleLoader__.load({
     /* —— 侧栏壳 —— */
 
     function CanvasSide(props) {
-      const { mode, tab, setTab, children } = props;
+      const { mode, tab, setTab, onClose, children } = props;
       const tabs = mode === "full"
         ? [["nodes", "tab.nodes"], ["workflows", "tab.workflows"], ["base", "tab.base"], ["lora", "tab.lora"], ["library", "tab.library"], ["assets", "tab.assets"]]
         : [["base", "tab.base"], ["lora", "tab.lora"], ["library", "tab.library"], ["assets", "tab.assets"]];
@@ -8782,7 +8792,15 @@ window.__ModuleLoader__.load({
           className: "pbx-tab",
           "data-on": tab === row[0] ? "1" : "0",
           onClick: () => setTab(row[0]),
-        }, tc(row[1])))),
+        }, tc(row[1]))),
+          h("button", {
+            type: "button",
+            className: "pbx-side-close",
+            title: tc("side.close"),
+            "aria-label": tc("side.close"),
+            onClick: onClose,
+          }, "×"),
+        ),
         h("div", { className: "pbx-side-body" }, children),
       );
     }
@@ -11111,6 +11129,40 @@ window.__ModuleLoader__.load({
       const [graph, setGraph] = useState(initial.graph);
       // 全功能画布底色：auto（跟随主题）/ white（纯白）/ black（纯黑）；持久化在画布标签本地
       const [mono, setMono] = useState(initial.mono || "auto");
+      // 窄容器自适应：按画布自身宽度（不是窗口宽度）判断，< 900px 时右侧栏收成浮层抽屉
+      const rootRef = useRef(null);
+      const [narrow, setNarrow] = useState(false);
+      const [sideOpen, setSideOpen] = useState(true);
+      const prevNarrowRef = useRef(null);
+      useEffect(() => {
+        const el = rootRef.current;
+        if (!el) return undefined;
+        const measure = () => {
+          let w = 0;
+          try { w = el.getBoundingClientRect ? el.getBoundingClientRect().width : el.clientWidth; } catch { w = 0; }
+          if (!w) return;
+          const nextNarrow = w < 900;
+          setNarrow(nextNarrow);
+          if (prevNarrowRef.current === null) {
+            prevNarrowRef.current = nextNarrow;
+            setSideOpen(!nextNarrow);
+          } else if (prevNarrowRef.current !== nextNarrow) {
+            prevNarrowRef.current = nextNarrow;
+            setSideOpen(!nextNarrow);
+          }
+        };
+        measure();
+        let ro = null;
+        if (typeof ResizeObserver !== "undefined") {
+          ro = new ResizeObserver(measure);
+          ro.observe(el);
+        }
+        window.addEventListener("resize", measure);
+        return () => {
+          if (ro) ro.disconnect();
+          window.removeEventListener("resize", measure);
+        };
+      }, []);
       // histTick 的值不被读取，仅用于 setState 触发重渲染，让顶栏撤销/重做按钮的 disabled 随历史栈刷新（别当死代码删）
       const [histTick, setHistTick] = useState(0);
       const histRef = useRef({ past: [], future: [] });
@@ -12026,13 +12078,27 @@ window.__ModuleLoader__.load({
         });
       }
 
-      return h("div", { className: "pbx-root" },
+      return h("div", {
+        className: "pbx-root",
+        ref: rootRef,
+        "data-narrow": narrow ? "1" : "0",
+        "data-side": sideOpen ? "open" : "closed",
+      },
         h("div", { className: "pbx-top" },
           h("div", { className: "pbx-title" }, tc("title")),
           h("div", { className: "pbx-modes" },
             h("button", { type: "button", className: "pbx-seg", "data-on": mode === "quick" ? "1" : "0", onClick: () => switchMode("quick") }, tc("mode.quick")),
             h("button", { type: "button", className: "pbx-seg", "data-on": mode === "full" ? "1" : "0", onClick: () => switchMode("full") }, tc("mode.full")),
           ),
+          h("button", {
+            type: "button",
+            className: "pbx-btn",
+            "data-pbx-side-toggle": "1",
+            "data-on": sideOpen ? "1" : "0",
+            title: tc("side.toggleTitle"),
+            "aria-expanded": sideOpen ? "true" : "false",
+            onClick: () => setSideOpen((v) => !v),
+          }, tc("side.toggle")),
           h("div", { className: "pbx-vsep" }),
           h("button", { type: "button", className: "pbx-btn", title: tc("fc.undo"), disabled: !histRef.current.past.length, onClick: undoGraph }, "↶"),
           h("button", { type: "button", className: "pbx-btn", title: tc("fc.redo"), disabled: !histRef.current.future.length, onClick: redoGraph }, "↷"),
@@ -12139,7 +12205,12 @@ window.__ModuleLoader__.load({
               }, "×"),
             ))) : null,
           ),
-          h(CanvasSide, { mode, tab, setTab }, sideContent),
+          narrow && sideOpen ? h("div", {
+            className: "pbx-side-backdrop",
+            "aria-hidden": "true",
+            onClick: () => setSideOpen(false),
+          }) : null,
+          h(CanvasSide, { mode, tab, setTab, onClose: () => setSideOpen(false) }, sideContent),
         ),
         h(CanvasQueueBar, { queue, queueErr, canceling, onCancel: cancelJob }),
       );
