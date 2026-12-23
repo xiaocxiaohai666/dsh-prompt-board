@@ -16,7 +16,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { createRefImageService } from "./lib/refimage.js";
-import { probeEnvironment } from "./lib/env-probe.js";
+import { probeEnvironment, probeNsfwCapability } from "./lib/env-probe.js";
 import { createUpdateChecker } from "./lib/update-check.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1327,7 +1327,7 @@ function routeSpecs(cfg) {
         if (req.method !== "GET") return fail(res, 405, "method_not_allowed", "GET only");
         refreshChecks();
         const metaRebuild = lastMeta;
-        const [library, workflows, comfy, libV, wfV, poses, wfMeta] = await Promise.all([
+        const [library, workflows, comfy, libV, wfV, poses, wfMeta, nsfw] = await Promise.all([
           readJsonFile(LIB_FILE(), { groups: [], terms: [] }).then(normalizeLibrary),
           readJsonFile(WF_FILE(), { workflows: [] }),
           comfyAlive(),
@@ -1335,6 +1335,19 @@ function routeSpecs(cfg) {
           mtimeOf(WF_FILE()),
           readJsonFile(POSES_FILE(), { categories: [], items: [] }),
           readJsonFile(WFMETA_FILE(), { items: [] }),
+          // NSFW 模型检测：前端据此决定敏感词选项能不能用。
+          // 只读模型目录、带 mtime 缓存；探测失败/找不到根返回 available:null（未知），
+          // 不等于「没有」——前端只在明确 false 时禁用。
+          probeNsfwCapability({
+            comfyInputDir: CFG.comfyInputDir,
+            workflowDirs: CFG.workflowDirs,
+            rootCandidates: COMFY_ROOT_CANDIDATES,
+          }).catch((e) => ({
+            available: null,
+            unknown: true,
+            evidence: [],
+            reason: String((e && e.message) || e),
+          })),
         ]);
 
         // 数据文件坏了必须报出来。readJsonFile 失败时返回的是空骨架，
@@ -1416,6 +1429,8 @@ function routeSpecs(cfg) {
             total: Number(poses.itemCount || (Array.isArray(poses.items) ? poses.items.length : 0)) || 0,
           },
           workflowMeta: metaMap,
+          // 本机有没有能解禁的模型（解禁 LoRA / dirtyMoss 底座）。
+          nsfw,
           // 参考图槽位：每条工作流的 LoadImage 节点及其默认文件名。
           // 前端靠它判断「这个工作流要几张图、每个槽位是脸还是遮罩」。
           refSlots: refSlotMap,
@@ -2336,6 +2351,8 @@ export function apply(ctx, config) {
             },
             // 复用旧插件的 env-probe（ComfyUI 版本 / 显存 / 模型目录探测）。
             probeEnvironment,
+            // 画布 /boot 也要判 NSFW 模型（快捷画布负向框的「含 NSFW」按钮受它门控）。
+            probeNsfwCapability,
           },
           logger: ctx.logger || null,
         });

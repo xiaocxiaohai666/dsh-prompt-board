@@ -8,6 +8,7 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 - Canvas (v0.6.0): a new left-sidebar entry with **Quick canvas** and **Full canvas** modes plus a shared, agent-prioritized job queue — see [docs/CANVAS.md](docs/CANVAS.md) (Chinese).
 - Fix (v0.6.1): negative prompt terms are always additive — clicking several terms in the same negative group no longer replaces the previous one.
 - Feature (v0.6.2): one-click "add all negative terms" buttons inside the negative prompt box, with two variants — **no NSFW** (non-sensitive negative terms only) and **with NSFW** (all negative terms, including sensitive anatomy terms).
+- Feature (v0.6.3): NSFW-model gate — when no NSFW-capable model (unlock LoRA or uncensored base) is detected on the machine, the "sensitive" filter, sensitive terms in both positive and negative libraries, and the "all negatives · with NSFW" button are disabled, on both the classic board and the canvas. Unknown environment (ComfyUI root not found) never disables anything.
 
 > 仓库地址：https://github.com/xiaocxiaohai666/dsh-prompt-board
 
@@ -22,6 +23,7 @@ A DSH plugin that puts a prompt-term board inside the DeepSeek Harness page. Pic
 - 词库分页：按分组列出提示词，每条显示成 `English(中文)`；缺中文的条目带 `EN` 角标，不假装有译名。可按分组、正负向、敏感/常规、关键字筛选。
 - 点词入框：点一下就把词条追加进「正向」或「负向」输入框；正向的单选组（体型、发长这类）再点第二个会替换第一个，不并排；**负向词组一律可叠加**，同一个负向组里可以连续点进多条崩点词。
 - 一键添加全部负向词（v0.6.2）：负向提示词框上方有两枚按钮——「全部负向词·无 NSFW」（只加非敏感负向词）与「全部负向词·含 NSFW」（全部负向词，含敏感解剖崩坏词）。只追加不覆盖已有内容，按英文词自动去重，重复点击幂等；画布快捷模式的负向框同样支持。
+- NSFW 模型门控（v0.6.3）：启动/探测时扫本机模型目录（解禁 LoRA，或 `dirtyMoss` 这类解禁底座）。一个都没检测到时，词库的「敏感」筛选与敏感词条（正向、负向都一样）、以及「全部负向词·含 NSFW」按钮全部置灰禁用；探测不到模型目录只算未知，不会误禁。旧画板与画布（快捷负向框、词库侧栏）共用同一套判定。
 - 工作流分页：选工作流，按工作流 JSON 的真实节点与连线画缩略图，显示节点数与所用模型文件。
 - 运行与进度：点「运行工作流」后由 Host 读取工作流 JSON、把种子/步数/CFG/尺寸/LoRA 写进对应节点、修正 `lora_name` 的斜杠，再提交给 ComfyUI；画板每 2 秒查一次状态，运行中节点呼吸式发光、走过的节点描边转绿、图下方有细进度条。
 - 出图分页：按 ComfyUI 返回的文件名逐张列出结果，可看最近完成的外部任务（不是从本面板提交的也算）。

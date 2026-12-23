@@ -26,6 +26,18 @@ window.__ModuleLoader__.load({
     let t = (key) => key;
 
     /**
+     * NSFW 模型门控：后端 env-probe 扫模型目录后给出 nsfw 判定。
+     * available === false 才代表「明确没有」；null（未探测/根目录找不到）不算没有，
+     * 不能因探测失败就把敏感词禁掉。判定来源见 lib/nsfw-detect.js。
+     */
+    function nsfwBlockedOf(nsfw) {
+      return !!(nsfw && nsfw.available === false);
+    }
+    function nsfwKnownOf(nsfw) {
+      return !!(nsfw && (nsfw.available === true || nsfw.available === false));
+    }
+
+    /**
      * 后端错误码 → 中英双语文案。
      *
      * 为什么不直接显示后端的 error 串：那是给日志看的，常常是
@@ -396,6 +408,7 @@ window.__ModuleLoader__.load({
       "board.negall.nsfwTitle": "把词库里全部负向词（含 NSFW 的敏感解剖崩坏词）追加进负向框；保留已有内容，自动去重",
       "board.negall.added": "已加入 {n} 条负向词（候选 {total} 条）",
       "board.negall.none": "这些负向词都已在框里（候选 {total} 条）",
+      "board.sensitive.off": "本机未检测到支持 NSFW 的模型（解禁 LoRA 或解禁底座），敏感词相关选项已禁用",
       "board.workflow.pick": "选择工作流",
       "board.workflow.invalid": "该工作流是 UI 格式，只能进 ComfyUI 界面",
       "board.workflow.missing": "文件已不在磁盘上",
@@ -550,6 +563,7 @@ window.__ModuleLoader__.load({
       "board.negall.nsfwTitle": "Append every negative term from the library (including sensitive NSFW anatomy terms) to the negative box; existing text is kept and duplicates are skipped",
       "board.negall.added": "Added {n} negative terms ({total} candidates)",
       "board.negall.none": "Those negative terms are already in the box ({total} candidates)",
+      "board.sensitive.off": "No NSFW-capable model detected on this machine (unlock LoRA or uncensored base) — sensitive-term options are disabled",
       "board.workflow.pick": "Choose workflow",
       "board.workflow.invalid": "UI-format workflow — open it inside ComfyUI",
       "board.workflow.missing": "File no longer on disk",
@@ -803,6 +817,8 @@ window.__ModuleLoader__.load({
       envError: "",
       envOpen: false,   // 提示条是否展开（默认收起，只显示最高一级那条）
       envAt: 0,
+      // 本机有没有 NSFW 模型（/boot 与 /env 都会带；available:false 才禁用敏感词选项）
+      nsfw: null,
       updateInfo: null,
 
       panelWidth: readPref(PREF.width, 560, 380, 1200),
@@ -976,6 +992,7 @@ window.__ModuleLoader__.load({
         const d = await api("/prompt-board/boot");
         const list = normalizeWorkflows(d.workflows);
         const pick = list.find((w) => !w.disabled && w.format === "api") || list[0] || null;
+        const nsfwNow = nsfwKnownOf(d.nsfw) ? d.nsfw : S.nsfw;
         const patch = {
           library: d.library || { groups: [], terms: [] },
           workflows: list,
@@ -986,9 +1003,12 @@ window.__ModuleLoader__.load({
           poses: d.poses || { categories: [], total: 0 },
           comfy: d.comfy || null,
           comfyUrl: (d.config && d.config.comfyUrl) || S.comfyUrl,
+          nsfw: nsfwNow,
           booting: false,
           versions: (d.versions || S.versions),
         };
+        // 探测结果说没有 NSFW 模型时，之前残留的「敏感」筛选不能再留着
+        if (nsfwBlockedOf(nsfwNow) && S.risk === "sensitive") patch.risk = "";
         if (pick && !S.workflowId) {
           // 统一走 wfKey：id 有重名（moss-base×2、moss×5），只有 name 唯一。
           // 之前这里写 id || name，而读取用 name || id，5 个工作流永远选不中。
@@ -1019,13 +1039,17 @@ window.__ModuleLoader__.load({
         if (o.skipModels) q.push("models=0");
         const d = await api(`/prompt-board/env${q.length ? "?" + q.join("&") : ""}`);
         const hints = Array.isArray(d && d.hints) ? d.hints : [];
+        // models=0 的探测会回 available:null（未知），不能覆盖 /boot 已经判出的结论
+        const nsfwNow = nsfwKnownOf(d && d.nsfw) ? d.nsfw : S.nsfw;
         // 探测结果里的 comfy 比 boot 的 comfyAlive() 更详细（带 version/devices），
         // 但两者可能不同步；以探测为准，因为它刚刚才真的打过 /system_stats。
         const patch = {
           env: { at: d.at || Date.now(), root: d.root || null, models: d.models || null, workflows: d.workflows || null, hints },
           envLoading: false,
           envAt: d.at || Date.now(),
+          nsfw: nsfwNow,
         };
+        if (nsfwBlockedOf(nsfwNow) && S.risk === "sensitive") patch.risk = "";
         if (d && d.comfy && typeof d.comfy === "object") {
           patch.comfy = d.comfy;
           if (d.comfy.url) patch.comfyUrl = d.comfy.url;
@@ -1509,6 +1533,11 @@ window.__ModuleLoader__.load({
         runs.length?button("清空对比记录",()=>remember({runs:[]})):null)
     }
     function appendTerm(term, group) {
+      // 双保险：按钮已 disabled，这里再挡一次（键盘/脚本触发也不该把敏感词塞进提示词）
+      if (term && (term.sensitive === true || (group && group.sensitive === true)) && nsfwBlockedOf(S.nsfw)) {
+        set({ notice: t("board.sensitive.off") });
+        return;
+      }
       remember({recent:[termId(term),...(S.personal.recent||[]).filter(k=>k!==termId(term))].slice(0,40)});
       const box = S.target === "negative" ? "negative" : "positive";
       const text = displayText(term);
@@ -1536,6 +1565,10 @@ window.__ModuleLoader__.load({
 
     /** 旧画板负向框：一键追加全部负向词（false=无 NSFW，true=含 NSFW）。 */
     function addAllNegatives(includeSensitive) {
+      if (includeSensitive && nsfwBlockedOf(S.nsfw)) {
+        set({ notice: t("board.sensitive.off") });
+        return;
+      }
       const res = appendNegativeAll(S.negative, S.library, includeSensitive);
       if (!res.added) {
         set({ notice: t("board.negall.none", { total: res.total }) });
@@ -1972,6 +2005,8 @@ window.__ModuleLoader__.load({
 
 .pb-term{border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.28));background:var(--dsw-alias-bg-layer-2,transparent);color:var(--dsw-alias-label-primary,inherit);border-radius:6px;padding:4px 8px;font:inherit;font-size:12px;cursor:pointer;text-align:left;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pb-term:hover{border-color:var(--dsw-alias-brand-primary,currentColor);background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.12))}
+.pb-term:disabled{opacity:.45;cursor:not-allowed}
+.pb-term:disabled:hover{border-color:var(--dsw-alias-border-l2,rgba(127,127,127,.28));background:transparent}
 .pb-term[data-risk="sensitive"]{border-style:dashed;border-color:var(--dsw-alias-state-warn-primary,#b98a2f)}
 .pb-term em{font-style:normal;color:var(--dsw-alias-label-tertiary,inherit);margin-left:4px}
 .pb-term em.pb-miss{font-size:10px;opacity:.7;border:1px solid var(--dsw-alias-border-l2,rgba(127,127,127,.4));border-radius:3px;padding:0 3px}
@@ -2212,7 +2247,7 @@ window.__ModuleLoader__.load({
       return h(React.Fragment, null, children, hero ? h(HeroButton) : null);
     }
 
-    function TermChip({ term, group }) {
+    function TermChip({ term, group, blocked }) {
       const en = String(term.en || "").trim();
       const zh = String(term.zh || "").trim();
       return h(
@@ -2221,9 +2256,12 @@ window.__ModuleLoader__.load({
           type: "button",
           className: "pb-term",
           "data-risk": term.sensitive ? "sensitive" : "neutral",
-          title: [term.note, term.zh_missing ? "无中文译名" : ""].filter(Boolean).join(" · ") || displayText(term),
+          disabled: !!blocked,
+          title: blocked
+            ? t("board.sensitive.off")
+            : ([term.note, term.zh_missing ? "无中文译名" : ""].filter(Boolean).join(" · ") || displayText(term)),
           onContextMenu:e=>{e.preventDefault();const id=termId(term),f=S.personal.favorites||[];remember({favorites:f.includes(id)?f.filter(k=>k!==id):[id,...f]})},
-          onClick: () => appendTerm(term, group),
+          onClick: () => { if (!blocked) appendTerm(term, group); },
         },
         (S.personal.favorites||[]).includes(termId(term))?"★ "+(en||zh):en||zh,
         en && zh ? h("em", null, `(${zh})`) : null,
@@ -2235,6 +2273,7 @@ window.__ModuleLoader__.load({
       const lib = s.library || { groups: [], terms: [] };
       const groups = Array.isArray(lib.groups) ? lib.groups.slice() : [];
       const terms = Array.isArray(lib.terms) ? lib.terms : [];
+      const nsfwOff = nsfwBlockedOf(s.nsfw);
 
       // 只保留真正有词条的分组。姿势库的 26 个分类在词库里只是骨架（0 条词），
       // 它们的图在姿势库画廊里展示，不该在这里占一排点了没反应的按钮。
@@ -2273,12 +2312,16 @@ window.__ModuleLoader__.load({
       // 用全库总数会让人以为切页签丢了词。
       const sensitiveCount = scopedTerms.filter((x) => x.sensitive).length;
       const neutralCount = scopedTerms.length - sensitiveCount;
+      // 无 NSFW 模型时敏感筛选禁用；若筛选已停在敏感范围（后台探测晚于点击），
+      // 立刻退回「全部」，避免继续停在敏感列表里。
+      const effRisk = nsfwOff && s.risk === "sensitive" ? "" : s.risk;
+      const effGroup = nsfwOff && (groupOfRaw(s.group) || {}).sensitive ? "" : s.group;
 
       const shown = scopedTerms.filter((term) => {
         if(s.quick&&!(s.personal[s.quick]||[]).includes(termId(term)))return false;
-        if (s.group && term.group !== s.group) return false;
-        if (s.risk === "sensitive" && !term.sensitive) return false;
-        if (s.risk === "neutral" && term.sensitive) return false;
+        if (effGroup && term.group !== effGroup) return false;
+        if (effRisk === "sensitive" && !term.sensitive) return false;
+        if (effRisk === "neutral" && term.sensitive) return false;
         if (!needle) return true;
         return `${term.en || ""} ${term.zh || ""} ${(term.tags || []).join(" ")}`.toLowerCase().includes(needle);
       });
@@ -2358,29 +2401,32 @@ window.__ModuleLoader__.load({
         h("div",{className:"pb-row"},...["favorites","recent"].map((key,i)=>h("button",{key,type:"button",className:"pb-chip","data-on":s.quick===key?"1":"0",onClick:()=>set({quick:s.quick===key?"":key,group:""})},i?"最近使用":"收藏")),h("small",null,"右键词条切换收藏")),
         // 分组栏与筛选栏之间加一道分隔线，两块位置一眼能分开
         h("div", { className: "pb-divider" }),
-        h(
+          h(
           "div",
           { className: "pb-row" },
-          h("button", { type: "button", className: "pb-chip", "data-on": s.risk ? "0" : "1", onClick: () => set({ risk: "" }) }, `${t("board.all")} ${scopedTerms.length}`),
+          h("button", { type: "button", className: "pb-chip", "data-on": effRisk ? "0" : "1", onClick: () => set({ risk: "" }) }, `${t("board.all")} ${scopedTerms.length}`),
           h("button", {
             type: "button",
             className: "pb-chip",
-            "data-on": s.risk === "neutral" ? "1" : "0",
-            onClick: () => set({ risk: S.risk === "neutral" ? "" : "neutral" }),
+            "data-on": effRisk === "neutral" ? "1" : "0",
+            onClick: () => set({ risk: effRisk === "neutral" ? "" : "neutral" }),
           }, `${t("board.neutral")} ${neutralCount}`),
           h("button", {
             type: "button",
             className: "pb-chip",
-            "data-on": s.risk === "sensitive" ? "1" : "0",
-            onClick: () => set({ risk: S.risk === "sensitive" ? "" : "sensitive" }),
+            "data-on": effRisk === "sensitive" ? "1" : "0",
+            disabled: nsfwOff,
+            title: nsfwOff ? t("board.sensitive.off") : "",
+            onClick: () => { if (nsfwOff) return; set({ risk: effRisk === "sensitive" ? "" : "sensitive" }); },
           }, `${t("board.sensitive")} ${sensitiveCount}`),
           h("span", { className: "pb-hint", style: { marginLeft: "auto" } }, `${shown.length} / ${scopedTerms.length}`),
         ),
+        nsfwOff ? h("div", { className: "pb-hint", style: { marginBottom: 6 } }, t("board.sensitive.off")) : null,
         // 敏感词的使用前提必须写在「点开敏感筛选的那一刻」，不能只藏在 README 里。
         // 新手最容易踩的坑：解锁了敏感词、随手选了个安全底座工作流，出图被过滤成
         // 一张干净的普通人像，还以为插件坏了。所以一旦筛到敏感就挂这条提示，
         // 文案点名「要配 NSFW 底座」，不给模糊说法。
-        s.risk === "sensitive" && sensitiveCount > 0
+        effRisk === "sensitive" && sensitiveCount > 0
           ? h("div", { className: "pb-sens", "data-lv": "mid", style: { marginTop: 8 } },
               h("span", null, t("board.sens.nsfwhint")))
           : null,
@@ -2391,19 +2437,24 @@ window.__ModuleLoader__.load({
         h(
           "div",
           { className: "pb-row", style: { marginTop: 6 } },
-          h("button", { type: "button", className: "pb-chip", "data-on": s.group ? "0" : "1", onClick: () => set({ group: "" }) }, t("board.all")),
+          h("button", { type: "button", className: "pb-chip", "data-on": effGroup ? "0" : "1", onClick: () => set({ group: "" }) }, t("board.all")),
           ...liveGroups
             .filter((g) => {
-              if (!s.risk) return true;
-              return Boolean(g.sensitive) === (s.risk === "sensitive");
+              if (!effRisk) return true;
+              return Boolean(g.sensitive) === (effRisk === "sensitive");
             })
             .map((g) =>
               h("button", {
                 key: g.id,
                 type: "button",
                 className: "pb-chip",
-                "data-on": s.group === g.id ? "1" : "0",
-                onClick: () => set({ group: S.group === g.id ? "" : g.id }),
+                "data-on": effGroup === g.id ? "1" : "0",
+                disabled: nsfwOff && Boolean(g.sensitive),
+                title: nsfwOff && g.sensitive ? t("board.sensitive.off") : "",
+                onClick: () => {
+                  if (nsfwOff && g.sensitive) return;
+                  set({ group: effGroup === g.id ? "" : g.id });
+                },
               }, `${g.name || g.nameEn || g.id} ${countByGroup.get(g.id) || 0}`),
             ),
         ),
@@ -2435,7 +2486,12 @@ window.__ModuleLoader__.load({
             h("div", { className: "pb-grid" }, ...byGroup.get(gid).map((term, i) =>
               // key 必须带索引兜底：词库去重后仍有 id 相同但内容不同的条目，
               // 只用 id 会碰撞，React 复用错节点导致点击/高亮错位。
-              h(TermChip, { key: `${gid}-${term.id || ""}-${term.en || ""}-${i}`, term, group: groupOf(term.group) }),
+              h(TermChip, {
+                key: `${gid}-${term.id || ""}-${term.en || ""}-${i}`,
+                term,
+                group: groupOf(term.group),
+                blocked: nsfwOff && (term.sensitive === true || Boolean((groupOf(term.group) || {}).sensitive)),
+              }),
             )),
           ),
         ),
@@ -3588,6 +3644,7 @@ window.__ModuleLoader__.load({
       // 这些后端都在 workflows.json 的 warnings 里标了，直接读。
       const wfWarn = (wf && wf.warnings) || [];
       const negDisabled = negDisabledFor(wf, s.cfg);
+      const nsfwOff = nsfwBlockedOf(s.nsfw);
 
       return h(
         "div",
@@ -3703,9 +3760,9 @@ window.__ModuleLoader__.load({
               h("button", {
                 type: "button",
                 className: "pb-chip",
-                disabled: Boolean(negDisabled) || !s.library,
-                title: t("board.negall.nsfwTitle"),
-                onClick: () => addAllNegatives(true),
+                disabled: Boolean(negDisabled) || !s.library || nsfwOff,
+                title: nsfwOff ? t("board.sensitive.off") : t("board.negall.nsfwTitle"),
+                onClick: () => { if (!nsfwOff) addAllNegatives(true); },
               }, t("board.negall.nsfw")),
             ),
             h("textarea", {
@@ -4284,6 +4341,7 @@ window.__ModuleLoader__.load({
       ["lib.negall.nsfwTitle", "把词库里全部负向词（含 NSFW 的敏感解剖崩坏词）追加进负向框；保留已有内容，自动去重", "Append every negative term (including sensitive NSFW anatomy terms) to the negative box; existing text is kept and duplicates are skipped"],
       ["lib.negall.added", "已加入 {n} 条负向词（候选 {total} 条）", "Added {n} negative terms ({total} candidates)"],
       ["lib.negall.none", "这些负向词都已在框里（候选 {total} 条）", "Those negative terms are already in the box ({total} candidates)"],
+      ["lib.sensoff", "本机未检测到支持 NSFW 的模型（解禁 LoRA 或解禁底座），敏感词相关选项已禁用", "No NSFW-capable model detected on this machine (unlock LoRA or uncensored base) — sensitive-term options are disabled"],
       ["nodes.search", "搜索节点名 / 分类 / 说明", "Search node name, category, or description"],
       ["nodes.total", "共", "total"],
       ["nodes.match", "匹配", "matched"],
@@ -7080,6 +7138,8 @@ window.__ModuleLoader__.load({
 .pbx-lib-terms{display:flex;flex-direction:column;padding:0 0 5px 12px}
 .pbx-term{display:flex;align-items:baseline;gap:5px;width:100%;padding:3px 5px;border:0;border-radius:5px;background:transparent;cursor:pointer;text-align:left;font-size:11.5px;line-height:1.45;word-break:break-word}
 .pbx-term:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.16))}
+.pbx-term:disabled{opacity:.45;cursor:not-allowed}
+.pbx-term:disabled:hover{background:transparent}
 .pbx-term em{font-style:normal;opacity:.6;font-size:10.5px}
 .pbx-term-sens{flex:none;width:5px;height:5px;border-radius:50%;background:var(--dsw-alias-state-warn-primary,#b98a2f);align-self:center}
 .pbx-node-item{display:flex;flex-direction:column;gap:1px;width:100%;padding:4px 6px;border:0;border-radius:6px;background:transparent;cursor:pointer;text-align:left}
@@ -7664,7 +7724,7 @@ window.__ModuleLoader__.load({
 
     function CanvasQuick(props) {
       const { quick, models, modelsErr, modelsLoading, negSupported, lastFocused, setLastFocused, onChange, onOpenLoRAs, queue,
-        quickTemplate, quickTemplateLoading, wfList, wfListLoading, wfErr, onPickWorkflow, onPickBuiltin, onReloadWorkflows, onNotice, library } = props;
+        quickTemplate, quickTemplateLoading, wfList, wfListLoading, wfErr, onPickWorkflow, onPickBuiltin, onReloadWorkflows, onNotice, library, nsfw } = props;
       const fam = canvasFamilyOf(models, quick.family);
       const tpl = canvasCurrentTemplate(models, quick);
       const fams = models && Array.isArray(models.families) ? models.families : [];
@@ -7880,9 +7940,14 @@ window.__ModuleLoader__.load({
       const wfNegCfgBlocked = wfMode && wfNegReason === "cfg1" && !(Number.isFinite(wfCfgNum) && Math.abs(wfCfgNum - 1) > 1e-6);
       const wfNegOk = !wfMode || ((wfSupport("negative") || wfNegReason === "cfg1") && !wfNegCfgBlocked);
       const negAllReady = !!(library && Array.isArray(library.terms) && library.terms.length);
+      const nsfwOff = nsfwBlockedOf(nsfw);
       // 负向框内「一键添加全部负向词」：只追加、不覆盖，已在框里的词跳过。
       // false = 无 NSFW（排除敏感词条/敏感组），true = 含 NSFW（全部负向词）。
       const addAllNegativeTerms = (includeSensitive) => {
+        if (includeSensitive && nsfwOff) {
+          if (typeof onNotice === "function") onNotice("warn", tc("lib.sensoff"));
+          return;
+        }
         const res = appendNegativeAll(quick.prompt && quick.prompt.negative, library, includeSensitive);
         if (!res.added) {
           if (typeof onNotice === "function") onNotice("info", tc("lib.negall.none", { total: res.total }));
@@ -7910,7 +7975,7 @@ window.__ModuleLoader__.load({
           h("span", { className: "pbx-lab" }, tc("prompt.neg")),
           h("div", { className: "pbx-spacer" }),
           h("button", { type: "button", className: "pbx-mini-btn", disabled: !negAllReady, title: tc("lib.negall.nosfwTitle"), onClick: () => addAllNegativeTerms(false) }, tc("lib.negall.nosfw")),
-          h("button", { type: "button", className: "pbx-mini-btn", disabled: !negAllReady, title: tc("lib.negall.nsfwTitle"), onClick: () => addAllNegativeTerms(true) }, tc("lib.negall.nsfw")),
+          h("button", { type: "button", className: "pbx-mini-btn", disabled: !negAllReady || nsfwOff, title: nsfwOff ? tc("lib.sensoff") : tc("lib.negall.nsfwTitle"), onClick: () => { if (!nsfwOff) addAllNegativeTerms(true); } }, tc("lib.negall.nsfw")),
           h("button", { type: "button", className: "pbx-mini-btn", onClick: () => setPrompt("negative", "") }, tc("prompt.clear")),
         ) : null,
         wfNegOk ? h("textarea", {
@@ -8319,9 +8384,10 @@ window.__ModuleLoader__.load({
     /* —— 侧栏：词库（简版，/prompt-board/library） —— */
 
     function CanvasLibraryPanel(props) {
-      const { library, libLoading, libErr, lastFocused, setLastFocused, onAppend, onReload } = props;
+      const { library, libLoading, libErr, lastFocused, setLastFocused, onAppend, onReload, nsfw } = props;
       const [q, setQ] = useState("");
       const [openMap, setOpenMap] = useState({});
+      const nsfwOff = nsfwBlockedOf(nsfw);
       const lib = canvasIsObj(library) ? library : null;
       const groupsWithTerms = React.useMemo(() => {
         const gs = lib && Array.isArray(lib.groups) ? lib.groups.filter(canvasIsObj).slice() : [];
@@ -8371,6 +8437,7 @@ window.__ModuleLoader__.load({
           h("span", { className: "pbx-hint" }, totalCount + " " + tc("lib.count")),
         ),
         h("div", { className: "pbx-hint" }, tc("lib.hint")),
+        nsfwOff ? h("div", { className: "pbx-warn" }, tc("lib.sensoff")) : null,
         ...filtered.map((g) => {
           const open = needle ? openMap[g.id] !== false : openMap[g.id] === true;
           const shownTerms = open ? g.terms.slice(0, Math.max(0, budget)) : [];
@@ -8396,8 +8463,11 @@ window.__ModuleLoader__.load({
                   type: "button",
                   className: "pbx-term",
                   "data-sens": t.sensitive ? "1" : "0",
-                  title: [t.note, t.zh_missing ? "无中文译名" : ""].filter(Boolean).join(" · ") || "",
-                  onClick: () => onAppend(t, g.group),
+                  disabled: nsfwOff && (!!t.sensitive || !!(g.group && g.group.sensitive)),
+                  title: nsfwOff && (!!t.sensitive || !!(g.group && g.group.sensitive))
+                    ? tc("lib.sensoff")
+                    : ([t.note, t.zh_missing ? "无中文译名" : ""].filter(Boolean).join(" · ") || ""),
+                  onClick: () => { if (!(nsfwOff && (!!t.sensitive || !!(g.group && g.group.sensitive)))) onAppend(t, g.group); },
                 },
                   h("span", null, en || zh),
                   en && zh ? h("em", null, `(${zh})`) : null,
@@ -10998,6 +11068,7 @@ window.__ModuleLoader__.load({
       const [tab, setTab] = useState(initial.mode === "full" ? "nodes" : "base");
       const [lastFocused, setLastFocused] = useState("positive");
       const [boot, setBoot] = useState(null);
+      const [nsfw, setNsfw] = useState(null);
       const [models, setModels] = useState(null);
       const [modelsLoading, setModelsLoading] = useState(true);
       const [modelsErr, setModelsErr] = useState("");
@@ -11382,6 +11453,7 @@ window.__ModuleLoader__.load({
               comfyAuto: !!(d && d.comfy && d.comfy.auto),
               env,
             });
+            if (d && canvasIsObj(d.nsfw)) setNsfw(d.nsfw);
             if (env && Array.isArray(env.hints)) {
               for (const hint of env.hints.slice(0, 6)) {
                 if (!hint) continue;
@@ -11639,6 +11711,10 @@ window.__ModuleLoader__.load({
 
       const appendTerm = useCallback((term, group) => {
         if (!canvasIsObj(term)) return;
+        if ((term.sensitive === true || (group && group.sensitive === true)) && nsfwBlockedOf(nsfw)) {
+          pushNotice("warn", tc("lib.sensoff"));
+          return;
+        }
         const box = lastFocused === "negative" ? "negative" : "positive";
         const text = displayText(term);
         if (!text) return;
@@ -11656,7 +11732,7 @@ window.__ModuleLoader__.load({
         const next = Object.assign({}, q, { prompt: Object.assign({}, q.prompt, { [box]: cur }) });
         quickRef.current = next;
         setQuick(next);
-      }, [lastFocused]);
+      }, [lastFocused, nsfw, pushNotice]);
 
       /* —— 运行 / 取消 / 载入工作流 —— */
 
@@ -11854,7 +11930,7 @@ window.__ModuleLoader__.load({
       } else if (tab === "library") {
         sideContent = h(CanvasLibraryPanel, {
           library, libLoading, libErr, lastFocused, setLastFocused,
-          onAppend: appendTerm, onReload: loadLibrary,
+          onAppend: appendTerm, onReload: loadLibrary, nsfw,
         });
       } else if (tab === "nodes") {
         sideContent = h(CanvasNodesPanel, {
@@ -11972,7 +12048,7 @@ window.__ModuleLoader__.load({
           h("div", { className: "pbx-main" },
             mode === "quick"
               ? h(CanvasQuick, {
-                  quick, models, modelsErr, modelsLoading, negSupported, lastFocused, setLastFocused, onChange: updateQuick, queue, library,
+                  quick, models, modelsErr, modelsLoading, negSupported, lastFocused, setLastFocused, onChange: updateQuick, queue, library, nsfw,
                   quickTemplate, quickTemplateLoading: quickTplLoading, wfList, wfListLoading, wfErr, onReloadWorkflows: loadWorkflows,
                   onPickWorkflow: pickWorkflow, onPickBuiltin: pickBuiltin, onNotice: pushNotice,
                   onOpenLoRAs: () => setTab("lora"),

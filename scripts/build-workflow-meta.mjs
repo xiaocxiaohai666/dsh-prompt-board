@@ -28,6 +28,7 @@ import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "
 import { join, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, printHelp, printEffective, comfyInner } from "./_args.mjs";
+import { NSFW_LORAS } from "../lib/nsfw-detect.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -550,14 +551,7 @@ function inspect(w, oi) {
 //   low     —— 普通底模，敏感题材会被底模先验往回拉，露骨内容画不出
 //   blocked —— 跑不起来（缺节点/缺模型/UI 格式），谈适配没有意义
 
-/** 解禁向 LoRA：名字出现即认定能压低底模的审查倾向。名单来自实测，不用模糊正则硬凑。 */
-const NSFW_LORAS = [
-  "nsfw_qwen_21",
-  "QWEN-2.1-Unchained-V1",
-  "chatrlabs_qwen21_omni_uncensored",
-  "f23gg_NSFW_Qwen_Lora",
-  "krea2_nsfw_v02",
-];
+/** 解禁向 LoRA 名单统一维护在 lib/nsfw-detect.js（env-probe 的门控判据也读那一份）。 */
 
 /** 结构向 LoRA：把私处/乳头画对，不解禁但也直接影响「能不能用」。 */
 const ANATOMY_LORAS = [

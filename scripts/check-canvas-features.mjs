@@ -698,13 +698,53 @@ staticCheck("E9 旧画板负向框含两枚一键添加按钮（无 NSFW / 含 N
 staticCheck("E10 画布快捷负向框含两枚一键添加按钮（无 NSFW / 含 NSFW）",
   /addAllNegativeTerms\(false\)[\s\S]{0,700}addAllNegativeTerms\(true\)/);
 staticCheck("E11 画布快捷从页面拿到 library 词库",
-  /onPickBuiltin, onReloadWorkflows, onNotice, library \} = props;/);
+  /onPickBuiltin, onReloadWorkflows, onNotice, library(?:, nsfw)? \} = props;/);
 check("E12 旧画板中英文案齐全（board.negall.nosfw / nsfw / added / none 各出现两次）",
   clientText != null && ["nosfw", "nsfw", "nosfwTitle", "nsfwTitle", "added", "none"].every((k) =>
     (clientText.match(new RegExp(`"board\\.negall\\.${k}":`, "g")) || []).length === 2));
 check("E13 画布中英文案齐全（lib.negall.* 有中文与英文两列）",
   clientText != null && ["nosfw", "nsfw", "nosfwTitle", "nsfwTitle", "added", "none"].every((k) =>
     new RegExp(`\\["lib\\.negall\\.${k}", "[^"]+", "[^"]+"\\]`).test(clientText)));
+
+/* ==================== F. 无 NSFW 模型时敏感词选项禁用 ==================== */
+console.log("[F] NSFW 模型检测门控");
+const envProbeText = readText(join(PLUGIN_DIR, "lib", "env-probe.js"));
+const canvasRoutesText = readText(join(PLUGIN_DIR, "lib", "canvas-routes.js"));
+let nsfwMod = null;
+try {
+  nsfwMod = await import("../lib/nsfw-detect.js");
+} catch {
+  nsfwMod = null;
+}
+check("F1 NSFW 判据命中解禁 LoRA / 解禁底座，且不把普通模型算进去",
+  !!nsfwMod
+    && nsfwMod.nsfwHitOf("Qwen-Image\\nsfw_qwen_21.safetensors", "lora") !== ""
+    && nsfwMod.nsfwHitOf("Krea2\\krea2_nsfw_v02.safetensors", "lora") !== ""
+    && nsfwMod.nsfwHitOf("dirtyMoss_v2_int8.safetensors", "unet") !== ""
+    && nsfwMod.nsfwHitOf("Qwen-Image\\RealStockings_QWEN.safetensors", "lora") === ""
+    && nsfwMod.nsfwHitOf("qwen-image-2.1-UC-Q4_K_M.gguf", "unet") === ""
+    && nsfwMod.unknownNsfw("x").available === null);
+check("F2 env-probe 扫模型时产出 nsfw 判定并导出 probeNsfwCapability",
+  /export async function probeNsfwCapability/.test(envProbeText)
+    && /\{ available: false, unknown: false, evidence: \[\], reason: "" \}/.test(envProbeText)
+    && /nsfwHits\.length/.test(envProbeText)
+    && /unknownNsfw/.test(envProbeText));
+check("F3 index.js 的 /boot 与画布 /canvas/boot 都下发 nsfw 判定",
+  /probeNsfwCapability\(\{/.test(indexText)
+    && /probeNsfwCapability,/.test(indexText)
+    && /nsfw,/.test(indexText)
+    && /nsfw,/.test(canvasRoutesText)
+    && /probeNsfwCapability\(/.test(canvasRoutesText));
+check("F4 client.js 旧画板与画布（快捷 + 词库）都按 nsfw.available===false 门控",
+  /function nsfwBlockedOf\(nsfw\)/.test(clientText)
+    && /const nsfwOff = nsfwBlockedOf\(s\.nsfw\)/.test(clientText)
+    && (clientText.match(/"board\.sensitive\.off":/g) || []).length === 2
+    && /blocked: nsfwOff &&/.test(clientText)
+    && /disabled: !negAllReady \|\| nsfwOff/.test(clientText)
+    && /disabled: nsfwOff && \(!!t\.sensitive/.test(clientText)
+    && /\["lib\.sensoff", "[^"]+", "[^"]+"\]/.test(clientText)
+    && /onAppend: appendTerm, onReload: loadLibrary, nsfw/.test(clientText)
+);
 
 /* ==================== 汇总 ==================== */
 console.log(`\nRESULT ${total - failed} passed, ${failed} failed, ${warned} warned`);
