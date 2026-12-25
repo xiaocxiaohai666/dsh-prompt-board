@@ -10,7 +10,7 @@ metadata:
 > 文中的绝对路径已换成占位符，按自己的环境替换即可：
 > `$COMFY_ROOT` = ComfyUI 安装目录（含 `models/`、`input/`、`output/`、`custom_nodes/`）；`$COMFY_PORTABLE` = Windows 便携包根（含 `python_embeded/`）；
 > `$SD_ROOT` = Stable Diffusion WebUI 根；`$OUT_DIR` = 出图落盘目录；`$ASSET_ROOT` = 自建真片/构图素材库；`$POSE_GALLERY` = 姿势线稿库；
-> `$TOOLS_DIR` = 本机辅助脚本目录；`$WORKSPACE` = 工作区；`$PYTHON` / `$ADB` = 解释器与 adb 可执行文件。
+> `$TOOLS_DIR` = 本机辅助脚本目录；`$WORKSPACE` = 工作区；`$PYTHON` / `$ADB` / `$NODE` = 解释器、adb 与 node 可执行文件；`$PROXY_PORT` = 本机代理端口。
 > `127.0.0.1:8188`（ComfyUI）、`127.0.0.1:7860`（SD WebUI）是默认本机端口，未做替换。
 
 # 本机 Stable Diffusion 出图
@@ -31,7 +31,7 @@ metadata:
 
 - WebUI API：`http://127.0.0.1:7860`（AUTOMATIC1111 / Forge，需带 `--api` 启动）
 - 主力模型：**majicMIX realistic 麦橘写实 v7**（SD 1.5，hash `7c819b6d13`），也是唯一 checkpoint
-- 图片统一保存到：**`$OUT_DIR`**（不要输出到别处）
+- 图片统一保存到：**ComfyUI 的 `$OUT_DIR\`（唯一出图点，不往 `$OUT_DIR` 搬，`$OUT_DIR` 已删为快照）**（不要输出到别处）
 - 出图失败时**先调 `sd_status`** 确认后端是否在线，不要直接告诉用户"无法生成"
 - 切链路用 `$TOOLS_DIR\genimg.cmd`：`genimg sd` 起 7860 并先杀 8188，`genimg comfy` 反向，`genimg status` 查端口与显存。两条链抢显存必炸，别手写 kill。
 - 全量资产清单（几个 checkpoint / LoRA / ControlNet、哪些删不得）见 `$TOOLS_DIR\本机模型清单.md`。
@@ -61,6 +61,8 @@ metadata:
 通用教程常推 `DPM++ 2M Karras`，但 majicMIX 作者明确推荐 Euler 系，**本机以此为准**。
 
 ## 提示词写法
+
+**密度与原创禁套模板的硬规以 `prompt-forge` §0/§3 为准：不管哪个底座，都按复刻别人图的密度写；原创也从白描现写，不得套模板。** 下面的五段只定顺序。
 
 五段式，按重要性从前往后（靠前 token 权重更高）：
 
@@ -146,7 +148,9 @@ anime, doll-like, airbrushed
 | 换背景 / 换场景 | 0.60–0.75 |
 | 风格迁移 | 0.75–0.90 |
 
-## 常用场景提示词骨架
+## 常用场景提示词结构示例（不是可照抄模板）
+
+> 下面只是结构示例（字段顺序与写法示范）；整段正向词按 `prompt-forge` §0 从白描现写，原创不得照抄或改几个词复用，复刻参照图也按同密度写满。
 
 - **写实人像**：`Best quality, masterpiece, ultra high res, (photorealistic:1.4), 1girl, <外貌>, <服装>, <环境>, <光线>, shallow depth of field, 85mm lens f/1.8, natural skin texture, film grain`
 - **赛博朋克街景**：`masterpiece, cinematic shot of a rain-soaked cyberpunk alley at midnight, neon signs reflecting on wet asphalt, (atmospheric fog:1.2), volumetric lighting, anamorphic lens flare, film grain`
@@ -157,7 +161,7 @@ anime, doll-like, airbrushed
 
 ## 模型注意事项
 
-**本机只有一个 checkpoint**：`写实：majicMIX realistic 麦橘写实_v7`（SD 1.5，2.0G）。2026-11-14 裁掉了 `deepblueXL_v020`（SDXL）、`动漫ReVAnimated_v1.1`、`AWPainting_v1.2`、`anything-v5-PrtRE`、`二次元：dark sushi mix`、`duchaitenniji_cuteV235`，共 19.85GB，暂存后已**彻底删除**（`$TRASH\` 于同日清空，D 盘回收 31GB）。所以**不再有 SDXL 链路**，SDXL 相关参数（1024 分辨率、CFG 5–7、CLIP skip 1）暂时用不上；若哪天加回 SDXL 模型，`--medvram-sdxl` 已在 `webui-user.bat` 里，模型与 `sdxl_vae` 需重新下载。
+**本机只有一个 checkpoint**：`写实：majicMIX realistic 麦橘写实_v7`（SD 1.5，2.0G）。2026-11-14 裁掉了 `deepblueXL_v020`（SDXL）、`动漫ReVAnimated_v1.1`、`AWPainting_v1.2`、`anything-v5-PrtRE`、`二次元：dark sushi mix`、`duchaitenniji_cuteV235`，共 19.85GB，暂存后已**彻底删除**（`<临时回收目录>\` 于同日清空，D 盘回收 31GB）。所以**不再有 SDXL 链路**，SDXL 相关参数（1024 分辨率、CFG 5–7、CLIP skip 1）暂时用不上；若哪天加回 SDXL 模型，`--medvram-sdxl` 已在 `webui-user.bat` 里，模型与 `sdxl_vae` 需重新下载。
 
 **名字带 XL 不等于 SDXL 大模型**：`pantyhose_xl_v1(1)` 是 SDXL 的 LoRA（2166 张量、`lora_unet_*` 前缀、rank 128、底模 juggernautXL v6），已归位到 `models\Lora\`；`Realhands真实手部_v1.0(1)`（SD 1.5 LoRA，rank 64，底模 majicmixRealistic v6）与 `真实感修长双腿_v 10(1)` 同样在 `Lora\`。这三个曾错放在 checkpoint 目录，会以模型身份出现在切换列表、选中即报错。
 

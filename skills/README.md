@@ -8,14 +8,14 @@
 
 | skill | 一句话作用 | 文件数 | 体积 |
 |---|---|---|---|
-| [`comfyui-image-workflows`](comfyui-image-workflows/README.md) | ComfyUI 出图全链路：底座选型、`/prompt` 提交、显存、排错、手部判据、两段采样权重 | 2 | 117.2 KB |
-| [`comfyui-node-reference`](comfyui-node-reference/README.md) | 一千多个节点的分工与接线速查：采样器、加载器、条件、遮罩、放大链、视频/3D/音频、云端 | 8 | 466.1 KB |
-| [`prompt-forge`](prompt-forge/README.md) | 把口语需求锻成高密度提示词：八槽位骨架、底座分流、量规、密度自检 | 4 | 30.4 KB |
-| [`adult-framing`](adult-framing/README.md) | 成人影像构图与镜头语言：机位、光型、画幅、解剖安全与防崩裁切 | 5 | 53.9 KB |
-| [`stable-diffusion`](stable-diffusion/README.md) | SD WebUI 7860 链路：7 秒草稿、openpose 关节控制、局部重绘、LoRA/CFG 调参 | 2 | 21.7 KB |
-| [`person-asset-library`](person-asset-library/README.md) | 人物出图素材检索：真片构图库、姿势线稿库、RandomPerson 属性词库的用法与隔离红线 | 2 | 32.3 KB |
+| [`comfyui-image-workflows`](comfyui-image-workflows/README.md) | ComfyUI 出图全链路：底座选型、`/prompt` 提交、显存、排错、手部判据、两段采样权重、正式路线与极光造物 | 18 | 157.4 KB |
+| [`comfyui-node-reference`](comfyui-node-reference/README.md) | 一千多个节点的分工与接线速查：采样器、加载器、条件、遮罩、放大链、视频/3D/音频、云端 | 8 | 461.5 KB |
+| [`prompt-forge`](prompt-forge/README.md) | 把口语需求锻成高密度提示词：八槽位骨架、底座分流、量规、密度自检、反推与经认证样本 | 7 | 63.9 KB |
+| [`adult-framing`](adult-framing/README.md) | 成人影像构图与镜头语言：机位、光型、画幅、解剖安全与防崩裁切 | 5 | 55.2 KB |
+| [`stable-diffusion`](stable-diffusion/README.md) | SD WebUI 7860 链路：7 秒草稿、openpose 关节控制、局部重绘、LoRA/CFG 调参 | 2 | 22.1 KB |
+| [`person-asset-library`](person-asset-library/README.md) | 人物出图素材检索：真片构图库、姿势线稿库、RandomPerson 属性词库的用法与隔离红线 | 2 | 32.4 KB |
 
-合计 23 个文件、约 725 KB（加上本索引共 24 个文件）。
+合计 42 个文件、约 792 KB（加上本索引共 43 个文件）。
 
 ## 怎么读
 
@@ -34,7 +34,7 @@
 
 六份都来自同一位作者的本机环境（Windows + ComfyUI 8188 + SD WebUI 7860），原先是 DSH 的 skill 目录里供 agent 加载的卡片。打包进这个仓库时做了统一的公开化处理：
 
-1. **绝对路径 → 占位符**。`$COMFY_ROOT`（ComfyUI 安装目录）、`$COMFY_PORTABLE`（Windows 便携包根，含 `python_embeded/`）、`$SD_ROOT`（SD WebUI 根）、`$OUT_DIR`（出图落盘目录）、`$ASSET_ROOT`（自建素材库）、`$POSE_GALLERY`（姿势线稿库）、`$TOOLS_DIR`（辅助脚本目录）、`$WORKSPACE`（工作区）、`$PYTHON` / `$ADB`（解释器与 adb）。每份 `SKILL.md` 开头都有一段说明这些占位符。
+1. **绝对路径 → 占位符**。`$COMFY_ROOT`（ComfyUI 安装目录）、`$COMFY_PORTABLE`（Windows 便携包根，含 `python_embeded/`）、`$SD_ROOT`（SD WebUI 根）、`$OUT_DIR`（出图落盘目录）、`$ASSET_ROOT`（自建素材库）、`$POSE_GALLERY`（姿势线稿库）、`$TOOLS_DIR`（辅助脚本目录）、`$WORKSPACE`（工作区）、`$PYTHON` / `$ADB` / `$NODE`（解释器、adb 与 node）、`$PROXY_PORT`（本机代理端口）。每份 `SKILL.md` 开头都有一段说明这些占位符。
 2. **个人标识脱敏**：用户名与个人署名替换成 `<用户名>` / 「作者」。
 3. **未改动的部分**：所有判据、参数、实测数字、节点名、端口（`127.0.0.1:8188`、`127.0.0.1:7860`）。样本库的张数、体积这类会漂移的数字本来就写成「现场取」，没有补入实测值。
 

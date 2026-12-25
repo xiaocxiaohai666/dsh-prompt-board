@@ -1,6 +1,6 @@
 ---
 name: person-asset-library
-description: 本机人物出图素材检索（多套并行，非唯一源）：真实影像构图库 $ASSET_ROOT（正向按部位/机位/光型分，反向为崩点样本）＋姿势线稿库 $POSE_GALLERY（img2img/ControlNet 底图）＋ComfyUI_RandomPerson 发型/发色/身材/服装词库。触发：要出图/画图/生成图片前先查库、出图前先看素材、写提示词前查正向词与反向词、找参考图、构图参考、机位参考、光型参考、找姿势、姿势库、崩点、负面样本、正向素材、反向素材、头发库、换发型、改发色、身材、体型、胸部局部、乳晕乳头、私处结构、随机人物、RandomPerson、选哪张图当参考图、参考图把手带糊了、真片还是线稿。不触发：出图参数与工具调用（走 stable-diffusion）。
+description: 本机人物出图素材检索（多套并行，非唯一源）：真实影像构图库 $ASSET_ROOT（正向按部位/机位/光型分，反向为崩点样本）＋姿势线稿库 $POSE_GALLERY（img2img/ControlNet 底图）＋ComfyUI_RandomPerson 发型/发色/身材/服装词库。触发：要出图/画图/生成图片前先查库、出图前先看素材、写提示词前查正向词与反向词、找参考图、构图参考、机位参考、光型参考、找姿势、姿势库、崩点、负面样本、正向素材、反向素材、<采集目录>、$ASSET_ROOT、头发库、换发型、改发色、身材、体型、胸部局部、乳晕乳头、私处结构、随机人物、RandomPerson、选哪张图当参考图、参考图把手带糊了、真片还是线稿。不触发：出图参数与工具调用（走 stable-diffusion）。
 metadata:
   version: "1"
 ---
@@ -9,7 +9,7 @@ metadata:
 > 文中的绝对路径已换成占位符，按自己的环境替换即可：
 > `$COMFY_ROOT` = ComfyUI 安装目录（含 `models/`、`input/`、`output/`、`custom_nodes/`）；`$COMFY_PORTABLE` = Windows 便携包根（含 `python_embeded/`）；
 > `$SD_ROOT` = Stable Diffusion WebUI 根；`$OUT_DIR` = 出图落盘目录；`$ASSET_ROOT` = 自建真片/构图素材库；`$POSE_GALLERY` = 姿势线稿库；
-> `$TOOLS_DIR` = 本机辅助脚本目录；`$WORKSPACE` = 工作区；`$PYTHON` / `$ADB` = 解释器与 adb 可执行文件。
+> `$TOOLS_DIR` = 本机辅助脚本目录；`$WORKSPACE` = 工作区；`$PYTHON` / `$ADB` / `$NODE` = 解释器、adb 与 node 可执行文件；`$PROXY_PORT` = 本机代理端口。
 > `127.0.0.1:8188`（ComfyUI）、`127.0.0.1:7860`（SD WebUI）是默认本机端口，未做替换。
 
 # 本机人物出图素材库
@@ -18,7 +18,7 @@ metadata:
 
 | 套 | 位置 | 是什么 | 什么时候用 |
 |---|---|---|---|
-| **真实影像参考库** | `$ASSET_ROOT\` | 真片截图，正向（按部位/机位/光型分）+ 反向（崩点样本）；张数现场 `find` 取 | 定机位、定光型、找接触点构图、抄崩点写负面词 |
+| **真实影像参考库** | `$ASSET_ROOT\` | 真片截图，正向（按部位/机位/光型分）+ 反向（崩点样本）；张数现场 `find` 取 | 定机位、定光型、找接触点构图、取崩点写负面词 |
 | **姿势线稿库** | `$POSE_GALLERY\` | 线稿素体（张数与分类现场取，见 §2.2），每姿势 5 视角 | img2img / ControlNet 锁骨架 |
 | **人物属性词库** | `ComfyUI_RandomPerson\data\` | 发型/发色/身材/服装 17 类 JSON 词条 | 写人物描述的取词 |
 
@@ -27,11 +27,13 @@ metadata:
 
 参数表不在此重复，一律回 `stable-diffusion` 取。
 
+**写正向提示词前先加载 skill `prompt-forge` 并遵守其 §0 硬规**：不管哪种生图方式，原创与复刻提示词同密度；原创从白描现写，不得套模板或复用旧词句。速查卡里的骨架只作检查清单，不是填空模板。
+
 ## 0. 分派
 
 | 需求信号 | 去哪 |
 |---|---|
-| 找参考图、这个机位长什么样、光怎么打的 | §1 真片库 |
+| 找参考图、这个机位长什么样、光怎么打的 | §1 <采集目录> 真片库 |
 | 崩点、负面样本、这条负面词对应哪种崩 | §1.3 反向库 |
 | 找姿势、这个动作叫什么、有没有坐姿/回头/躺的参考 | §2.3 姿势库检索 |
 | 想看图挑图（线稿） | §2.4 画廊 |
@@ -52,7 +54,7 @@ metadata:
 
 出任何一张图之前，四步走完，一步不跳：
 
-1. **查速查卡** — `文档\速查\PROMPT速查.md`（五段骨架、身材四层、§2.1 胸部局部层、私处九件套）+ `PROMPT速查-迷你.md`（一屏版、验收九条）
+1. **查速查卡** — `文档\速查\PROMPT速查.md`（五段骨架、身材四层、§2.1 胸部局部层、私处九件套）+ `PROMPT速查-迷你.md`（一屏版、验收九条）；只查词素、结构与验收项，整段正向词按 `prompt-forge` §0 现写，不照抄卡片
 2. **查正向样本** — 按要画的部位翻实拍图：胸→`正向\胸部\`、私处→`正向\阴部\`、接触点→`正向\刚到那里\`、液体→`正向\爱液\`、机位→`正向\其他\构图机位\`、光型→`正向\其他\光\`
 3. **查反向崩点** — `反向\` 对应类别，看同类构图崩成什么样，据此写负向词（见 §1.3）
 4. **才写提示词**，写完回头核：每个细节能不能在样本里指到一张实拍图
@@ -89,7 +91,7 @@ metadata:
 
 ## 1. 真实影像参考库 `$ASSET_ROOT\`
 
-平板采集的真片截图，已重整为**正向 / 反向**两分。平板侧同一份在 `/sdcard/Download/<采集目录>`（**平板与电脑上的目录名不同，别按同一个名字找**）。
+平板采集的真片截图，已重整为**正向 / 反向**两分。平板侧同一份在 `/sdcard/Download/<采集目录>`（**平板上的目录名仍是 <采集目录>，电脑上是 $ASSET_ROOT，别按同一个名字找**）。
 
 ### 1.1 结构
 
@@ -162,7 +164,7 @@ cd $ASSET_ROOT && grep -n '窗光\|压胸\|骑乘' 文档/索引/INDEX.md | head
 
 1. **归位** — 进 `正向\` 对应子目录或 `反向\` 对应崩点类别。拿不准进 `正向\其他\杂项\`。**根目录、`正向\` 根、`反向\` 根都不许直接放图。**
 2. **进索引** — 在 `文档\索引\INDEX.md` 对应分类章节追加 `- \`文件名\``，写明机位、光型、崩点。只放图不进索引 = 不存在。
-3. **跑更新** — `$PYTHON $WORKSPACE/素材检录/tools/update.py`（平板有新图先 `--pull`，要推回平板 `--push`）。判据只有一条：`[2/6]` 行的**「失效索引」必须是 0**。
+3. **跑更新** — `$PYTHON $WORKSPACE/素材检录\tools\update.py`（平板有新图先 `--pull`，要推回平板 `--push`）。判据只有一条：`[2/6]` 行的**「失效索引」必须是 0**。
 4. **回推** — 带 `--push` 会自动把 `素材检录.html` 推回平板。
 
 脚本已按 `正向/反向` 结构改好（实测跑通，全库进页无遗漏；张数会随加图变化，勿当恒值）。`[2/6]` 行各数含义不同，只有一个是错：
@@ -191,7 +193,7 @@ cd $ASSET_ROOT && grep -n '窗光\|压胸\|骑乘' 文档/索引/INDEX.md | head
 | 位置 | 形态 | 用途 |
 |---|---|---|
 | `$POSE_GALLERY\` | **母本**。`img\` 原图 PNG（900×1200）、`thumbs\` 缩略图 JPG（300×400）、`data\` 元数据、`index.html` 画廊 | 唯一真实副本 |
-| `$COMFY_ROOT/input\pose-gallery\` | **硬链接**逐个指向 `img\` 下的图 | ComfyUI `LoadImage` 下拉可见 |
+| `$COMFY_ROOT\input\pose-gallery\` | **硬链接**逐个指向 `img\` 下的图 | ComfyUI `LoadImage` 下拉可见 |
 | `$SD_ROOT\pose-gallery` | **目录联接**（junction）→ `$POSE_GALLERY\img` | 文件管理器里挑图拖进 WebUI |
 
 改图只改母本。另外两处是视图，不额外占空间，也不要往里写东西。硬链接条数与 junction 指向关系都可现场验：`python -c "import os;print(len(os.listdir(r'$COMFY_ROOT/input/pose-gallery')))"`，`Get-Item '$SD_ROOT\pose-gallery' | Select LinkType,Target`。
@@ -285,7 +287,7 @@ sd_img2img(
 核在位一条命令：
 
 ```bash
-ls "$SD_ROOT/extensions/sd-webui-controlnet/annotator/downloads/openpose/"
+ls "$WORKSPACE/stable diffusion/SD.4.8/SD.4.8/extensions/sd-webui-controlnet/annotator/downloads/openpose/"
 ```
 
 **落点是 `annotator\downloads\openpose\`，不是 `annotator\openpose\`**——`annotator_path.py` 里 `models_path` 默认 `annotator/downloads`，`openpose\__init__.py` 再拼一层。放到代码目录旁边等于没放，SD 不报错，只会静默重新去 GitHub 下载（表现为选预处理器一直转圈）。国内直连 GitHub 走不通，用 `gh-proxy.com` 前缀或 hf-mirror。
@@ -324,12 +326,12 @@ Qwen-Image-2.1 的参考图是 **VAE 编码成 latent 拼进序列**，它带过
 
 ### 4.1 位置与目录分工
 
-目录 `$COMFY_ROOT/custom_nodes/ComfyUI_RandomPerson/data\`，三个子目录：`female\` 与 `male\` 各一份性别化词条，`shared\` 男女同池。类别名就是文件名去 `.json`；`face_feature` 三处都有。
+目录 `$COMFY_ROOT\custom_nodes\ComfyUI_RandomPerson\data\`，三个子目录：`female\` 与 `male\` 各一份性别化词条，`shared\` 男女同池。类别名就是文件名去 `.json`；`face_feature` 三处都有。
 
 条数与枚举值都不维护——插件升级、增删词条都会变。一条命令列全（类别=条数）：
 
 ```bash
-cd $COMFY_ROOT/custom_nodes/ComfyUI_RandomPerson/data
+cd $COMFY_ROOT\custom_nodes\ComfyUI_RandomPerson\data
 python -c "import os,json;[print(g+':',', '.join(f'{f[:-5]}={len(json.load(open(os.path.join(g,f),encoding=\"utf-8\")))}' for f in sorted(os.listdir(g)) if f.endswith('.json'))) for g in ('female','male','shared')]"
 ```
 
@@ -381,7 +383,7 @@ bust_shape    clothing  footwear
 ```bash
 python - <<'EOF'
 import json, random, os
-base = r'$COMFY_ROOT/custom_nodes/ComfyUI_RandomPerson/data'
+base = r'$COMFY_ROOT\custom_nodes\ComfyUI_RandomPerson\data'
 def pick(sex, cat, n=3):
     rows = json.load(open(os.path.join(base, sex, cat + '.json'), encoding='utf-8'))
     for r in random.sample(rows, min(n, len(rows))):
@@ -398,7 +400,7 @@ EOF
 ## 5. 隔离红线
 
 1. **素材只读**。不改 `data\*.json`、不改 `img\` 里的图、不在 `img\` / `pose-gallery\` 里写任何产物。要加词条只能加在 `data\<sex>\<category>.json`，改前备份，改完重启 ComfyUI 才生效。
-2. **结果图不落素材目录**。落盘规则（`$OUT_DIR`）由 AGENTS.md 出图段的硬性三条定义，此处不重复；本 skill 只加一条局部约束：不往 `img\`、`pose-gallery\`、`ComfyUI\input\`、`$ASSET_ROOT\` 里丢任何产物。
+2. **结果图不落素材目录**。落盘规则（唯一出图点 `ComfyUI\output\`）由 AGENTS.md 出图段定义，此处不重复；本 skill 只加一条局部约束：不往 `img\`、`pose-gallery\`、`ComfyUI\input\`、`$ASSET_ROOT\` 里丢任何产物。
 3. **母本只有一份**。发现第二份 `img\` 或第二份 `pose-gallery` 实体副本时先报，不要手工同步。真片库同理：平板 `/sdcard/Download/<采集目录>` 与电脑 `$ASSET_ROOT` 是**同一批内容的两地副本**（平板是采集端，电脑是工作端），不是两个库；改哪边都要同步另一边。
 4. **硬链接重建属高危**。清空 `input\pose-gallery\` 再重建 = 批量删除上千个文件节点，必须事先确认。动手前先记下 `ls | wc -l` 的基线，重建后数量必须与之相等，少了就是母本被覆盖过。
 5. **不复制 `stable-diffusion` 的参数**。采样器、CFG、Steps、负面词以那个 skill 为唯一权威源，这里只写与素材接入相关的差异值（如尺寸按原图比例）。
@@ -436,4 +438,3 @@ EOF
 | `adb pull` 目录只下来几个文件 | 中文名 `Illegal byte sequence`；改用设备侧 tar 打包 + Python tarfile 解包，见 §1.6 |
 | 检录工具搜不到刚加的图 | 没跑 `update.py`。跑了还搜不到，看 `[2/6]` 的「失效索引」是否为 0；「未索引」不为 0 不影响检索 |
 | `update.py --pull` 报 `打包失败` | 平板没连上或 `DEVICE_ROOT` 路径变了。先 `adb devices` 看串号 `<设备串号>` 在不在，再 `ls /sdcard/Download/<采集目录>` 核目录名 |
-

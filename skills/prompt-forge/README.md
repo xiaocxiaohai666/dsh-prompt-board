@@ -4,6 +4,6 @@
 
 **什么时候读**：提示词太短太笼统、要扩写、不知道该写中文还是英文、tag 顺序与权重怎么排、负面词怎么组织。
 
-**目录**：`SKILL.md` + `references/lexicon.md`（可复制词库）+ `references/negative-template.md`（负面词模板）。
+**目录**：`SKILL.md` + `references/` 五篇（`lexicon.md` 可复制词库、`negative-template.md` 负面词模板、`anime-reverse.md` 动漫反推、`landscape-reverse.md` 风景反推、`proven-prompts.md` 经视觉审查认证的样本）。
 
-**来源与适配**：作者本机实战总结。只把出图落盘目录换成 `$OUT_DIR`，其余未改。本 skill 只产词，不产参数。
+**来源与适配**：作者本机实战总结。公开化只做脱敏与占位符化（`$OUT_DIR`、`$WORKSPACE`、`$TOOLS_DIR` 等），个人署名与审查者昵称换「作者」/「视觉审查员」/`<用户名>`，判据与实测数字未改。本 skill 只产词，不产参数。

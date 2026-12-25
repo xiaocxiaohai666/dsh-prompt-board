@@ -58,7 +58,8 @@ doll-like joints, specular blowout, over-smoothed face
 
 ```
 cloth clipping through skin, hair through shoulder, strap sinking into skin, limb through fabric,
-jewelry sinking into flesh, sheet cutting through leg, object floating above surface, sharpened cutout edge
+jewelry sinking into flesh, sheet cutting through leg, object floating above surface, sharpened cutout edge,
+rails resting on platform surface, jagged awning edge
 ```
 
 ### L6 画质（4）
@@ -96,7 +97,9 @@ temporal flicker, limb jitter, identity swap, face morph, texture crawl,
 background warping, snap-zoom distortion, cloth ghost trail
 ```
 
-## 2. 四套现成模板（直接抄）
+## 2. 四套负面词模块（按画风取用）
+
+**这里只复用负面词底料；正向创作词不得套模板，按 `SKILL.md` §0 从白描现写。**
 
 ### A · 写实人像（SD1.5 / Illustrious，约 30 条，卡在 77 token 内）
 
@@ -171,6 +174,9 @@ clipping artifacts, floating objects, inconsistent scale
 | 拿负面词补细节 | 压掉塑料感，但压不出毛孔 | 细节写在正向：实体纹理词 + 镜头参数 |
 | 动漫图带材质负面 | 平涂被压成渐变、线条糊 | 动漫只压写实串味，不压材质 |
 | 局部重绘塞 30 条 | 权重稀释，该修的地方没修动 | 只取该区域 8–10 条 |
+| CFG=1 的空负向路线填一堆负面 | ConditioningZeroOut 把负分支置零，写了等于没写 | 先确认路线负向是否真生效（看 cfg 与负向节点），无效就别浪费词；要生效得换路线或改接线，属结构改动 |
+
+**跨路线同病优先于单次崩坏**：视觉审查员 2026-12-18 发现雨棚檐口规则锯齿在 25-photo 与 26-cel 同时出现、钢轨压站台面是物理硬伤——同一缺陷在两条路线复现，说明是模型共性而非种子噪声，这类词比只出现一次的细节崩坏更值得固化进负向模板。
 
 ## 6. 与本机 embedding 的配比
 

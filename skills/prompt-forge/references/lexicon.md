@@ -134,7 +134,9 @@ poorly drawn face, blurry, watermark, signature, username, text, error, jpeg art
 
 **判据**：这个词删掉之后，画面有没有任何一处会变？不会变就是空词。
 
-## 11. 三分钟起稿模板
+## 11. 起稿骨架（只作自检，原创不得照抄）
+
+**下面的分段与顺序只是检查项，不是可填空的模板；整段词句按 SKILL.md §0 从白描现写，不得沿用上一张的词句与固定句式。**
 
 **A 族（SD1.5 / Illustrious，全英文）**
 
