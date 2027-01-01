@@ -18,6 +18,7 @@ import { randomUUID } from "node:crypto";
 import { createRefImageService } from "./lib/refimage.js";
 import { probeEnvironment, probeNsfwCapability } from "./lib/env-probe.js";
 import { createUpdateChecker } from "./lib/update-check.js";
+import { localList, localString } from "./lib/local-paths.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 import {stateDir as DATA_DIR,userDir,saveLibrary,usingBundled} from "./lib/storage.js";
@@ -67,11 +68,8 @@ const IS_WIN = process.platform === "win32";
 
 const COMFY_ROOT_CANDIDATES = [
   envFirst("PROMPT_BOARD_COMFY_ROOT", ""),
+  ...localList("comfyRoots"),
   ...(IS_WIN ? [
-    "<ComfyUI 根>",
-    "<ComfyUI 根>",
-    "<ComfyUI 根>",
-    "<ComfyUI 根>",
     join(process.env.USERPROFILE || "", "ComfyUI"),
   ] : [
     "/opt/ComfyUI",
@@ -82,9 +80,9 @@ const COMFY_ROOT_CANDIDATES = [
 /**
  * 工作流源目录：同步模块监听这些位置，新增或删除后重扫。
  *
- * 默认值只给「作者本机的常见布局」，公开分发时别人应该靠配置或环境变量。
- * 所以这里按 ComfyUI 根候选推导，而不是写死四条绝对路径——
- * 别人把 ComfyUI 装在 <ComfyUI 根> 时，推导出来的目录自动就是对的。
+ * 公开分发时不写死任何开发机的盘符路径：本机额外的候选根来自不进 git 的
+ * local-paths.json（comfyRoots / workflowExtra），别人则靠配置或环境变量。
+ * 按候选推导，别人把 ComfyUI 装在任意盘符时，推导出来的目录自动就是对的。
  */
 function defaultWorkflowDirs() {
   const fromEnv = envFirst("PROMPT_BOARD_WORKFLOW_DIRS", "");
@@ -103,13 +101,11 @@ function defaultWorkflowDirs() {
   }
   // 一个都不存在：留第一个候选当锚点，warnings 里那条才有具体路径可说。
   if (!dirs.length && COMFY_ROOT_CANDIDATES[0]) dirs.push(COMFY_ROOT_CANDIDATES[0]);
-  // 作者本机的自建工作流库。**必须与 lib/scan-workflows.js 的 AUTHOR_EXTRA 一致**：
+  // 本机自建工作流库（来自 local-paths.json 的 workflowExtra）。**必须与
+  // lib/scan-workflows.js 的 AUTHOR_EXTRA 一致**：
   // 少了这两条，sync 扫不到工作流库，会把库里的条目全判成 missing（exists=false），
   // 面板上 30 条工作流集体变灰 —— 2026-12-13 踩过，根因就是这里漏了。
-  const authorExtra = [
-    "<本机工作流库>\\生图\\工作流库",
-    "<ComfyUI 根>\\_moss_setup\\api_workflows",
-  ];
+  const authorExtra = localList("workflowExtra");
   for (const p of authorExtra) {
     try {
       if (existsSync(p)) dirs.push(p);
@@ -138,8 +134,8 @@ function defaultPoseRoot() {
   // 作者本机的约定位置作为兜底：存在就用，不存在就留空（面板会提示「未配置」）。
   const fromEnv = envFirst("PROMPT_BOARD_POSE_ROOT", "");
   if (fromEnv) return fromEnv;
-  const legacy = "<姿势库根>";
-  return existsSync(legacy) ? legacy : "";
+  const legacy = localString("poseRootFallback");
+  return legacy && existsSync(legacy) ? legacy : "";
 }
 function defaultAttachmentsDir() {
   // 附件目录默认跟着 dsh 的数据根走，不写死任何盘符。
@@ -796,8 +792,7 @@ function resolveNodeBin() {
   const cands = [
     process.env.DSH_NODE_BIN,
     process.env.PROMPT_BOARD_NODE_BIN,
-    "<本机 Node 路径>",
-    "<本机 Node 路径>",
+    ...localList("nodeBins"),
   ].filter(Boolean);
   for (const p of cands) {
     try {

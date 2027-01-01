@@ -27,6 +27,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { uiToApi } from "../lib/canvas-uiapi.js";
+import { localList } from "../lib/local-paths.js";
 
 const args = process.argv.slice(2);
 const argOf = (name, dflt = "") => {
@@ -103,13 +104,12 @@ async function main() {
 
   if (SCAN) {
     console.log("扫 workflowDirs 下的 UI 格式工作流（靠 nodes 数组 + 无 class_type 判定）：");
-    const dirs = [
-      "<ComfyUI 根>\\user\\default\\workflows",
-      "<ComfyUI 根>",
-      "<ComfyUI 根>",
-      "<本机工作流库>\\生图\\工作流库",
-      "<ComfyUI 根>\\_moss_setup\\api_workflows",
-    ];
+    const roots = localList("comfyRoots");
+    const dirs = [...new Set([
+      ...roots.map((r) => join(r, "user", "default", "workflows")),
+      ...roots,
+      ...localList("workflowExtra"),
+    ])];
     for (const d of dirs) {
       if (!existsSync(d)) continue;
       let names = [];

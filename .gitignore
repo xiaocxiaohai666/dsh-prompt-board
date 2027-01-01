@@ -1,6 +1,9 @@
 # 依赖
 node_modules/
 
+# 本机私有路径覆盖（开发机默认值），永不提交
+local-paths.json
+
 # 本地生成的运行时数据
 # 注意：data/library.json、data/*.example.json、以及三个词表映射文件
 # （zh-map / zh-map-extra / nsfw-map / vocab-local）都是随包发布的，不在此列。

@@ -21,6 +21,7 @@ import { existsSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, printHelp, printEffective, comfyInner } from "./_args.mjs";
+import { localList, localString } from "../lib/local-paths.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -32,7 +33,7 @@ const SPEC = [
     flag: "comfy-root",
     env: "PROMPT_BOARD_COMFY_ROOT",
     kind: "path",
-    default: "<ComfyUI 根>",
+    default: localList("comfyRoots")[0] || "",
     label: "ComfyUI 根",
     desc: "portable 外层 / ComfyUI_windows_portable / 内层 ComfyUI 都可以",
   },
@@ -41,7 +42,7 @@ const SPEC = [
     flag: "pose-root",
     env: "PROMPT_BOARD_POSE_ROOT",
     kind: "path",
-    default: "<姿势库根>",
+    default: localString("poseRootFallback"),
     label: "姿势库根",
     desc: "只取 data/pose-zh.json 的分类名",
   },

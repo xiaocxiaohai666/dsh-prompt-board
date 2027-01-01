@@ -41,6 +41,7 @@ import {stateDir} from "../lib/storage.js";
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
+import { localList } from "../lib/local-paths.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -54,7 +55,7 @@ const ONLY = onlyIdx >= 0 ? String(args[onlyIdx + 1] || "").toLowerCase() : "";
 const comfyIdx = args.indexOf("--comfy-root");
 const COMFY_ROOT = comfyIdx >= 0
   ? String(args[comfyIdx + 1] || "")
-  : "<ComfyUI 根>";
+  : (localList("comfyRoots")[0] || "");
 const comfyUrlIdx = args.indexOf("--comfy-url");
 const COMFY_URL = comfyUrlIdx >= 0 ? String(args[comfyUrlIdx + 1] || "") : "http://127.0.0.1:8188";
 
