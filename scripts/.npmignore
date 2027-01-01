@@ -1,0 +1,3 @@
+# 目录级排除：package.json 的 files 里列的是整个 scripts 目录，
+# 根级 .npmignore 不会深入到 files 列出的目录里，必须在目录内声明。
+*.bak-*
